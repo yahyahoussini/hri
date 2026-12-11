@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<title>HRI point of sale</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:#FFFFFF}a:hover{color:#FFE9B0}
+</style>
+</helmet>
+<div dir="{{dir}}" style="position: relative; min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; background: #F2F5F3; color: #13231C; font-family: 'Alexandria', sans-serif; font-size: 15px; font-variant-numeric: tabular-nums">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 16px; background: #0F6B4F; color: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="width: 40px; height: 40px; border-radius: 10px; background: #F2B233; color: #13231C; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px">HRI</div>
+<div style="display: flex; flex-direction: column; line-height: 1.25">
+<strong style="font-size: 16px; font-weight: 600">عطار البركة</strong>
+<span style="font-size: 12px; color: #D5EBE2">{{t.register}}</span>
+</div>
+</div>
+<nav style="display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto">
+<a href="Main.dc.html" style="padding: 10px 14px; border-radius: 8px; background: #0A4E39; text-decoration: none; font-weight: 600; min-height: 24px">{{t.navPos}}</a>
+<a href="Dashboard.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none; min-height: 24px">{{t.navDash}}</a>
+<a href="Credit.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none; min-height: 24px">{{t.navCredit}}</a>
+<a href="Stock.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none; min-height: 24px">{{t.navStock}}</a>
+<a href="Admin.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none; min-height: 24px">{{t.navAdmin}}</a>
+</nav>
+<div style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: #0A4E39; font-size: 13px">
+<span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; background: #7BE0B0"></span>
+<span>{{t.offline}}</span>
+</div>
+<div role="group" aria-label="Language" style="display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: #0A4E39">
+<sc-for list="{{langs}}" as="l" hint-placeholder-count="3">
+<button onClick="{{ l.pick }}" style="{{l.style}}">{{l.label}}</button>
+</sc-for>
+</div>
+</header>
+
+<main style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; padding: 16px; flex: 1">
+
+<section aria-label="Ticket" style="flex: 1 1 360px; max-width: 460px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #DDE4E0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">{{t.ticket}} <span dir="ltr">N° 0412</span></h1>
+<button onClick="{{ hold }}" style="min-height: 44px; padding: 0 12px; border: 1px solid #DDE4E0; border-radius: 10px; background: #FFFFFF; font-size: 13px">{{t.hold}} · {{held}}</button>
+</div>
+
+<button onClick="{{ toggleCust }}" style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px; border: 1px solid #DDE4E0; border-radius: 12px; background: #F7F9F8; text-align: start">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0F6B4F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"></path></svg>
+<span style="display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.35">
+<strong style="font-weight: 600">{{custName}}</strong>
+<span style="font-size: 12px; color: #55655E">{{custInfo}}</span>
+</span>
+<span style="font-size: 12px; color: #0F6B4F; font-weight: 600">{{t.change}}</span>
+</button>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 28px 12px; border: 1px dashed #B9C6C0; border-radius: 12px; text-align: center; color: #55655E">{{t.emptyTicket}}</p>
+</sc-if>
+<sc-for list="{{lines}}" as="line" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #E6ECE9; border-radius: 12px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35">
+<strong style="font-weight: 500">{{line.name}}</strong>
+<span dir="ltr" style="font-size: 12px; color: #55655E; text-align: start">{{line.detail}}</span>
+</div>
+<div style="display: flex; align-items: center; gap: 4px">
+<button onClick="{{ line.dec }}" aria-label="−" style="width: 44px; height: 44px; border: 1px solid #DDE4E0; border-radius: 10px; background: #FFFFFF; font-size: 20px">−</button>
+<button onClick="{{ line.inc }}" aria-label="+" style="width: 44px; height: 44px; border: 0; border-radius: 10px; background: #E3F1EB; color: #0A4E39; font-size: 20px">+</button>
+</div>
+<strong dir="ltr" style="min-width: 76px; text-align: end; font-weight: 600">{{line.total}}</strong>
+</div>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 12px; background: #13231C; color: #FFFFFF">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<span style="font-size: 14px; color: #C9D6D0">{{t.total}}</span>
+<strong dir="ltr" style="font-size: 30px; font-weight: 700">{{total}} <span style="font-size: 14px; font-weight: 500">{{cur}}</span></strong>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 14px">
+<span style="color: #C9D6D0">{{t.paid}}</span><span dir="ltr">{{paid}}</span>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 14px">
+<span style="color: #C9D6D0">{{t.rest}}</span><strong dir="ltr" style="color: #F7C95C; font-weight: 600">{{rest}}</strong>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; color: #55655E">{{t.payType}}</span>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{pays}}" as="p" hint-placeholder-count="4">
+<button onClick="{{ p.pick }}" style="{{p.style}}">{{p.label}}</button>
+</sc-for>
+</div>
+<sc-if value="{{isCredit}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 10px 12px; border-radius: 10px; background: #FFF3D6; color: #5C3D00; font-size: 13px; line-height: 1.5">{{creditNote}}</p>
+</sc-if>
+<sc-if value="{{isCheque}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 10px 12px; border-radius: 10px; background: #E4EEF9; color: #153F70; font-size: 13px; line-height: 1.5">{{t.chequeNote}}</p>
+</sc-if>
+</div>
+
+<button onClick="{{ confirm }}" style="min-height: 60px; border: 0; border-radius: 12px; background: #0F6B4F; color: #FFFFFF; font-size: 18px; font-weight: 600">{{t.confirm}}</button>
+<button onClick="{{ clear }}" style="min-height: 44px; border: 1px solid #DDE4E0; border-radius: 12px; background: #FFFFFF; color: #A12D23; font-size: 14px">{{t.cancel}}</button>
+</section>
+
+<section aria-label="Products" style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<label style="flex: 1 1 260px; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 14px; background: #FFFFFF; border: 1px solid #DDE4E0; border-radius: 12px">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#55655E" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<input type="search" aria-label="{{t.search}}" placeholder="{{t.search}}" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 15px">
+</label>
+<button style="display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 16px; border: 1px solid #DDE4E0; border-radius: 12px; background: #FFFFFF">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#13231C" stroke-width="2" stroke-linecap="round"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M21 6v12"></path></svg>
+<span>{{t.scan}}</span>
+</button>
+</div>
+
+<div role="tablist" style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{fams}}" as="f" hint-placeholder-count="5">
+<button role="tab" onClick="{{ f.pick }}" style="{{f.style}}">{{f.name}}</button>
+</sc-for>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 10px">
+<sc-for list="{{tiles}}" as="tile" hint-placeholder-count="6">
+<button onClick="{{ tile.add }}" style="position: relative; min-height: 104px; padding: 12px; border: 1px solid #DDE4E0; border-radius: 14px; background: #FFFFFF; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; text-align: start">
+<strong style="font-size: 16px; font-weight: 600; line-height: 1.3">{{tile.name}}</strong>
+<span style="display: flex; justify-content: space-between; align-items: baseline; gap: 6px">
+<span dir="ltr" style="color: #0F6B4F; font-weight: 600">{{tile.price}}</span>
+<span style="font-size: 12px; color: #55655E">{{tile.unit}}</span>
+</span>
+<sc-if value="{{tile.inCart}}" hint-placeholder-val="{{ false }}">
+<span dir="ltr" style="position: absolute; top: 8px; inset-inline-end: 8px; min-width: 26px; padding: 2px 6px; border-radius: 999px; background: #F2B233; color: #13231C; font-size: 12px; font-weight: 600; text-align: center">{{tile.qty}}</span>
+</sc-if>
+</button>
+</sc-for>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 8px; padding: 12px; background: #FFFFFF; border: 1px solid #DDE4E0; border-radius: 14px">
+<sc-for list="{{actions}}" as="a" hint-placeholder-count="8">
+<button style="min-height: 48px; padding: 0 10px; border: 1px solid #E6ECE9; border-radius: 10px; background: #F7F9F8; font-size: 14px">{{a}}</button>
+</sc-for>
+</div>
+<p style="margin: 0; font-size: 12px; color: #55655E">{{t.sample}}</p>
+</section>
+</main>
+
+<sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 96px 16px; box-sizing: border-box; background: rgba(19, 35, 28, 0.62)">
+<div role="dialog" aria-label="{{t.saleDone}}" style="width: 100%; max-width: 440px; box-sizing: border-box; padding: 24px; border-radius: 16px; background: #FFFFFF; display: flex; flex-direction: column; gap: 14px; text-align: center">
+<div aria-hidden="true" style="align-self: center; width: 56px; height: 56px; border-radius: 50%; background: #E3F1EB; display: flex; align-items: center; justify-content: center">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0F6B4F" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+</div>
+<h2 style="margin: 0; font-size: 20px; font-weight: 600">{{t.saleDone}}</h2>
+<p dir="ltr" style="margin: 0; font-size: 30px; font-weight: 700">{{total}} {{cur}}</p>
+<p style="margin: 0; color: #55655E; line-height: 1.5">{{doneNote}}</p>
+<button onClick="{{ send }}" style="min-height: 52px; border: 0; border-radius: 12px; background: #13231C; color: #FFFFFF; font-weight: 600">{{waLabel}}</button>
+<button style="min-height: 48px; border: 1px solid #DDE4E0; border-radius: 12px; background: #FFFFFF">{{t.print}}</button>
+<button onClick="{{ next }}" style="min-height: 52px; border: 0; border-radius: 12px; background: #0F6B4F; color: #FFFFFF; font-weight: 600">{{t.newTicket}}</button>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+var self = this;
+var s = Object.assign({ lang: 'ar', fam: 0, cart: [{ id: 1, q: 2 }, { id: 6, q: 0.5 }, { id: 13, q: 1 }], pay: 'cash', cust: 0, done: false, held: 2, sent: false }, this.state || {});
+var T = {
+ar: { register: 'الكاسة 1 · خديجة', navPos: 'الكاسة', navDash: 'لوحة القيادة', navCredit: 'الكريدي', navStock: 'المخزون', navAdmin: 'الإدارة', offline: 'خدّام بلا أنترنت · كلشي مسجّل', ticket: 'تذكرة', hold: 'انتظار', change: 'تبديل', walkIn: 'زبون عادي', walkInInfo: 'بلا حساب · اضغط لاختيار زبون', emptyTicket: 'اضغط على سلعة باش تبدا البيع', total: 'المجموع', paid: 'الدفع', rest: 'الباقي', payType: 'نوع الأداء', cash: 'كاش', credit: 'كريدي', cheque: 'شيك', card: 'بطاقة', chequeNote: 'شيك: دخل رقم الشيك، البنك وتاريخ الاستحقاق. HRI يذكّرك 3 أيام قبل.', confirm: 'تأكيد البيع', cancel: 'إلغاء التذكرة', search: 'قلّب على سلعة بالاسم أو الباركود', scan: 'الباركود', sample: 'بيانات تجريبية لعرض التصميم.', saleDone: 'تسجّل البيع', print: 'طبع الوصل', newTicket: 'تذكرة جديدة', wa: 'صيفط الوصل فواتساب', waSent: 'تصيفط الوصل فواتساب', cur: 'درهم', kg: 'كغ', g: 'غ', unit: 'للوحدة', debt: 'الدين', limit: 'السقف', creditA: 'غادي يتزاد على كريدي', creditB: 'الدين الجديد', doneCash: 'تخلّص كامل.', doneCredit: 'تزاد على الكريدي ديال', doneCheque: 'شيك مسجّل فلائحة الشيكات.', actions: ['الخصم', 'تبديل السعر', 'تبديل المستودع', 'تبديل التسعيرة', 'إرجاع السلعة', 'الكمية المجانية', 'لائحة الانتظار', 'لائحة الفواتير'] },
+fr: { register: 'Caisse 1 · Khadija', navPos: 'Caisse', navDash: 'Tableau de bord', navCredit: 'Crédit clients', navStock: 'Stock', navAdmin: 'Gestion', offline: 'Marche hors ligne · tout est enregistré', ticket: 'Ticket', hold: 'En attente', change: 'Changer', walkIn: 'Client comptant', walkInInfo: 'Sans compte · touchez pour choisir un client', emptyTicket: 'Touchez un article pour commencer la vente', total: 'Total', paid: 'Payé', rest: 'Reste', payType: 'Mode de paiement', cash: 'Espèces', credit: 'Crédit', cheque: 'Chèque', card: 'Carte', chequeNote: 'Chèque : saisissez le numéro, la banque et l’échéance. HRI vous rappelle 3 jours avant.', confirm: 'Valider la vente', cancel: 'Annuler le ticket', search: 'Chercher un article par nom ou code-barres', scan: 'Code-barres', sample: 'Données de démonstration pour présenter le design.', saleDone: 'Vente enregistrée', print: 'Imprimer le reçu', newTicket: 'Nouveau ticket', wa: 'Envoyer le reçu par WhatsApp', waSent: 'Reçu envoyé par WhatsApp', cur: 'DH', kg: 'kg', g: 'g', unit: 'pièce', debt: 'Dette', limit: 'Plafond', creditA: 'Sera ajouté au crédit de', creditB: 'Nouvelle dette', doneCash: 'Payé en totalité.', doneCredit: 'Ajouté au crédit de', doneCheque: 'Chèque enregistré dans la liste des chèques.', actions: ['Remise', 'Changer le prix', 'Changer de dépôt', 'Changer de tarif', 'Retour article', 'Quantité gratuite', 'Tickets en attente', 'Liste des tickets'] },
+en: { register: 'Register 1 · Khadija', navPos: 'Register', navDash: 'Dashboard', navCredit: 'Customer credit', navStock: 'Stock', navAdmin: 'Admin', offline: 'Works offline · everything is saved', ticket: 'Ticket', hold: 'On hold', change: 'Change', walkIn: 'Walk-in customer', walkInInfo: 'No account · tap to choose a customer', emptyTicket: 'Tap a product to start the sale', total: 'Total', paid: 'Paid', rest: 'Remaining', payType: 'Payment type', cash: 'Cash', credit: 'Credit', cheque: 'Cheque', card: 'Card', chequeNote: 'Cheque: enter its number, bank and due date. HRI reminds you 3 days before.', confirm: 'Confirm sale', cancel: 'Cancel ticket', search: 'Find a product by name or barcode', scan: 'Barcode', sample: 'Sample data to show the design.', saleDone: 'Sale recorded', print: 'Print receipt', newTicket: 'New ticket', wa: 'Send receipt on WhatsApp', waSent: 'Receipt sent on WhatsApp', cur: 'DH', kg: 'kg', g: 'g', unit: 'each', debt: 'Debt', limit: 'Limit', creditA: 'Will be added to the credit of', creditB: 'New debt', doneCash: 'Paid in full.', doneCredit: 'Added to the credit of', doneCheque: 'Cheque saved in the cheque list.', actions: ['Discount', 'Change price', 'Change warehouse', 'Change price list', 'Return item', 'Free quantity', 'Held tickets', 'Ticket list'] }
+};
+var t = T[s.lang];
+var fam = ['الأعشاب', 'التوابل', 'القطاني', 'الشاي والسكر', 'زيت وزيتون'];
+var P = [
+[1, 0, 'زعتر', 10, 'u'], [2, 0, 'زعيترة', 12, 'u'], [3, 0, 'لويزة', 8, 'u'], [4, 0, 'خزامة', 15, 'u'], [5, 0, 'بابونج', 10, 'u'], [25, 0, 'حناء', 20, 'u'],
+[6, 1, 'كمون', 90, 'kg'], [7, 1, 'إبزار', 120, 'kg'], [8, 1, 'تحميرة', 60, 'kg'], [9, 1, 'سكين جبير', 80, 'kg'], [10, 1, 'قرفة', 14, 'u'], [11, 1, 'زعفران حر', 35, 'g'],
+[12, 2, 'عدس', 22, 'kg'], [14, 2, 'حمص', 24, 'kg'], [15, 2, 'لوبيا', 26, 'kg'], [16, 2, 'فول', 18, 'kg'], [17, 2, 'أرز', 16, 'kg'], [18, 2, 'جلبانة', 20, 'kg'],
+[13, 3, 'أتاي حبوب 200غ', 17.5, 'u'], [19, 3, 'قالب سكر 2كغ', 13, 'u'], [20, 3, 'سكر سنيدة 1كغ', 6.5, 'u'], [21, 3, 'ربطة نعناع', 2, 'u'], [22, 3, 'قهوة 250غ', 28, 'u'], [23, 3, 'حليب 1ل', 7.5, 'u'],
+[24, 4, 'زيت الزيتون 1ل', 95, 'u'], [26, 4, 'زيت المائدة 1ل', 19, 'u'], [27, 4, 'زيتون أخضر', 25, 'kg'], [28, 4, 'زيتون أكحل', 30, 'kg'], [29, 4, 'زيت أركان 250مل', 180, 'u'], [30, 4, 'خل', 6, 'u']
+];
+function fmt(n) { var p = n.toFixed(2).split('.'); return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + p[1]; }
+function step(u) { return u === 'kg' ? 0.25 : 1; }
+function unitLabel(u) { return u === 'kg' ? t.kg : u === 'g' ? t.g : t.unit; }
+function find(id) { for (var i = 0; i < P.length; i++) { if (P[i][0] === id) { return P[i]; } } return null; }
+function qtyOf(id) { for (var i = 0; i < s.cart.length; i++) { if (s.cart[i].id === id) { return s.cart[i].q; } } return 0; }
+function change(id, d) {
+var cart = s.cart.map(function (c) { return { id: c.id, q: c.q }; });
+var hit = false;
+cart.forEach(function (c) { if (c.id === id) { c.q = Math.round((c.q + d) * 100) / 100; hit = true; } });
+if (!hit && d > 0) { cart.push({ id: id, q: d }); }
+self.setState({ cart: cart.filter(function (c) { return c.q > 0; }) });
+}
+var total = 0;
+var lines = s.cart.map(function (c) {
+var p = find(c.id); var u = p[4]; var lt = c.q * p[3]; total += lt;
+var q = u === 'u' ? String(c.q) : String(c.q).replace('.', ',') + ' ' + unitLabel(u);
+return { name: p[2], detail: q + ' × ' + fmt(p[3]), total: fmt(lt), inc: function () { change(c.id, step(u)); }, dec: function () { change(c.id, -step(u)); } };
+});
+var isCredit = s.pay === 'credit';
+var named = s.cust === 1;
+var debt = 340; var limit = 1000;
+var colors = { cash: ['#0F6B4F', '#FFFFFF'], credit: ['#F2B233', '#13231C'], cheque: ['#1F5FA8', '#FFFFFF'], card: ['#13231C', '#FFFFFF'] };
+var pays = ['cash', 'credit', 'cheque', 'card'].map(function (k) {
+var on = s.pay === k;
+return { label: t[k], pick: function () { self.setState({ pay: k, cust: k === 'credit' ? 1 : s.cust }); }, style: 'min-height: 52px; border-radius: 10px; font-weight: 600; font-size: 14px; border: 1px solid ' + (on ? colors[k][0] : '#DDE4E0') + '; background: ' + (on ? colors[k][0] : '#FFFFFF') + '; color: ' + (on ? colors[k][1] : '#13231C') };
+});
+var langs = [['ar', 'ع'], ['fr', 'FR'], ['en', 'EN']].map(function (l) {
+var on = s.lang === l[0];
+return { label: l[1], pick: function () { self.setState({ lang: l[0] }); }, style: 'min-width: 44px; min-height: 36px; border: 0; border-radius: 7px; font-weight: 600; font-size: 13px; background: ' + (on ? '#FFFFFF' : 'transparent') + '; color: ' + (on ? '#0A4E39' : '#FFFFFF') };
+});
+var fams = fam.map(function (n, i) {
+var on = s.fam === i;
+return { name: n, pick: function () { self.setState({ fam: i }); }, style: 'min-height: 48px; padding: 0 18px; border-radius: 999px; font-weight: 600; border: 1px solid ' + (on ? '#0F6B4F' : '#DDE4E0') + '; background: ' + (on ? '#0F6B4F' : '#FFFFFF') + '; color: ' + (on ? '#FFFFFF' : '#13231C') };
+});
+var tiles = P.filter(function (p) { return p[1] === s.fam; }).map(function (p) {
+var q = qtyOf(p[0]);
+return { name: p[2], price: fmt(p[3]) + ' ' + t.cur, unit: unitLabel(p[4]), inCart: q > 0, qty: String(q).replace('.', ','), add: function () { change(p[0], step(p[4])); } };
+});
+var custName = named ? 'فاطمة الزهراء' : t.walkIn;
+var doneNote = isCredit ? t.doneCredit + ' ' + custName + '.' : s.pay === 'cheque' ? t.doneCheque : t.doneCash;
+return {
+dir: s.lang === 'ar' ? 'rtl' : 'ltr', t: t, cur: t.cur, langs: langs, fams: fams, tiles: tiles, lines: lines, pays: pays, actions: t.actions,
+empty: lines.length === 0, held: s.held, done: s.done,
+custName: custName,
+custInfo: named ? t.debt + ' ' + fmt(debt) + ' ' + t.cur + ' · ' + t.limit + ' ' + fmt(limit) : t.walkInInfo,
+total: fmt(total), paid: fmt(isCredit ? 0 : total), rest: fmt(isCredit ? total : 0),
+isCredit: isCredit, isCheque: s.pay === 'cheque',
+creditNote: t.creditA + ' ' + custName + '. ' + t.creditB + ': ' + fmt(debt + total) + ' ' + t.cur + ' / ' + fmt(limit),
+doneNote: doneNote, waLabel: s.sent ? t.waSent : t.wa,
+toggleCust: function () { self.setState({ cust: named ? 0 : 1, pay: named && isCredit ? 'cash' : s.pay }); },
+hold: function () { if (s.cart.length) { self.setState({ cart: [], held: s.held + 1, pay: 'cash', cust: 0 }); } },
+clear: function () { self.setState({ cart: [], pay: 'cash', cust: 0 }); },
+confirm: function () { if (s.cart.length) { self.setState({ done: true, sent: false }); } },
+send: function () { self.setState({ sent: true }); },
+next: function () { self.setState({ done: false, cart: [], pay: 'cash', cust: 0, sent: false }); }
+};
+}
+}
+</script>
+</body>
+</html>

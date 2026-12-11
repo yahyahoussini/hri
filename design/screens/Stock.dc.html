@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<title>HRI المخزون والمخازن</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:#0F6B4F}a:hover{color:#0A4E39}
+.hri-nav a{color:#FFFFFF}.hri-nav a:hover{color:#FFE9B0}
+.hri-table{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+</style>
+</helmet>
+<div dir="rtl" style="min-height: 100vh; box-sizing: border-box; background: #F2F5F3; color: #13231C; font-family: 'Alexandria', sans-serif; font-size: 15px; font-variant-numeric: tabular-nums">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 16px; background: #0F6B4F; color: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="width: 40px; height: 40px; border-radius: 10px; background: #F2B233; color: #13231C; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px">HRI</div>
+<div style="display: flex; flex-direction: column; line-height: 1.25">
+<strong style="font-size: 16px; font-weight: 600">عطار البركة</strong>
+<span style="font-size: 12px; color: #D5EBE2">يوسف · مسؤول المخزن</span>
+</div>
+</div>
+<nav class="hri-nav" style="display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto">
+<a href="Main.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">الكاسة</a>
+<a href="Dashboard.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">لوحة القيادة</a>
+<a href="Credit.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">الكريدي</a>
+<a href="Stock.dc.html" style="padding: 10px 14px; border-radius: 8px; background: #0A4E39; text-decoration: none; font-weight: 600">المخزون</a>
+<a href="Admin.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">الإدارة</a>
+</nav>
+</header>
+
+<main style="max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: 20px 16px 28px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 26px; font-weight: 600">المخزون والمخازن</h1>
+<p style="margin: 0; color: #55655E; font-size: 14px">الحانوت والمخزن الكبير فبلاصة وحدة · بيانات تجريبية</p>
+</div>
+
+<div role="tablist" style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{tabs}}" as="tab" hint-placeholder-count="3">
+<button role="tab" onClick="{{ tab.pick }}" style="{{tab.style}}">{{tab.label}}</button>
+</sc-for>
+</div>
+
+<sc-if value="{{isStatus}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px">
+<div style="padding: 14px 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #55655E">قيمة المخزون بثمن الشراء</span>
+<strong dir="ltr" style="font-size: 24px; font-weight: 700; text-align: right">86 400,00</strong>
+<span style="font-size: 13px; color: #55655E">412 سلعة فجوج مخازن</span>
+</div>
+<div style="padding: 14px 16px; border-radius: 14px; background: #FFF3D6; border: 1px solid #F0D48A; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #5C3D00">تحت الحد الأدنى</span>
+<strong style="font-size: 24px; font-weight: 700">8 سلع</strong>
+<span style="font-size: 13px; color: #5C3D00">5 كاينين فالمخزن، 3 خاصهم الشراء</span>
+</div>
+<div style="padding: 14px 16px; border-radius: 14px; background: #E4EEF9; border: 1px solid #B9D2EE; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #153F70">قربات الصلاحية ديالهم</span>
+<strong style="font-size: 24px; font-weight: 700">3 سلع</strong>
+<span style="font-size: 13px; color: #153F70">فهاد 7 أيام الجاية</span>
+</div>
+</div>
+
+<section style="padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">حالة المخزون</h2>
+<div style="overflow-x: auto">
+<table class="hri-table" style="min-width: 640px; font-size: 14px">
+<thead>
+<tr>
+<th style="width: 26%; padding: 10px 8px; text-align: right; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">السلعة</th>
+<th style="width: 18%; padding: 10px 8px; text-align: right; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">العائلة</th>
+<th style="width: 12%; padding: 10px 8px; text-align: left; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">الحانوت</th>
+<th style="width: 12%; padding: 10px 8px; text-align: left; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">المخزن</th>
+<th style="width: 12%; padding: 10px 8px; text-align: left; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">الحد الأدنى</th>
+<th style="width: 20%; padding: 10px 8px; text-align: right; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">الحالة</th>
+</tr>
+</thead>
+<tbody>
+<tr><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0; font-weight: 500">أتاي حبوب 200غ</td><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0">الشاي والسكر</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">14</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">120</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">24</td><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0"><div style="display: inline-block; padding: 2px 8px; border-radius: 999px; background: #FFF3D6; color: #5C3D00">ناقص فالحانوت</div></td></tr>
+<tr><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0; font-weight: 500">كمون</td><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0">التوابل</td><td style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">3,5 كغ</td><td style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">25 كغ</td><td style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">5 كغ</td><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0"><div style="display: inline-block; padding: 2px 8px; border-radius: 999px; background: #FFF3D6; color: #5C3D00">ناقص فالحانوت</div></td></tr>
+<tr><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0; font-weight: 500">قالب سكر 2كغ</td><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0">الشاي والسكر</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">6</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">0</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">30</td><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0"><div style="display: inline-block; padding: 2px 8px; border-radius: 999px; background: #FCE9E6; color: #7A1F17">خاص الشراء</div></td></tr>
+<tr><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0; font-weight: 500">زعفران حر</td><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0">التوابل</td><td style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">12 غ</td><td style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">0 غ</td><td style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">20 غ</td><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0"><div style="display: inline-block; padding: 2px 8px; border-radius: 999px; background: #FCE9E6; color: #7A1F17">خاص الشراء</div></td></tr>
+<tr><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0; font-weight: 500">حليب 1ل</td><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0">الشاي والسكر</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">36</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">0</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">24</td><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0"><div style="display: inline-block; padding: 2px 8px; border-radius: 999px; background: #E4EEF9; color: #153F70">الصلاحية 16/12</div></td></tr>
+<tr><td style="padding: 12px 8px; font-weight: 500">زيت الزيتون 1ل</td><td style="padding: 12px 8px">زيت وزيتون</td><td dir="ltr" style="padding: 12px 8px; text-align: left">22</td><td dir="ltr" style="padding: 12px 8px; text-align: left">96</td><td dir="ltr" style="padding: 12px 8px; text-align: left">20</td><td style="padding: 12px 8px"><div style="display: inline-block; padding: 2px 8px; border-radius: 999px; background: #E3F1EB; color: #0A4E39">مزيان</div></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{isTransfer}}" hint-placeholder-val="{{ false }}">
+<section style="max-width: 720px; padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">نقل بين المخازن</h2>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+<span style="padding: 10px 14px; border-radius: 10px; background: #F2F5F3">من: المخزن الكبير</span>
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#55655E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
+<span style="padding: 10px 14px; border-radius: 10px; background: #E3F1EB; color: #0A4E39">إلى: الحانوت</span>
+</div>
+<sc-for list="{{moves}}" as="mv" hint-placeholder-count="2">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #E6ECE9; border-radius: 12px">
+<div style="flex: 1 1 200px; display: flex; flex-direction: column; line-height: 1.4">
+<strong style="font-weight: 500">{{mv.name}}</strong>
+<span style="font-size: 12px; color: #55655E">{{mv.avail}}</span>
+</div>
+<button onClick="{{ mv.dec }}" aria-label="نقص" style="width: 44px; height: 44px; border: 1px solid #DDE4E0; border-radius: 10px; background: #FFFFFF; font-size: 20px">−</button>
+<strong style="min-width: 72px; text-align: center; font-size: 18px">{{mv.qty}}</strong>
+<button onClick="{{ mv.inc }}" aria-label="زيد" style="width: 44px; height: 44px; border: 0; border-radius: 10px; background: #E3F1EB; color: #0A4E39; font-size: 20px">+</button>
+</div>
+</sc-for>
+<p style="margin: 0; font-size: 13px; color: #55655E">{{moveNote}}</p>
+<button onClick="{{ move }}" style="min-height: 52px; border: 0; border-radius: 12px; background: #0F6B4F; color: #FFFFFF; font-weight: 600; font-size: 16px">{{moveLabel}}</button>
+</section>
+</sc-if>
+
+<sc-if value="{{isCount}}" hint-placeholder-val="{{ false }}">
+<section style="max-width: 860px; padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">الجرد ديال الحانوت · 11/12</h2>
+<p style="margin: 0; font-size: 14px; color: #55655E">سكاني الباركود بالتيليفون وكتب العدد. الجرد خدّام حتى بلا أنترنت، والبيع ما كيتوقفش.</p>
+<div aria-hidden="true" style="height: 10px; border-radius: 999px; background: #EEF2F0; display: flex"><span style="width: 32%; border-radius: 999px; background: #12946C"></span></div>
+<span style="font-size: 13px; color: #55655E">تعدّات 38 سلعة من 120</span>
+<div style="overflow-x: auto">
+<table class="hri-table" style="min-width: 480px; font-size: 14px">
+<thead>
+<tr>
+<th style="width: 40%; padding: 10px 8px; text-align: right; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">السلعة</th>
+<th style="width: 20%; padding: 10px 8px; text-align: left; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">فالنظام</th>
+<th style="width: 20%; padding: 10px 8px; text-align: left; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">المعدود</th>
+<th style="width: 20%; padding: 10px 8px; text-align: left; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">الفرق</th>
+</tr>
+</thead>
+<tbody>
+<tr><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0">أتاي حبوب 200غ</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">14</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">14</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">0</td></tr>
+<tr><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0">قهوة 250غ</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">18</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">16</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0; color: #A12D23; font-weight: 600">−2</td></tr>
+<tr><td style="padding: 12px 8px; border-bottom: 1px solid #EEF2F0">زيت المائدة 1ل</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">40</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0">41</td><td dir="ltr" style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #EEF2F0; color: #0A4E39; font-weight: 600">+1</td></tr>
+<tr><td style="padding: 12px 8px">خل</td><td dir="ltr" style="padding: 12px 8px; text-align: left">25</td><td dir="ltr" style="padding: 12px 8px; text-align: left">25</td><td dir="ltr" style="padding: 12px 8px; text-align: left">0</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+var self = this;
+var s = Object.assign({ view: 'status', q1: 48, q2: 5, moved: false }, this.state || {});
+var tabs = [['status', 'حالة المخزون'], ['transfer', 'نقل بين المخازن'], ['count', 'الجرد']].map(function (t) {
+var on = s.view === t[0];
+return { label: t[1], pick: function () { self.setState({ view: t[0] }); }, style: 'min-height: 48px; padding: 0 18px; border-radius: 999px; font-weight: 600; border: 1px solid ' + (on ? '#0F6B4F' : '#DDE4E0') + '; background: ' + (on ? '#0F6B4F' : '#FFFFFF') + '; color: ' + (on ? '#FFFFFF' : '#13231C') };
+});
+function set(k, v, max) { var o = { moved: false }; o[k] = Math.max(0, Math.min(max, v)); self.setState(o); }
+var moves = [
+{ name: 'أتاي حبوب 200غ', avail: 'كاين فالمخزن الكبير: 120', qty: String(s.q1), inc: function () { set('q1', s.q1 + 12, 120); }, dec: function () { set('q1', s.q1 - 12, 120); } },
+{ name: 'كمون', avail: 'كاين فالمخزن الكبير: 25 كغ', qty: s.q2 + ' كغ', inc: function () { set('q2', s.q2 + 1, 25); }, dec: function () { set('q2', s.q2 - 1, 25); } }
+];
+return {
+tabs: tabs, moves: moves,
+isStatus: s.view === 'status', isTransfer: s.view === 'transfer', isCount: s.view === 'count',
+moveNote: s.moved ? 'تنقلات السلع. وصل النقل T-0087 تسجّل، والمخزون تبدّل فجوج مخازن.' : 'السلع اللي ناقصين فالحانوت وكاينين فالمخزن الكبير تقترحو بوحدهم.',
+moveLabel: s.moved ? 'تأكّد النقل' : 'أكّد النقل',
+move: function () { self.setState({ moved: true }); }
+};
+}
+}
+</script>
+</body>
+</html>

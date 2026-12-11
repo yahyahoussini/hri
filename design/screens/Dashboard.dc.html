@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>HRI tableau de bord</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:#0F6B4F}a:hover{color:#0A4E39}
+.hri-nav a{color:#FFFFFF}.hri-nav a:hover{color:#FFE9B0}
+.hri-table{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+</style>
+</helmet>
+<div dir="ltr" style="min-height: 100vh; box-sizing: border-box; background: #F2F5F3; color: #13231C; font-family: 'Alexandria', sans-serif; font-size: 15px; font-variant-numeric: tabular-nums">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 16px; background: #0F6B4F; color: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="width: 40px; height: 40px; border-radius: 10px; background: #F2B233; color: #13231C; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px">HRI</div>
+<div style="display: flex; flex-direction: column; line-height: 1.25">
+<strong style="font-size: 16px; font-weight: 600">Attar Al Baraka</strong>
+<span style="font-size: 12px; color: #D5EBE2">Si Ahmed · propriétaire</span>
+</div>
+</div>
+<nav class="hri-nav" style="display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto">
+<a href="Main.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">Caisse</a>
+<a href="Dashboard.dc.html" style="padding: 10px 14px; border-radius: 8px; background: #0A4E39; text-decoration: none; font-weight: 600">Tableau de bord</a>
+<a href="Credit.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">Crédit clients</a>
+<a href="Stock.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">Stock</a>
+<a href="Admin.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">Gestion</a>
+</nav>
+<div style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: #0A4E39; font-size: 13px">
+<span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; background: #7BE0B0"></span>
+<span>2 caisses synchronisées</span>
+</div>
+</header>
+
+<main style="max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: 20px 16px 28px; display: flex; flex-direction: column; gap: 16px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 26px; font-weight: 600">Tableau de bord</h1>
+<p style="margin: 0; color: #55655E; font-size: 14px">Vendredi 11 décembre 2026 · tous les magasins · données de démonstration</p>
+</div>
+<div role="group" aria-label="Période" style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #FFFFFF; border: 1px solid #DDE4E0">
+<sc-for list="{{periods}}" as="p" hint-placeholder-count="3">
+<button onClick="{{ p.pick }}" style="{{p.style}}">{{p.label}}</button>
+</sc-for>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px">
+<div style="padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; color: #55655E">Ventes TTC</span>
+<strong style="font-size: 26px; font-weight: 700; white-space: nowrap">{{k.sales}} <span style="font-size: 14px; font-weight: 500">DH</span></strong>
+<span style="font-size: 13px; color: #55655E">{{k.tickets}}</span>
+</div>
+<div style="padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; color: #55655E">Marge brute</span>
+<strong style="font-size: 26px; font-weight: 700; white-space: nowrap">{{k.margin}} <span style="font-size: 14px; font-weight: 500">DH</span></strong>
+<span style="font-size: 13px; color: #55655E">{{k.rate}}</span>
+</div>
+<a href="Credit.dc.html" style="padding: 16px; border-radius: 14px; background: #FFF3D6; border: 1px solid #F0D48A; display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: #13231C">
+<span style="font-size: 13px; color: #5C3D00">Crédit clients à encaisser</span>
+<strong style="font-size: 26px; font-weight: 700; white-space: nowrap">18 640,00 <span style="font-size: 14px; font-weight: 500">DH</span></strong>
+<span style="font-size: 13px; color: #5C3D00">37 clients · 4 210,00 DH en retard de plus de 30 jours</span>
+</a>
+<div style="padding: 16px; border-radius: 14px; background: #E4EEF9; border: 1px solid #B9D2EE; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; color: #153F70">Chèques et effets à encaisser</span>
+<strong style="font-size: 26px; font-weight: 700; white-space: nowrap">12 300,00 <span style="font-size: 14px; font-weight: 500">DH</span></strong>
+<span style="font-size: 13px; color: #153F70">5 échéances dans les 7 prochains jours</span>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 12px">
+<section style="padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">Ventes des 7 derniers jours</h2>
+<p style="margin: 0; font-size: 13px; color: #55655E">52 300,00 DH · le jeudi, jour de souk, est le plus fort</p>
+</div>
+<div style="display: flex; align-items: flex-end; gap: 10px; height: 200px; border-bottom: 1px solid #DDE4E0">
+<sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+<button onMouseEnter="{{ d.over }}" onFocus="{{ d.over }}" onMouseLeave="{{ out }}" onBlur="{{ out }}" aria-label="{{d.aria}}" style="flex: 1; height: 100%; padding: 0; border: 0; background: transparent; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px">
+<span style="{{d.labelStyle}}">{{d.value}}</span>
+<span style="{{d.barStyle}}"></span>
+</button>
+</sc-for>
+</div>
+<div aria-hidden="true" style="display: flex; gap: 10px; font-size: 12px; color: #55655E; text-align: center">
+<span style="flex: 1">Sam</span><span style="flex: 1">Dim</span><span style="flex: 1">Lun</span><span style="flex: 1">Mar</span><span style="flex: 1">Mer</span><span style="flex: 1">Jeu</span><span style="flex: 1">Ven</span>
+</div>
+</section>
+
+<section style="padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">Ventes par famille</h2>
+<p style="margin: 0; font-size: 13px; color: #55655E">7 derniers jours, en DH</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 10px"><span style="flex: 0 0 132px; font-size: 14px">Thé et sucre</span><span style="flex: 1; height: 14px; display: flex"><span style="width: 100%; border-radius: 0 4px 4px 0; background: #12946C"></span></span><span style="flex: 0 0 64px; text-align: right; font-size: 14px">14 200</span></div>
+<div style="display: flex; align-items: center; gap: 10px"><span style="flex: 0 0 132px; font-size: 14px">Épices</span><span style="flex: 1; height: 14px; display: flex"><span style="width: 83.8%; border-radius: 0 4px 4px 0; background: #12946C"></span></span><span style="flex: 0 0 64px; text-align: right; font-size: 14px">11 900</span></div>
+<div style="display: flex; align-items: center; gap: 10px"><span style="flex: 0 0 132px; font-size: 14px">Huiles et olives</span><span style="flex: 1; height: 14px; display: flex"><span style="width: 72.5%; border-radius: 0 4px 4px 0; background: #12946C"></span></span><span style="flex: 0 0 64px; text-align: right; font-size: 14px">10 300</span></div>
+<div style="display: flex; align-items: center; gap: 10px"><span style="flex: 0 0 132px; font-size: 14px">Légumineuses</span><span style="flex: 1; height: 14px; display: flex"><span style="width: 61.3%; border-radius: 0 4px 4px 0; background: #12946C"></span></span><span style="flex: 0 0 64px; text-align: right; font-size: 14px">8 700</span></div>
+<div style="display: flex; align-items: center; gap: 10px"><span style="flex: 0 0 132px; font-size: 14px">Herbes</span><span style="flex: 1; height: 14px; display: flex"><span style="width: 50.7%; border-radius: 0 4px 4px 0; background: #12946C"></span></span><span style="flex: 0 0 64px; text-align: right; font-size: 14px">7 200</span></div>
+</div>
+<h2 style="margin: 8px 0 0; font-size: 17px; font-weight: 600">Modes de paiement</h2>
+<div role="img" aria-label="Espèces 61 %, crédit 22 %, chèque 11 %, carte 6 %" style="display: flex; gap: 2px; height: 16px">
+<span style="width: 61%; border-radius: 4px 0 0 4px; background: #12946C"></span><span style="width: 22%; background: #C98512"></span><span style="width: 11%; background: #2F6FC0"></span><span style="width: 6%; border-radius: 0 4px 4px 0; background: #B8457A"></span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px">
+<span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; background: #12946C"></span>Espèces 61 %</span>
+<span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; background: #C98512"></span>Crédit 22 %</span>
+<span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; background: #2F6FC0"></span>Chèque 11 %</span>
+<span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; background: #B8457A"></span>Carte 6 %</span>
+</div>
+</section>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 12px">
+<section style="padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">À traiter aujourd’hui</h2>
+<a href="Credit.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border-radius: 10px; background: #FCE9E6; color: #7A1F17; text-decoration: none"><strong style="flex: 0 0 28px; font-size: 20px">6</strong><span style="flex: 1">clients ont un crédit de plus de 30 jours. Envoyer un rappel WhatsApp</span></a>
+<a href="Stock.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border-radius: 10px; background: #FFF3D6; color: #5C3D00; text-decoration: none"><strong style="flex: 0 0 28px; font-size: 20px">8</strong><span style="flex: 1">articles sont sous le seuil de stock. Préparer la commande</span></a>
+<a href="Admin.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border-radius: 10px; background: #E4EEF9; color: #153F70; text-decoration: none"><strong style="flex: 0 0 28px; font-size: 20px">1</strong><span style="flex: 1">chèque à déposer demain : Café Atlas, 2 400,00 DH</span></a>
+<a href="Admin.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border-radius: 10px; background: #F2F5F3; color: #13231C; text-decoration: none"><strong style="flex: 0 0 28px; font-size: 20px">1</strong><span style="flex: 1">facture fournisseur à régler avant le 20/12 pour rester dans le délai de 60 jours</span></a>
+</section>
+
+<section style="padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">Chèques et effets à encaisser cette semaine</h2>
+<div style="overflow-x: auto">
+<table class="hri-table" style="min-width: 420px; font-size: 14px">
+<thead>
+<tr>
+<th style="width: 20%; padding: 10px 8px; text-align: left; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">Échéance</th>
+<th style="width: 36%; padding: 10px 8px; text-align: left; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">Client</th>
+<th style="width: 20%; padding: 10px 8px; text-align: left; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">Type</th>
+<th style="width: 24%; padding: 10px 8px; text-align: right; font-weight: 500; color: #55655E; border-bottom: 1px solid #DDE4E0">Montant DH</th>
+</tr>
+</thead>
+<tbody>
+<tr><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Sam 12/12</td><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Café Atlas</td><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Chèque</td><td style="padding: 10px 8px; text-align: right; border-bottom: 1px solid #EEF2F0">2 400,00</td></tr>
+<tr><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Lun 14/12</td><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Snack Yasmine</td><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Chèque</td><td style="padding: 10px 8px; text-align: right; border-bottom: 1px solid #EEF2F0">1 850,00</td></tr>
+<tr><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Mar 15/12</td><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Épicerie Rahma</td><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Effet (LCN)</td><td style="padding: 10px 8px; text-align: right; border-bottom: 1px solid #EEF2F0">4 200,00</td></tr>
+<tr><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Jeu 17/12</td><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Restaurant Dar Zitoun</td><td style="padding: 10px 8px; border-bottom: 1px solid #EEF2F0">Chèque</td><td style="padding: 10px 8px; text-align: right; border-bottom: 1px solid #EEF2F0">2 350,00</td></tr>
+<tr><td style="padding: 10px 8px; border-bottom: 1px solid #DDE4E0">Ven 18/12</td><td style="padding: 10px 8px; border-bottom: 1px solid #DDE4E0">Riad Salam</td><td style="padding: 10px 8px; border-bottom: 1px solid #DDE4E0">Chèque</td><td style="padding: 10px 8px; text-align: right; border-bottom: 1px solid #DDE4E0">1 500,00</td></tr>
+</tbody>
+<tfoot>
+<tr><td style="padding: 10px 8px; font-weight: 600">Total</td><td style="padding: 10px 8px"></td><td style="padding: 10px 8px"></td><td style="padding: 10px 8px; text-align: right; font-weight: 600">12 300,00</td></tr>
+</tfoot>
+</table>
+</div>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":1200}}'>
+class Component extends DCLogic {
+renderVals() {
+var self = this;
+var s = Object.assign({ period: 'd', hov: -1 }, this.state || {});
+var K = {
+d: { sales: '8 450,00', tickets: '64 tickets aujourd’hui', margin: '1 690,00', rate: '20,0 % des ventes' },
+w: { sales: '52 300,00', tickets: '412 tickets sur 7 jours', margin: '10 720,00', rate: '20,5 % des ventes' },
+m: { sales: '214 800,00', tickets: '1 730 tickets sur 30 jours', margin: '43 390,00', rate: '20,2 % des ventes' }
+};
+var periods = [['d', 'Aujourd’hui'], ['w', '7 jours'], ['m', '30 jours']].map(function (p) {
+var on = s.period === p[0];
+return { label: p[1], pick: function () { self.setState({ period: p[0] }); }, style: 'min-height: 44px; padding: 0 16px; border: 0; border-radius: 9px; font-weight: 600; font-size: 14px; background: ' + (on ? '#0F6B4F' : 'transparent') + '; color: ' + (on ? '#FFFFFF' : '#13231C') };
+});
+var names = ['Samedi', 'Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
+var vals = [6900, 5200, 7100, 6800, 7450, 10400, 8450];
+var labels = ['6 900', '5 200', '7 100', '6 800', '7 450', '10 400', '8 450'];
+var days = vals.map(function (v, i) {
+var show = s.hov === i || (s.hov < 0 && i === 5);
+return {
+value: labels[i], aria: names[i] + ' : ' + labels[i] + ' DH',
+over: function () { self.setState({ hov: i }); },
+labelStyle: 'font-size: 12px; font-weight: 600; color: #13231C; visibility: ' + (show ? 'visible' : 'hidden'),
+barStyle: 'width: 100%; max-width: 40px; height: ' + Math.round(v / 10400 * 160) + 'px; border-radius: 4px 4px 0 0; background: ' + (s.hov === i ? '#0A4E39' : '#12946C')
+};
+});
+return { k: K[s.period], periods: periods, days: days, out: function () { self.setState({ hov: -1 }); } };
+}
+}
+</script>
+</body>
+</html>

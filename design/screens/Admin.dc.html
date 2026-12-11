@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<title>HRI الإدارة</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:#13231C}a:hover{color:#0F6B4F}
+.hri-nav a{color:#FFFFFF}.hri-nav a:hover{color:#FFE9B0}
+</style>
+</helmet>
+<div dir="rtl" style="min-height: 100vh; box-sizing: border-box; background: #F2F5F3; color: #13231C; font-family: 'Alexandria', sans-serif; font-size: 15px; font-variant-numeric: tabular-nums">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 16px; background: #0F6B4F; color: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="width: 40px; height: 40px; border-radius: 10px; background: #F2B233; color: #13231C; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px">HRI</div>
+<div style="display: flex; flex-direction: column; line-height: 1.25">
+<strong style="font-size: 16px; font-weight: 600">عطار البركة</strong>
+<span style="font-size: 12px; color: #D5EBE2">سي أحمد · مول المحل</span>
+</div>
+</div>
+<nav class="hri-nav" style="display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto">
+<a href="Main.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">الكاسة</a>
+<a href="Dashboard.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">لوحة القيادة</a>
+<a href="Credit.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">الكريدي</a>
+<a href="Stock.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">المخزون</a>
+<a href="Admin.dc.html" style="padding: 10px 14px; border-radius: 8px; background: #0A4E39; text-decoration: none; font-weight: 600">الإدارة</a>
+</nav>
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; box-sizing: border-box; padding: 20px 16px 28px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px">
+
+<div style="flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 26px; font-weight: 600">الإدارة</h1>
+<p style="margin: 0; color: #55655E; font-size: 14px">كل ما كان فالبرنامج القديم باقي هنا، مرتّب بنفس الألوان، ومعاه الجديد ديال HRI</p>
+</div>
+
+<section style="padding: 14px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 4px; background: #13231C"></span>السلع والمبيعات</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 8px">
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #E6ECE9; border-radius: 12px; background: #F7F9F8; text-align: start">العائلات</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #E6ECE9; border-radius: 12px; background: #F7F9F8; text-align: start">السلع والأثمنة</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #E6ECE9; border-radius: 12px; background: #F7F9F8; text-align: start">لائحة الفواتير</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #E6ECE9; border-radius: 12px; background: #F7F9F8; text-align: start">المصروفات</button>
+</div>
+</section>
+
+<section style="padding: 14px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 4px; background: #12946C"></span>المخزون</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 8px">
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #C9E5D9; border-radius: 12px; background: #E3F1EB; text-align: start">المخازن</button>
+<a href="Stock.dc.html" style="display: flex; align-items: center; min-height: 52px; padding: 0 12px; border: 1px solid #C9E5D9; border-radius: 12px; background: #E3F1EB; text-decoration: none">حالة المخزون</a>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #C9E5D9; border-radius: 12px; background: #E3F1EB; text-align: start">تتبع مخزون السلعة</button>
+<a href="Stock.dc.html" style="display: flex; align-items: center; min-height: 52px; padding: 0 12px; border: 1px solid #C9E5D9; border-radius: 12px; background: #E3F1EB; text-decoration: none">نقل بين المخازن</a>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #C9E5D9; border-radius: 12px; background: #E3F1EB; text-align: start">حالة المخزون القديم</button>
+<a href="Stock.dc.html" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 12px; border: 1px solid #C9E5D9; border-radius: 12px; background: #E3F1EB; text-decoration: none">الجرد بالتيليفون<span style="padding: 2px 8px; border-radius: 999px; background: #13231C; color: #FFFFFF; font-size: 11px">جديد</span></a>
+</div>
+</section>
+
+<section style="padding: 14px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 4px; background: #C98512"></span>الزبناء والكريدي</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 8px">
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #F0D48A; border-radius: 12px; background: #FFF3D6; text-align: start">الزبناء</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #F0D48A; border-radius: 12px; background: #FFF3D6; text-align: start">حالة الزبناء</button>
+<a href="Credit.dc.html" style="display: flex; align-items: center; min-height: 52px; padding: 0 12px; border: 1px solid #F0D48A; border-radius: 12px; background: #FFF3D6; text-decoration: none">سداد الدين</a>
+<a href="Credit.dc.html" style="display: flex; align-items: center; min-height: 52px; padding: 0 12px; border: 1px solid #F0D48A; border-radius: 12px; background: #FFF3D6; text-decoration: none">الزبناء المدينين</a>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #F0D48A; border-radius: 12px; background: #FFF3D6; text-align: start">تفاصيل بيع الزبون</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #F0D48A; border-radius: 12px; background: #FFF3D6; text-align: start">الشيكات والكمبيالات</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #F0D48A; border-radius: 12px; background: #FFF3D6; text-align: start">تفاصيل الزبون</button>
+<a href="Credit.dc.html" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 12px; border: 1px solid #F0D48A; border-radius: 12px; background: #FFF3D6; text-decoration: none">تذكير واتساب<span style="padding: 2px 8px; border-radius: 999px; background: #13231C; color: #FFFFFF; font-size: 11px">جديد</span></a>
+</div>
+</section>
+
+<section style="padding: 14px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 4px; background: #B5532A"></span>المزودين والشراء</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 8px">
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #F0CDBD; border-radius: 12px; background: #FBEDE6; text-align: start">المزودين</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #F0CDBD; border-radius: 12px; background: #FBEDE6; text-align: start">الشراء</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #F0CDBD; border-radius: 12px; background: #FBEDE6; text-align: start">حالة المزودين</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #F0CDBD; border-radius: 12px; background: #FBEDE6; text-align: start">سداد دين المزود</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #F0CDBD; border-radius: 12px; background: #FBEDE6; text-align: start">تفاصيل شراء المزود</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #F0CDBD; border-radius: 12px; background: #FBEDE6; text-align: start">شيكات المزودين</button>
+</div>
+</section>
+
+<section style="padding: 14px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 4px; background: #2F6FC0"></span>التسيير والمالية</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 8px">
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #B9D2EE; border-radius: 12px; background: #E4EEF9; text-align: start">المستخدمين والصلاحيات</button>
+<a href="Dashboard.dc.html" style="display: flex; align-items: center; min-height: 52px; padding: 0 12px; border: 1px solid #B9D2EE; border-radius: 12px; background: #E4EEF9; text-decoration: none">الأرباح</a>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #B9D2EE; border-radius: 12px; background: #E4EEF9; text-align: start">الأرباح حسب الزبون</button>
+<button style="min-height: 52px; padding: 0 12px; border: 1px solid #B9D2EE; border-radius: 12px; background: #E4EEF9; text-align: start">الفواتير الواجب أداؤها</button>
+<button style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 12px; border: 1px solid #B9D2EE; border-radius: 12px; background: #E4EEF9; text-align: start">الفاتورة: ICE و TVA<span style="padding: 2px 8px; border-radius: 999px; background: #13231C; color: #FFFFFF; font-size: 11px">جديد</span></button>
+<button style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 12px; border: 1px solid #B9D2EE; border-radius: 12px; background: #E4EEF9; text-align: start">المحلات والكاسات<span style="padding: 2px 8px; border-radius: 999px; background: #13231C; color: #FFFFFF; font-size: 11px">جديد</span></button>
+<button style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 12px; border: 1px solid #B9D2EE; border-radius: 12px; background: #E4EEF9; text-align: start">تصدير للمحاسب<span style="padding: 2px 8px; border-radius: 999px; background: #13231C; color: #FFFFFF; font-size: 11px">جديد</span></button>
+</div>
+</section>
+</div>
+
+<aside style="flex: 1 1 340px; max-width: 440px; box-sizing: border-box; padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 600">إغلاق اليوم</h2>
+<p style="margin: 0; font-size: 13px; color: #55655E">الكاسة 1 · خديجة · الجمعة 11 دجنبر · بيانات تجريبية</p>
+<div style="display: flex; flex-direction: column; gap: 6px; font-size: 14px">
+<div style="display: flex; justify-content: space-between"><span>مبيعات اليوم</span><strong dir="ltr" style="font-weight: 600">8 450,00</strong></div>
+<div style="display: flex; justify-content: space-between; color: #55655E"><span>كاش</span><span dir="ltr">5 154,50</span></div>
+<div style="display: flex; justify-content: space-between; color: #55655E"><span>كريدي</span><span dir="ltr">1 859,00</span></div>
+<div style="display: flex; justify-content: space-between; color: #55655E"><span>شيك</span><span dir="ltr">929,50</span></div>
+<div style="display: flex; justify-content: space-between; color: #55655E"><span>بطاقة</span><span dir="ltr">507,00</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 12px; background: #F2F5F3; font-size: 14px">
+<div style="display: flex; justify-content: space-between"><span>الصندوق فالصباح</span><span dir="ltr">500,00</span></div>
+<div style="display: flex; justify-content: space-between"><span>مبيعات الكاش</span><span dir="ltr">+ 5 154,50</span></div>
+<div style="display: flex; justify-content: space-between"><span>المصروفات</span><span dir="ltr">− 120,00</span></div>
+<div style="display: flex; justify-content: space-between; font-weight: 600"><span>خاص يكون فالصندوق</span><span dir="ltr">5 534,50</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 14px; font-weight: 600">شحال عدّيتي فالصندوق؟</span>
+<div style="display: flex; align-items: center; gap: 8px">
+<button onClick="{{ dec }}" aria-label="نقص 10" style="width: 52px; height: 52px; border: 1px solid #DDE4E0; border-radius: 12px; background: #FFFFFF; font-size: 22px">−</button>
+<strong dir="ltr" style="flex: 1; min-height: 52px; display: flex; align-items: center; justify-content: center; border-radius: 12px; border: 1px solid #DDE4E0; font-size: 22px; font-weight: 700">{{counted}}</strong>
+<button onClick="{{ inc }}" aria-label="زيد 10" style="width: 52px; height: 52px; border: 0; border-radius: 12px; background: #E3F1EB; color: #0A4E39; font-size: 22px">+</button>
+</div>
+<p style="{{gapStyle}}">{{gapText}}</p>
+</div>
+<button onClick="{{ close }}" style="min-height: 56px; border: 0; border-radius: 12px; background: #0F6B4F; color: #FFFFFF; font-weight: 600; font-size: 16px">{{closeLabel}}</button>
+<p style="margin: 0; font-size: 13px; color: #55655E">{{closeNote}}</p>
+</aside>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+var self = this;
+var s = Object.assign({ counted: 5520, closed: false }, this.state || {});
+function fmt(n) { var p = Math.abs(n).toFixed(2).split('.'); return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + p[1]; }
+var gap = Math.round((s.counted - 5534.5) * 100) / 100;
+var ok = Math.abs(gap) < 5;
+return {
+counted: fmt(s.counted),
+gapText: gap === 0 ? 'الصندوق مضبوط.' : (gap < 0 ? 'ناقص ' : 'زايد ') + fmt(gap) + ' درهم على الحساب. غادي يتسجّل فالتقرير.',
+gapStyle: 'margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 13px; background: ' + (ok ? '#E3F1EB' : '#FFF3D6') + '; color: ' + (ok ? '#0A4E39' : '#5C3D00'),
+closeLabel: s.closed ? 'تسدّ النهار' : 'سدّ النهار وصيفط التقرير',
+closeNote: s.closed ? 'تقرير الإغلاق Z-0345 تسجّل وتصيفط لسي أحمد فواتساب.' : 'التقرير كيمشي لمول المحل فواتساب، والكاسة كتبدا غدا بصندوق جديد.',
+inc: function () { self.setState({ counted: s.counted + 10, closed: false }); },
+dec: function () { self.setState({ counted: Math.max(0, s.counted - 10), closed: false }); },
+close: function () { self.setState({ closed: true }); }
+};
+}
+}
+</script>
+</body>
+</html>
