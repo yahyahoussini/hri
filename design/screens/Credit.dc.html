@@ -28,11 +28,11 @@ a{color:#0F6B4F}a:hover{color:#0A4E39}
 </div>
 </div>
 <nav class="hri-nav" style="display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto">
-<a href="Main.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">الكاسة</a>
-<a href="Dashboard.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">لوحة القيادة</a>
-<a href="Credit.dc.html" style="padding: 10px 14px; border-radius: 8px; background: #0A4E39; text-decoration: none; font-weight: 600">الكريدي</a>
-<a href="Stock.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">المخزون</a>
-<a href="Admin.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">الإدارة</a>
+<a href="Main.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; text-decoration: none">الكاسة</a>
+<a href="Dashboard.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; text-decoration: none">لوحة القيادة</a>
+<a href="Credit.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; background: #0A4E39; text-decoration: none; font-weight: 600">الكريدي</a>
+<a href="Stock.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; text-decoration: none">المخزون</a>
+<a href="Admin.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; text-decoration: none">الإدارة</a>
 </nav>
 </header>
 
@@ -101,6 +101,11 @@ a{color:#0F6B4F}a:hover{color:#0A4E39}
 </table>
 </div>
 </section>
+<section style="padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-weight: 600">1 · بيع بالكريدي من الكاسة</strong><span style="font-size: 13px; color: #55655E; line-height: 1.5">اختار الزبون واضغط كريدي. HRI كينبّهك إلا فات السقف.</span></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-weight: 600">2 · الحساب بوحدو</strong><span style="font-size: 13px; color: #55655E; line-height: 1.5">كل تذكرة كتزاد للدين، وكل أداء كيخلّص القديم هو الأول.</span></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-weight: 600">3 · تذكير وسداد</strong><span style="font-size: 13px; color: #55655E; line-height: 1.5">تذكير مؤدب فواتساب، ووصل للزبون مع كل أداء.</span></div>
+</section>
 </div>
 
 <aside style="flex: 1 1 360px; max-width: 460px; box-sizing: border-box; padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 14px">
@@ -148,7 +153,7 @@ a{color:#0F6B4F}a:hover{color:#0A4E39}
 </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":1000}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":1060}}'>
 class Component extends DCLogic {
 renderVals() {
 var self = this;

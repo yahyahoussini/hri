@@ -27,11 +27,11 @@ a{color:#13231C}a:hover{color:#0F6B4F}
 </div>
 </div>
 <nav class="hri-nav" style="display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto">
-<a href="Main.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">الكاسة</a>
-<a href="Dashboard.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">لوحة القيادة</a>
-<a href="Credit.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">الكريدي</a>
-<a href="Stock.dc.html" style="padding: 10px 14px; border-radius: 8px; text-decoration: none">المخزون</a>
-<a href="Admin.dc.html" style="padding: 10px 14px; border-radius: 8px; background: #0A4E39; text-decoration: none; font-weight: 600">الإدارة</a>
+<a href="Main.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; text-decoration: none">الكاسة</a>
+<a href="Dashboard.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; text-decoration: none">لوحة القيادة</a>
+<a href="Credit.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; text-decoration: none">الكريدي</a>
+<a href="Stock.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; text-decoration: none">المخزون</a>
+<a href="Admin.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; background: #0A4E39; text-decoration: none; font-weight: 600">الإدارة</a>
 </nav>
 </header>
 
@@ -105,7 +105,8 @@ a{color:#13231C}a:hover{color:#0F6B4F}
 </section>
 </div>
 
-<aside style="flex: 1 1 340px; max-width: 440px; box-sizing: border-box; padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 12px">
+<div style="flex: 1 1 340px; max-width: 440px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<aside style="box-sizing: border-box; padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 12px">
 <h2 style="margin: 0; font-size: 20px; font-weight: 600">إغلاق اليوم</h2>
 <p style="margin: 0; font-size: 13px; color: #55655E">الكاسة 1 · خديجة · الجمعة 11 دجنبر · بيانات تجريبية</p>
 <div style="display: flex; flex-direction: column; gap: 6px; font-size: 14px">
@@ -133,10 +134,17 @@ a{color:#13231C}a:hover{color:#0F6B4F}
 <button onClick="{{ close }}" style="min-height: 56px; border: 0; border-radius: 12px; background: #0F6B4F; color: #FFFFFF; font-weight: 600; font-size: 16px">{{closeLabel}}</button>
 <p style="margin: 0; font-size: 13px; color: #55655E">{{closeNote}}</p>
 </aside>
+<section style="padding: 16px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE4E0; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">المستخدمين والصلاحيات</h2>
+<div style="display: flex; flex-direction: column; gap: 2px"><strong style="font-weight: 600">سي أحمد · مول المحل</strong><span style="font-size: 13px; color: #55655E">كيشوف كلشي: الأرباح، الأثمنة والتقارير</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><strong style="font-weight: 600">خديجة · الكاسة</strong><span style="font-size: 13px; color: #55655E">البيع والكريدي حتى السقف. الخصم والإلغاء بإذن</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><strong style="font-weight: 600">يوسف · المخزن</strong><span style="font-size: 13px; color: #55655E">الشراء، النقل والجرد. ما كيشوفش الأرباح</span></div>
+</section>
+</div>
 </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":1100}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":1070}}'>
 class Component extends DCLogic {
 renderVals() {
 var self = this;

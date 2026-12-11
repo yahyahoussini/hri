@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HRI design system</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit}
+a{color:#0F6B4F}a:hover{color:#0A4E39}
+</style>
+</helmet>
+<div style="width: 1200px; height: 1440px; box-sizing: border-box; padding: 40px; background: #FFFFFF; color: #13231C; font-family: 'Alexandria', sans-serif; font-size: 14px; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 34px; font-weight: 700">HRI design system</h1>
+<p style="margin: 0; font-size: 16px; color: #55655E">Arabic first, built for a touch till in a busy shop: big targets, few colors, each color with one meaning.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px">
+
+<div style="display: flex; flex-direction: column; gap: 24px">
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Color, by meaning</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #0F6B4F"></div><strong style="font-weight: 600">Souk green</strong><span style="color: #55655E; font-size: 12px">#0F6B4F · brand, confirm, cash, stock</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #F2B233"></div><strong style="font-weight: 600">Saffron</strong><span style="color: #55655E; font-size: 12px">#F2B233 · credit (الكريدي), unpaid</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #13231C"></div><strong style="font-weight: 600">Ink</strong><span style="color: #55655E; font-size: 12px">#13231C · text, totals, card payment</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #C4372B"></div><strong style="font-weight: 600">Late red</strong><span style="color: #55655E; font-size: 12px">#C4372B · overdue debt, shortage</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #1F5FA8"></div><strong style="font-weight: 600">Cheque blue</strong><span style="color: #55655E; font-size: 12px">#1F5FA8 · cheques, effets, finance</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #B5532A"></div><strong style="font-weight: 600">Terracotta</strong><span style="color: #55655E; font-size: 12px">#B5532A · suppliers, purchases</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #F2F5F3; border: 1px solid #DDE4E0"></div><strong style="font-weight: 600">Ground</strong><span style="color: #55655E; font-size: 12px">#F2F5F3 · page background</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #FFFFFF; border: 1px solid #DDE4E0"></div><strong style="font-weight: 600">Card</strong><span style="color: #55655E; font-size: 12px">#FFFFFF · panels, tiles</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #DDE4E0"></div><strong style="font-weight: 600">Line</strong><span style="color: #55655E; font-size: 12px">#DDE4E0 · borders, dividers</span></div>
+</div>
+<p style="margin: 0; color: #55655E">The old app's color code is kept: green for stock, yellow for customers and unpaid tickets, red tones for suppliers, blue for management.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Type: Alexandria, one family for Arabic and Latin</h2>
+<p dir="rtl" style="margin: 0; font-size: 34px; font-weight: 700; line-height: 1.4">الكاسة · الكريدي · المخزون</p>
+<p style="margin: 0; font-size: 26px; font-weight: 600; line-height: 1.3">Caisse · Crédit · Stock</p>
+<p dir="rtl" style="margin: 0; font-size: 16px; line-height: 1.8">اضغط على سلعة باش تبدا البيع. الكلمات هي اللي كيقولها مول الحانوت: كريدي، كاش، سدّ النهار.</p>
+<p style="margin: 0; font-size: 30px; font-weight: 700">1 250,00 DH</p>
+<p style="margin: 0; color: #55655E">Sizes: 34 screen title, 26 big totals, 16 to 18 buttons and tiles, 14 to 15 body, 12 to 13 labels. Western digits (0 to 9) everywhere, as Moroccans write them. Amounts stay left to right inside Arabic text, with a space for thousands and a comma for centimes.</p>
+</section>
+
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 24px">
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Components</h2>
+<div dir="rtl" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+<button style="min-height: 52px; padding: 0 22px; border: 0; border-radius: 12px; background: #0F6B4F; color: #FFFFFF; font-weight: 600; font-size: 16px">تأكيد البيع</button>
+<button style="min-height: 52px; padding: 0 22px; border: 1px solid #DDE4E0; border-radius: 12px; background: #FFFFFF; font-weight: 600">انتظار</button>
+<button style="min-height: 52px; padding: 0 22px; border: 1px solid #DDE4E0; border-radius: 12px; background: #FFFFFF; color: #A12D23">إلغاء التذكرة</button>
+</div>
+<div dir="rtl" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<span style="min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: #0F6B4F; color: #FFFFFF; font-weight: 600">كاش</span>
+<span style="min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: #F2B233; color: #13231C; font-weight: 600">كريدي</span>
+<span style="min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: #1F5FA8; color: #FFFFFF; font-weight: 600">شيك</span>
+<span style="min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: #13231C; color: #FFFFFF; font-weight: 600">بطاقة</span>
+</div>
+<div dir="rtl" style="display: flex; flex-wrap: wrap; gap: 8px">
+<span style="padding: 4px 10px; border-radius: 999px; background: #E3F1EB; color: #0A4E39">مزيان</span>
+<span style="padding: 4px 10px; border-radius: 999px; background: #FFF3D6; color: #5C3D00">ناقص فالحانوت</span>
+<span style="padding: 4px 10px; border-radius: 999px; background: #FCE9E6; color: #7A1F17">44 يوم · متأخر</span>
+<span style="padding: 4px 10px; border-radius: 999px; background: #E4EEF9; color: #153F70">الصلاحية 16/12</span>
+<span style="padding: 4px 10px; border-radius: 999px; background: #13231C; color: #FFFFFF">جديد</span>
+</div>
+<div dir="rtl" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<div style="position: relative; min-height: 96px; padding: 12px; border: 1px solid #DDE4E0; border-radius: 14px; display: flex; flex-direction: column; justify-content: space-between"><strong style="font-size: 16px; font-weight: 600">زعتر</strong><span dir="ltr" style="color: #0F6B4F; font-weight: 600; text-align: right">10,00 DH</span><span dir="ltr" style="position: absolute; top: 8px; left: 8px; padding: 2px 8px; border-radius: 999px; background: #F2B233; font-size: 12px; font-weight: 600">2</span></div>
+<div style="min-height: 96px; padding: 12px; border: 1px solid #DDE4E0; border-radius: 14px; display: flex; flex-direction: column; justify-content: space-between"><strong style="font-size: 16px; font-weight: 600">كمون</strong><span style="display: flex; justify-content: space-between"><span dir="ltr" style="color: #0F6B4F; font-weight: 600">90,00 DH</span><span style="font-size: 12px; color: #55655E">كغ</span></span></div>
+<div style="min-height: 96px; padding: 12px; border: 1px solid #DDE4E0; border-radius: 14px; display: flex; flex-direction: column; justify-content: space-between"><strong style="font-size: 16px; font-weight: 600">زعفران حر</strong><span style="display: flex; justify-content: space-between"><span dir="ltr" style="color: #0F6B4F; font-weight: 600">35,00 DH</span><span style="font-size: 12px; color: #55655E">غ</span></span></div>
+</div>
+<p style="margin: 0; color: #55655E">Product tiles show name, price and unit. Weight items (kg, g) add a quarter kilo or a gram per tap, or take the weight from a connected scale.</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Receipt, 80 mm and WhatsApp</h2>
+<div style="display: flex; gap: 16px; align-items: flex-start">
+<div dir="rtl" style="flex: 0 0 250px; box-sizing: border-box; padding: 16px 14px; border: 1px solid #DDE4E0; border-radius: 6px; background: #FFFFFF; font-size: 12px; line-height: 1.7; display: flex; flex-direction: column; gap: 6px">
+<strong style="font-size: 15px; text-align: center">عطار البركة</strong>
+<span style="text-align: center; color: #55655E">[العنوان] · [الهاتف]</span>
+<span dir="ltr" style="text-align: center; color: #55655E">ICE [15 chiffres] · IF [IF] · RC [RC]</span>
+<span style="border-top: 1px dashed #B9C6C0; padding-top: 6px; display: flex; justify-content: space-between"><span>تذكرة <span dir="ltr">0412/2026</span></span><span dir="ltr">11/12/2026 10:42</span></span>
+<span style="display: flex; justify-content: space-between"><span>زعتر <span dir="ltr">2 × 10,00</span></span><span dir="ltr">20,00</span></span>
+<span style="display: flex; justify-content: space-between"><span>كمون <span dir="ltr">0,5 kg × 90,00</span></span><span dir="ltr">45,00</span></span>
+<span style="display: flex; justify-content: space-between"><span>أتاي حبوب 200غ</span><span dir="ltr">17,50</span></span>
+<span style="border-top: 1px dashed #B9C6C0; padding-top: 6px; display: flex; justify-content: space-between; color: #55655E"><span>Total HT</span><span dir="ltr">68,75</span></span>
+<span style="display: flex; justify-content: space-between; color: #55655E"><span>TVA 20 %</span><span dir="ltr">13,75</span></span>
+<strong style="display: flex; justify-content: space-between; font-size: 15px"><span>المجموع TTC</span><span dir="ltr">82,50 DH</span></strong>
+<span style="display: flex; justify-content: space-between"><span>الأداء</span><span>كاش</span></span>
+<span style="text-align: center; padding-top: 4px">شكرا على زيارتكم</span>
+</div>
+<p style="margin: 0; flex: 1; color: #55655E; line-height: 1.6">The same receipt prints on an 80 mm or 58 mm thermal printer and goes out as a WhatsApp message. The shop's ICE, IF and RC come from its settings. An invoice to a company adds the buyer's ICE and the VAT by rate. The 20 % shown here is only a sample: each product carries its own rate.</p>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Rules</h2>
+<p style="margin: 0; line-height: 1.6">1. Right to left first. French and English mirror the same layout.</p>
+<p style="margin: 0; line-height: 1.6">2. Touch targets are 44 px at least, 52 px and more on the till.</p>
+<p style="margin: 0; line-height: 1.6">3. A color never speaks alone: every status also has its word.</p>
+<p style="margin: 0; line-height: 1.6">4. The till shows it is working without internet, so nobody doubts a sale was saved.</p>
+<p style="margin: 0; line-height: 1.6">5. One main action per screen, in green, always in the same place.</p>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":1440}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
