@@ -188,6 +188,8 @@ export class LocalShop implements Driver {
     if (!this.org) throw new HriError('no_shop')
     const r = await this.readCode(code)
     if (!r.ok) return r
+    // A new PIN for the owner needs a code from the seller, not the one already saved on this computer.
+    if (ownerPin && this.summary?.licence?.code === normalizeCode(code)) return { ok: false, problem: 'in_use', licence: r.licence }
     const res = await this.local<{ state: LicenceState }>('apply_licence', {
       p_org: this.org, p_code: normalizeCode(code), p_licence: r.licence, ...(ownerPin ? { p_owner_pin: ownerPin } : {}),
     }, ownerPin ? null : this.userId)

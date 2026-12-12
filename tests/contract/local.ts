@@ -5,7 +5,7 @@ export const families: Record<string, string[]> = {
   'local.backup_': ['not_a_backup', 'needs_passphrase', 'wrong_passphrase', 'damaged'],
   'local.backup_kind_': ['manual', 'auto', 'restored'],
   'local.bar_': ['trial_ended', 'ended', 'suspended'],
-  'local.code_': ['format', 'signature', 'version', 'device', 'older', 'expired'],
+  'local.code_': ['format', 'signature', 'version', 'device', 'older', 'expired', 'in_use'],
   'local.hold_': ['clock', 'device', 'unverified'],
   'local.kind_': ['trial', 'lifetime', 'monthly', 'yearly'],
   'local.safety_': ['upgrade', 'restore'],
