@@ -8,8 +8,8 @@
 //
 // Never kept: hri-config.json and hri-licences.txt. Both must come fresh from the seller when
 // there is internet; with none the program uses what it remembered itself.
-const BUILD = "b26a2720ebd4d563"
-const FILES = ["./assets/__vite-browser-external-CtzgE_P9.js","./assets/alexandria-arabic-wght-normal-BMWQQIfH.woff2","./assets/alexandria-latin-ext-wght-normal-CJ9LaFMc.woff2","./assets/alexandria-latin-wght-normal-9GNYQ01K.woff2","./assets/alexandria-vietnamese-wght-normal-DvU6pLYV.woff2","./assets/cloud-CR0AuaYv.js","./assets/demo-CYHBEe4i.js","./assets/dm-sans-latin-ext-wght-normal-BOFOeGcA.woff2","./assets/dm-sans-latin-wght-normal-Xz1IZZA0.woff2","./assets/guard-K1x7MC_E.js","./assets/index-06JLqA12.css","./assets/index-Cd3Gu5C8.js","./assets/initdb-D0Jz49v4.wasm","./assets/memfs2opfs-CSiZk7oa.js","./assets/nodefs-obqtTrvp.js","./assets/opfs-ahp-B3a0fwhx.js","./assets/pglite-BFNLEMlP.wasm","./assets/pglite-Nhgtrg8E.data"]
+const BUILD = "79b0756b9b817c3f"
+const FILES = ["./assets/__vite-browser-external-DsEdmEC8.js","./assets/alexandria-arabic-wght-normal-BMWQQIfH.woff2","./assets/alexandria-latin-ext-wght-normal-CJ9LaFMc.woff2","./assets/alexandria-latin-wght-normal-9GNYQ01K.woff2","./assets/alexandria-vietnamese-wght-normal-DvU6pLYV.woff2","./assets/cloud-ChEinQHe.js","./assets/demo-BeMwehf6.js","./assets/dm-sans-latin-ext-wght-normal-BOFOeGcA.woff2","./assets/dm-sans-latin-wght-normal-Xz1IZZA0.woff2","./assets/guard-B0ZlUKsG.js","./assets/index-5quxMeEt.css","./assets/index-BZCyqmPR.js","./assets/initdb-D0Jz49v4.wasm","./assets/memfs2opfs-CwidXQtu.js","./assets/nodefs-DVQvy7Q7.js","./assets/opfs-ahp-D_wZR3fW.js","./assets/pglite-BFNLEMlP.wasm","./assets/pglite-Nhgtrg8E.data"]
 const CACHE = `hri-${BUILD}`
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png']
 const NEVER = /\/(hri-config\.json|hri-licences\.txt)$/
