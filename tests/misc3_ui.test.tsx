@@ -70,3 +70,19 @@ describe('6. Réglages › Appareils with nothing plugged in', () => {
     expect(box.textContent).not.toContain(tx('devx.ready_count', { n: 0 }))
   })
 })
+
+describe('7. Réglages: the row of tabs', () => {
+  it('sits on its own row, inside a box that may not grow past the page, and scrolls itself', async () => {
+    await open('settings')
+    for (const tab of ['settings.tab_licence', 'settings.tab_backup', 'settings.tab_reports']) {
+      await openTab(tx(tab))
+      const row = document.querySelector('[data-settings-tabs]') as HTMLElement
+      expect(row).toBeTruthy()
+      expect(row.closest('h1')).toBeNull()
+      expect(row.className).toContain('max-w-full')
+      const list = row.querySelector('[role=tablist]') as HTMLElement
+      for (const c of ['max-w-full', 'overflow-x-auto']) expect(list.className).toContain(c)
+      expect(list.querySelector('[aria-selected=true]')!.textContent).toBe(tx(tab))
+    }
+  })
+})

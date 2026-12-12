@@ -29,7 +29,12 @@ export default function Settings() {
   ]
   return (
     <div>
-      <PageHead kicker={t('settings.kicker')} title={t('nav.settings')} sub={t('settings.sub')} actions={<Seg value={tab} onChange={setTab} options={tabs} />} />
+      <PageHead kicker={t('settings.kicker')} title={t('nav.settings')} sub={t('settings.sub')} />
+      {/* The tabs sit on their own row, from the start edge like every tab's content (some tabs are narrower than
+          the page), and scroll inside themselves when the window is too narrow for all of them. */}
+      <div className="-mt-2 mb-4 max-w-full" data-settings-tabs="">
+        <Seg value={tab} onChange={setTab} options={tabs} />
+      </div>
       {tab === 'shop' && <ShopSettings />}
       {tab === 'devices' && <DevicesSettings />}
       {tab === 'reports' && <ReportsSettings />}
