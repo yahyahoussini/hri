@@ -91,7 +91,7 @@ export default function Dashboard() {
             : undefined} />
 
         <Panel title={t('dash.by_cashier')} empty={t('dash.nothing_yet')} rows={(d.by_cashier as any[]).map((c, i) => ({
-          key: i, main: c.name, sub: String(c.tickets), value: money(c.total) }))} subLabel={t('z.tickets')} />
+          key: i, main: c.name, sub: t('rep.n_tickets', { n: Number(c.tickets) }), value: money(c.total) }))} />
 
         <Panel title={t('dash.open_tills')} icon={<Store className="h-4 w-4 text-brand" />} empty={t('dash.no_open_till')} rows={(d.open_sessions as any[]).map((o) => ({
           key: o.session_id, main: o.register, sub: o.cashier, value: time(o.opened_at), badge: <Badge tone="ok">{t('cash.open')}</Badge> }))} />
