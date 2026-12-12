@@ -248,10 +248,12 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
             <Field label={t('purchases.into')}>
               <select className="input" value={d.wh} onChange={(e) => set({ wh: e.target.value })}>{s.m.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
             </Field>
-            <Field label={t('purchases.prices_are')} className="sm:col-span-2">
+            {/* Not a <label>: a label around the two tabs would give its whole text to the first one as its name. */}
+            <div role="group" aria-labelledby="buy-prices-are" className="block sm:col-span-2">
+              <span id="buy-prices-are" className="mb-1 block text-[12.5px] font-bold text-ink">{t('purchases.prices_are')}</span>
               <Seg value={d.ht ? 'ht' : 'ttc'} onChange={(v) => set({ ht: v === 'ht' })}
                 options={[{ value: 'ttc', label: t('purchases.prices_ttc') }, { value: 'ht', label: t('purchases.prices_ht') }]} />
-            </Field>
+            </div>
           </div>
           {dup && (
             <Note tone="warn">
