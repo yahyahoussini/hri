@@ -11,6 +11,8 @@ export type Method = 'cash' | 'card' | 'cheque' | 'transfer'
 interface Cheque { bank: string; number: string; due_date: string }
 export interface Part { method: Method; amount: number; reference?: string; cheque?: Cheque }
 const METHODS: Method[] = ['cash', 'card', 'cheque', 'transfer']
+/** Cash on one sale from this sum up: the tax code (art. 193-ter CGI) frowns on it between businesses. A warning, never a block. */
+export const CASH_LIMIT_SALE = 20_000
 const NO_CHEQUE: Cheque = { bank: '', number: '', due_date: '' }
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
@@ -40,6 +42,8 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
   const takesRef = method === 'card' || method === 'transfer'
   const refMissing = method === 'card' && paid > 0 && refRequired && reference.trim() === ''
   const blocked = (credit > 0 && !customer) || chequeMissing || refMissing
+  const cashKept = r2(parts.filter((p) => p.method === 'cash').reduce((sum, p) => sum + p.amount, 0) + (method === 'cash' ? Math.min(got, left) : 0))
+  const overCash = cashKept >= CASH_LIMIT_SALE
   const icons: Record<Method, ReactNode> = { cash: <Banknote className="h-4 w-4" />, card: <CreditCard className="h-4 w-4" />, cheque: <Landmark className="h-4 w-4" />, transfer: <Send className="h-4 w-4" /> }
   const notes = [...new Set([left, Math.ceil(left / 10) * 10, Math.ceil(left / 50) * 50, Math.ceil(left / 100) * 100, Math.ceil(left / 200) * 200])].filter((n) => n > 0).slice(0, 5)
 
@@ -134,6 +138,7 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
         {credit > 0 && !customer && !canSplit && <Note tone="bad">{t('pay.need_customer')}</Note>}
         {credit > 0 && !customer && canSplit && <Note tone="warn">{t('pay.need_customer')}</Note>}
         {overLimit && <Note tone="warn">{t('pay.over_limit')}</Note>}
+        {overCash && <Note tone="warn"><span data-testid="cash-limit">{t('till.cash_limit', { limit: money(CASH_LIMIT_SALE) })}</span></Note>}
         {chequeMissing && <Note tone="warn">{t('pay.cheque_missing')}</Note>}
         {refMissing && <Note tone="warn">{t('pay.reference_missing')}</Note>}
       </div>

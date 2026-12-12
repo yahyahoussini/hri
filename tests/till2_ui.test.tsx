@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createEvent } from '@testing-library/react'
 import {
-  api, check, closeDialogs, dialogs, enterAs, fireEvent, latestSale, mountApp, open, org, payButton, problems, screen, settle, sleep, tap, topDialog, tx, typeInto,
+  api, check, closeDialogs, dialogs, enterAs, fireEvent, latestSale, mountApp, open, org, payButton, problems, screen, settle, sleep, tap, topDialog, tx, typeInto, typePin,
   waitFor, watchPage, within,
 } from './ui_helpers'
 
@@ -410,4 +410,61 @@ describe('loose goods', () => {
     await settle()
     expect(problems).toEqual([])
   })
+})
+
+describe('a small expense from the till', () => {
+  beforeAll(() => { if (document.body.children.length === 0) mountApp() })
+  it('a caissier pays the porter from the drawer with the manager’s code, and it lands with the charges', async () => {
+    await enterAs('caissier')
+    await open('till')
+    fireEvent.click(screen.getByRole('button', { name: tx('till.cash_move') }))
+    const move = topDialog()
+    fireEvent.click(within(move).getByRole('tab', { name: tx('till.expense') }))
+    expect(within(move).queryByRole('button', { name: tx('expense.salary') })).toBeNull()   // no salaries from the drawer
+    fireEvent.click(within(move).getByRole('button', { name: tx('expense.transport') }))
+    typeInto(within(move).getByLabelText(tx('common.amount')), '35')
+    typeInto(within(move).getByLabelText(tx('common.reason')), 'Porteur pour la livraison')
+    fireEvent.click(within(move).getByRole('button', { name: tx('common.save') }))
+    await screen.findByText(tx('approval.title'), undefined, { timeout: 30_000 })
+    const ask = topDialog()
+    expect(within(ask).getByTestId('approval-step').textContent).toContain('35,00')
+    await within(ask).findByText('Salma Bennani')
+    fireEvent.click(within(ask).getByText('Salma Bennani'))
+    await typePin('2222')
+    await waitFor(() => expect(dialogs().length).toBe(0), { timeout: 30_000 })
+    await settle()
+    await enterAs('owner')
+    const list = await api('list_expenses', { p_org: org() })
+    const rows: any[] = list.items ?? list.rows ?? list.expenses ?? list
+    const row = rows.find((x) => x.note === 'Porteur pour la livraison')
+    expect(row).toMatchObject({ category: 'transport', method: 'cash_till' })
+    expect(Number(row.amount)).toBe(35)
+    expect(problems).toEqual([])
+  }, 120_000)
+})
+
+describe('the cash limit of the tax code', () => {
+  beforeAll(() => { if (document.body.children.length === 0) mountApp() })
+  it('warns, without blocking, when a sale takes 20 000 DH or more in cash', async () => {
+    await enterAs('caissier')
+    await open('till')
+    tap('Huile de table 5 L')
+    fireEvent.click(payButton())
+    let box = topDialog()
+    expect(within(box).queryByTestId('cash-limit')).toBeNull()
+    fireEvent.click(within(box).getByRole('button', { name: tx('common.cancel') }))
+    const qty = qtyOf(0)
+    typeInto(qty, '250')                                              // 250 × 92 DH = 23 000 DH
+    fireEvent.click(payButton())
+    box = topDialog()
+    expect(within(box).getByTestId('cash-limit')).toBeTruthy()
+    const before = await latestSale()
+    fireEvent.click(within(box).getByRole('button', { name: tx('pay.confirm') }))
+    await screen.findByRole('button', { name: tx('till.next_customer') }, { timeout: 30_000 })
+    const sale = await latestSale()
+    expect(sale.id).not.toBe(before.id)                               // it never blocks the sale
+    fireEvent.click(screen.getByRole('button', { name: tx('till.next_customer') }))
+    await settle()
+    expect(problems).toEqual([])
+  }, 120_000)
 })

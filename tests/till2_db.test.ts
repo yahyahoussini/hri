@@ -127,3 +127,39 @@ describe('the till’s catalogue, read again in part', () => {
     await refused(s.caissier('pos_catalog_items', { p_org: s.org, p_register: s.register, p_ids: Array.from({ length: 201 }, () => uuid()) }), 'bad_value')
   })
 })
+
+describe('a small expense from the till', () => {
+  const pay = (who: typeof s.owner, amount: number, extra: Record<string, unknown> = {}, approval?: string) => (async () =>
+    who('till_expense', { p_org: s.org, p_session: await sessionOf(), p_expense: { category: 'supplies', amount, note: 'Pain pour l’équipe', client_uuid: uuid(), ...extra }, p_approval_id: approval ?? null }))()
+
+  it('asks a caissier for a manager’s code, tied to this till and this sum, like a cash-out', async () => {
+    const e = await refused(pay(s.caissier, 12), 'approval_required')
+    expect(e.detail.permissions.sort()).toEqual(['cash.manage', 'expenses.manage'])
+    const [{ code }] = await sql(db, 'select code from hri.registers where id = $1', [s.register])
+    expect(e.detail.for).toEqual({ act: 'cash_out', target: code, amount: 12 })
+    const small = await s.caissier('request_approval', { p_org: s.org, p_approver: s.gerantId, p_pin: '2222', p_permissions: ['cash.manage', 'expenses.manage'], p_for: { act: 'cash_out', target: code, amount: 5 } })
+    await refused(pay(s.caissier, 12, {}, small.approval_id), 'approval_invalid')
+    const ok = await s.caissier('request_approval', { p_org: s.org, p_approver: s.gerantId, p_pin: '2222', p_permissions: ['cash.manage', 'expenses.manage'], p_for: { act: 'cash_out', target: code, amount: 12 } })
+    const before = await cashOf()
+    const r = await pay(s.caissier, 12, {}, ok.approval_id)
+    expect(await cashOf()).toBe(before - 12)
+    // It lands with the charges, as the gérant's expense form writes them.
+    const list = await s.gerant('list_expenses', { p_org: s.org })
+    const row = (list.items ?? list.rows ?? list.expenses ?? list).find?.((x: any) => x.id === r.id)
+    expect(row).toMatchObject({ category: 'supplies', method: 'cash_till' })
+    expect(Number(row.amount)).toBe(12)
+    const [log] = await sql(db, `select data from hri.audit_log where org_id = $1 and action = 'expense.recorded' and entity_id = $2`, [s.org, r.id])
+    expect(log.data.approved_by).toBe(s.gerantId)
+  })
+
+  it('needs no code for a gérant or the owner, never pays a salary, and saves once', async () => {
+    for (const who of [s.gerant, s.owner]) expect((await pay(who, 20, { category: 'transport' })).id).toBeTruthy()
+    await refused(pay(s.gerant, 20, { category: 'salary' }), 'bad_category')
+    await refused(pay(s.gerant, 0), 'bad_amount')
+    await refused(pay(s.gerant, 5, { note: '' }), 'reason_required')
+    const id = uuid()
+    const a = await pay(s.gerant, 7, { client_uuid: id })
+    const b = await pay(s.gerant, 7, { client_uuid: id })
+    expect(b).toMatchObject({ id: a.id, duplicate: true })
+  })
+})

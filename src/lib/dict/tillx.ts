@@ -230,6 +230,11 @@ export const TILLX: Record<string, Row> = {
   'audit.org.identity_changed': ['Identifiants légaux modifiés', 'تعديل المعرفات القانونية', 'Legal identifiers changed'],
 
   // ── The ticket in progress, kept on this computer ──
+  'till.expense': ['Dépense', 'مصروف', 'Expense'],
+  'till.expense_sub': ['Une petite dépense payée avec l’argent du tiroir. Elle part dans les charges du magasin.', 'مصروف صغير يُدفع من نقود الدرج، ويُسجَّل ضمن مصاريف المحل.', 'A small expense paid from the drawer. It goes into the shop’s charges.'],
+  'till.expense_category': ['Pour quoi', 'لأي غرض', 'What for'],
+  'till.expense_ph': ['Ex. pain pour l’équipe, porteur, transport', 'مثال: خبز للفريق، حمّال، نقل', 'E.g. bread for the staff, a porter, transport'],
+  'till.cash_limit': ['Espèces : {limit} ou plus sur cette vente. Pour une entreprise, le code des impôts n’accepte pas autant en espèces : proposez un chèque ou un virement.', 'نقدًا: {limit} أو أكثر في هذا البيع. بالنسبة لشركة، لا تقبل مدونة الضرائب هذا المبلغ نقدًا: اقترح شيكًا أو تحويلًا.', 'Cash: {limit} or more on this sale. For a business, the tax code does not accept that much in cash: offer a cheque or a transfer.'],
   'till.kept_title': ['Ticket non encaissé du {date} · lignes : {n}', 'تذكرة لم تُحصَّل بتاريخ {date} · عدد الأسطر: {n}', 'Ticket not rung up, from {date} · lines: {n}'],
   'till.kept_take': ['Reprendre ce ticket', 'استرجاع هذه التذكرة', 'Take this ticket back'],
   'till.kept_drop': ['Le jeter', 'تجاهلها', 'Throw it away'],

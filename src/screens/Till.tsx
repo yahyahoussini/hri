@@ -18,7 +18,7 @@ import type { CatalogProduct, Level } from '../lib/types'
 import { useApproval } from '../ui/Approval'
 import { TicketView } from '../ui/Ticket'
 import { Badge, Button, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, WindowCard, cx, useAction, useLoad, useToast } from '../ui/kit'
-import { PrintCopy } from './charges/shared'
+import { CATEGORIES, Chips, PrintCopy } from './charges/shared'
 import { TicketModal } from './Tickets'
 import { HeldList, HoldDialog, WeightDialog } from './till/Dialogs'
 import { deviceSentence, usePaperWords } from './till/deviceText'
@@ -781,26 +781,49 @@ function CashMove({ onClose }: { onClose: () => void }) {
   const s = useSession()
   const approve = useApproval()
   const { busy, run } = useAction()
-  const [kind, setKind] = useState<'cash_out' | 'cash_in'>('cash_out')
+  const [kind, setKind] = useState<'cash_out' | 'cash_in' | 'expense'>('cash_out')
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
+  const [category, setCategory] = useState<(typeof TILL_CATEGORIES)[number]>('supplies')
+  // One id for this expense, so a retry after the manager's code never pays it twice.
+  const [clientId] = useState(newId)
+  const withCharges = s.has('charges')
+  const expense = kind === 'expense'
+  const minNote = expense ? 3 : 2
   return (
-    <Modal title={t('till.cash_move')} sub={t('till.cash_move_sub')} onClose={onClose}
+    <Modal title={t('till.cash_move')} sub={expense ? t('till.expense_sub') : t('till.cash_move_sub')} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button busy={busy} disabled={!(Number(amount) > 0) || note.trim().length < 2} onClick={() => run(async () => {
-          await approve((approvalId) => rpc('cash_in_out', { p_org: s.org, p_session: s.register!.open_session!.id, p_kind: kind, p_amount: Number(amount), p_note: note, p_approval_id: approvalId }))
+        <Button busy={busy} disabled={!(Number(amount) > 0) || note.trim().length < minNote} onClick={() => run(async () => {
+          const session = s.register!.open_session!.id
+          if (expense) {
+            await approve((approvalId) => rpc('till_expense', { p_org: s.org, p_session: session, p_expense: { category, amount: Number(amount), note: note.trim(), client_uuid: clientId }, p_approval_id: approvalId }))
+          } else {
+            await approve((approvalId) => rpc('cash_in_out', { p_org: s.org, p_session: session, p_kind: kind, p_amount: Number(amount), p_note: note, p_approval_id: approvalId }))
+          }
           onClose()
         }, t('common.saved'))}>{t('common.save')}</Button>
       </>}>
       <div className="space-y-3">
-        <Seg value={kind} onChange={setKind} options={[{ value: 'cash_out', label: t('till.cash_out') }, { value: 'cash_in', label: t('till.cash_in') }]} />
-        <Field label={t('common.amount')}><input className="input num text-[20px] font-bold" dir="ltr" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.'))} /></Field>
-        <Field label={t('common.reason')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('till.cash_reason_ph')} /></Field>
+        <Seg value={kind} onChange={setKind} options={[
+          { value: 'cash_out', label: t('till.cash_out') },
+          { value: 'cash_in', label: t('till.cash_in') },
+          ...(withCharges ? [{ value: 'expense' as const, label: t('till.expense') }] : []),
+        ]} />
+        {expense && (
+          <Field label={t('till.expense_category')}>
+            <Chips value={category} onChange={setCategory} options={TILL_CATEGORIES.map((c) => ({ value: c, label: t(`expense.${c}`) }))} />
+          </Field>
+        )}
+        <Field label={t('common.amount')}><input className="input num text-[20px] font-bold" dir="ltr" inputMode="decimal" autoFocus aria-label={t('common.amount')} value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.'))} /></Field>
+        <Field label={t('common.reason')}><input className="input" aria-label={t('common.reason')} value={note} onChange={(e) => setNote(e.target.value)} placeholder={expense ? t('till.expense_ph') : t('till.cash_reason_ph')} /></Field>
       </div>
     </Modal>
   )
 }
+
+/** What a caissier may pay from the drawer: every charge category but salaries. */
+const TILL_CATEGORIES = CATEGORIES.filter((c) => c !== 'salary')
 
 // ───────── Closing the till: count the drawer, get the Z report ─────────
 function CloseTill({ onClose }: { onClose: () => void }) {

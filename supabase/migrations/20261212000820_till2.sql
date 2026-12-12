@@ -470,3 +470,47 @@ end $$;
 
 revoke execute on function public.pos_catalog_items(uuid, uuid, jsonb) from public, anon;
 grant execute on function public.pos_catalog_items(uuid, uuid, jsonb) to authenticated;
+
+-- ───────────────────────── A small expense from the till ─────────────────────────
+-- Bread for the staff, a porter, transport: paid from the drawer by whoever holds the till. record_expense
+-- asks expenses.manage of the caller itself and so refuses a caissier even with a manager's code; this is the
+-- smallest door that lets an approved caissier do it. It asks the same as a cash-out (cash.manage), plus the
+-- right to record expenses (expenses.manage): a caissier needs a manager's code, tied to this till and this
+-- sum, exactly as for a cash-out. The money then goes through the same inner function as the gérant's expense
+-- form (hri.add_expense): the row lands with the charges, the cash leaves the drawer of this till day.
+-- p_expense = { category, amount, note?, client_uuid? }; salaries are not paid from here.
+create or replace function public.till_expense(p_org uuid, p_session uuid, p_expense jsonb, p_approval_id uuid default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_m        hri.memberships := hri.require(p_org, 'cash.session', true);
+  v_s        hri.cash_sessions;
+  v_code     text;
+  v_cat      text := lower(trim(coalesce(p_expense->>'category', '')));
+  v_amount   numeric := round((p_expense->>'amount')::numeric, 2);
+  v_client   uuid := nullif(p_expense->>'client_uuid', '')::uuid;
+  v_approver uuid;
+  v_r        jsonb;
+begin
+  if v_client is not null and exists (select 1 from hri.expenses where org_id = p_org and client_uuid = v_client) then
+    return jsonb_build_object('id', (select id from hri.expenses where org_id = p_org and client_uuid = v_client), 'duplicate', true);
+  end if;
+  if v_amount is null or v_amount <= 0 then perform hri.fail('bad_amount'); end if;
+  if v_cat = 'salary' or not (v_cat = any (hri.expense_categories())) then
+    perform hri.fail('bad_category', jsonb_build_object('category', v_cat));
+  end if;
+  if length(trim(coalesce(p_expense->>'note', ''))) < 3 then perform hri.fail('reason_required'); end if;
+  select * into v_s from hri.cash_sessions where id = p_session and org_id = p_org and status = 'open' for update;
+  if not found then perform hri.fail('no_open_session'); end if;
+  perform hri.check_store(v_m, v_s.store_id);
+  select code into v_code from hri.registers where id = v_s.register_id;
+  v_approver := hri.authorize(p_org, v_m, array['cash.manage', 'expenses.manage'], p_approval_id, 'cash_out ' || coalesce(v_code, ''),
+                              jsonb_build_object('amount', v_amount));
+  v_r := hri.add_expense(p_org, jsonb_build_object('category', v_cat, 'amount', v_amount, 'note', left(trim(p_expense->>'note'), 200),
+                                                   'session_id', v_s.id, 'method', 'cash_till', 'client_uuid', v_client));
+  perform hri.audit(p_org, 'expense.recorded', 'expense', (v_r->>'id')::uuid,
+    jsonb_build_object('category', v_cat, 'amount', v_amount, 'method', 'cash_till', 'from_till', v_code, 'approved_by', v_approver));
+  return v_r;
+end $$;
+
+revoke execute on function public.till_expense(uuid, uuid, jsonb, uuid) from public, anon;
+grant execute on function public.till_expense(uuid, uuid, jsonb, uuid) to authenticated;
