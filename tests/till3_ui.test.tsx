@@ -164,3 +164,12 @@ describe('money in or out of the drawer, and an expense, from the till', () => {
     await closeDialogs()
   })
 })
+
+describe('the article "divers" window', () => {
+  it('keeps "TVA 20 %" on one line', async () => {
+    fireEvent.click(screen.getByRole('button', { name: tx('till.misc') }))
+    await settle()
+    expect(topDialog().textContent).toContain('TVA\u00A020\u00A0%')
+    await closeDialogs()
+  })
+})

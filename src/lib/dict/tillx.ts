@@ -246,7 +246,7 @@ export const TILLX: Record<string, Row> = {
   'till.misc': ['Divers', 'متفرقات', 'Misc.'],
   'till.misc_badge': ['divers', 'متفرقة', 'misc.'],
   'till.misc_title': ['Article divers', 'سلعة متفرقة', 'Miscellaneous item'],
-  'till.misc_sub': ['Un article pas encore enregistré : vendu sans toucher au stock, TVA {vat} %. Il reste noté pour être rangé plus tard.', 'سلعة غير مسجلة بعد: تُباع دون المساس بالمخزون، الضريبة {vat} %. تبقى مسجلة لترتيبها لاحقا.', 'An item not entered yet: sold without touching the stock, VAT {vat} %. It stays noted, to be tidied up later.'],
+  'till.misc_sub': ['Un article pas encore enregistré : vendu sans toucher au stock, TVA\u00A0{vat}\u00A0%. Il reste noté pour être rangé plus tard.', 'سلعة غير مسجلة بعد: تُباع دون المساس بالمخزون، الضريبة\u00A0{vat}\u00A0%. تبقى مسجلة لترتيبها لاحقا.', 'An item not entered yet: sold without touching the stock, VAT\u00A0{vat}\u00A0%. It stays noted, to be tidied up later.'],
   'till.misc_name': ['Ce que c’est', 'ما هي', 'What it is'],
   'till.misc_name_hint': ['Facultatif. Par exemple : bougies.', 'اختياري. مثلا: شموع.', 'Optional. For example: candles.'],
   'till.misc_price': ['Prix de vente', 'ثمن البيع', 'Selling price'],
