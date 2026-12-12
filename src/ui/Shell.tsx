@@ -1,0 +1,122 @@
+// The frame around every screen: navigation that shows only what the signed-in
+// role may open, the shop's name, the language switch and the way out.
+import { type ReactNode } from 'react'
+import { HandCoins, LayoutDashboard, LogOut, Package, Receipt, ShieldCheck, ShoppingCart, Wallet, type LucideIcon } from 'lucide-react'
+import { useI18n } from '../lib/i18n'
+import { useSession } from '../lib/session'
+import type { Lang } from '../lib/types'
+import { Badge, cx } from './kit'
+
+export interface NavItem { id: string; icon: LucideIcon; perm: string }
+export const NAV: NavItem[] = [
+  { id: 'dashboard', icon: LayoutDashboard, perm: 'reports.view' },
+  { id: 'till', icon: ShoppingCart, perm: 'sales.create' },
+  { id: 'tickets', icon: Receipt, perm: 'sales.create' },
+  { id: 'customers', icon: HandCoins, perm: 'customers.view' },
+  { id: 'stock', icon: Package, perm: 'stock.view' },
+  { id: 'cash', icon: Wallet, perm: 'cash.manage' },
+  { id: 'team', icon: ShieldCheck, perm: 'team.manage_cashiers' },
+]
+
+export function Wordmark({ small }: { small?: boolean }) {
+  return (
+    <span className={cx('inline-flex items-baseline gap-1.5 font-extrabold tracking-tight text-ink', small ? 'text-[20px]' : 'text-[26px]')} dir="ltr">
+      <span>H<span className="text-brand">RI</span></span>
+      <span className="font-ar text-[.62em] font-bold text-brand">الهري</span>
+    </span>
+  )
+}
+
+export function LangSwitch({ className }: { className?: string }) {
+  const { lang, setLang } = useI18n()
+  const opts: Array<[Lang, string]> = [['fr', 'FR'], ['ar', 'ع'], ['en', 'EN']]
+  return (
+    <div className={cx('inline-flex rounded-full border border-line bg-white p-0.5', className)} dir="ltr">
+      {opts.map(([l, label]) => (
+        <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l}
+          className={cx('min-w-[34px] rounded-full px-2 py-1 text-[12px] font-bold transition', lang === l ? 'bg-brand text-white' : 'text-body hover:text-ink')}>
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Shell({ route, go, children }: { route: string; go: (id: string) => void; children: ReactNode }) {
+  const { t, date } = useI18n()
+  const s = useSession()
+  const items = NAV.filter((n) => s.can(n.perm))
+  const roleTone = s.m.role === 'owner' ? 'brand' : s.m.role === 'gerant' ? 'ok' : 'neutral'
+
+  return (
+    <div className="min-h-screen lg:flex">
+      {/* Side navigation (desktop and tablet) */}
+      <aside className="no-print sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-e border-line bg-white/85 backdrop-blur lg:flex">
+        <div className="px-5 pb-3 pt-5"><Wordmark small /></div>
+        <div className="mx-3 mb-3 rounded-btn border border-line bg-panel/60 px-3 py-2.5">
+          <div className="truncate text-[14px] font-bold text-ink">{s.m.org_name}</div>
+          <div className="truncate text-[12px] text-body">{s.m.city}{s.register ? ` · ${s.register.name}` : ''}</div>
+        </div>
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
+          {items.map((n) => (
+            <button key={n.id} type="button" onClick={() => go(n.id)}
+              className={cx('flex w-full items-center gap-3 rounded-btn px-3 py-2.5 text-start text-[14px] font-bold transition',
+                route === n.id ? 'bg-brand text-white shadow-[0_8px_18px_-10px_rgba(26,27,191,.8)]' : 'text-body hover:bg-brand-tint hover:text-brand')}>
+              <n.icon className="h-[18px] w-[18px] shrink-0" />{t(`nav.${n.id}`)}
+            </button>
+          ))}
+        </nav>
+        <div className="space-y-3 border-t border-line p-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[13px] font-extrabold text-brand">
+              {s.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13.5px] font-bold text-ink">{s.name}</div>
+              <Badge tone={roleTone}>{t(`role.${s.m.role}`)}</Badge>
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <LangSwitch />
+            <button type="button" onClick={s.signOut} className="inline-flex items-center gap-1.5 rounded-btn px-2 py-1.5 text-[12.5px] font-bold text-body hover:bg-panel hover:text-ink">
+              <LogOut className="h-4 w-4 rtl:rotate-180" />{s.demoUsers ? t('nav.switch_role') : t('nav.sign_out')}
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        {/* Top bar (phone) */}
+        <header className="no-print sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-white/90 px-4 py-2.5 backdrop-blur lg:hidden">
+          <Wordmark small />
+          <div className="min-w-0 flex-1 truncate text-end text-[12.5px] font-bold text-body">{s.name.split(' ')[0]} · {t(`role.${s.m.role}`)}</div>
+          <LangSwitch />
+          <button type="button" onClick={s.signOut} className="rounded-btn p-2 text-body hover:bg-panel" aria-label={t('nav.sign_out')}><LogOut className="h-4 w-4 rtl:rotate-180" /></button>
+        </header>
+
+        {s.m.org_status === 'trial' && s.m.trial_ends_at && (
+          <div className="no-print border-b border-brand-lav bg-brand-tint px-4 py-1.5 text-center text-[12.5px] font-semibold text-brand">
+            {t('shell.trial', { date: date(s.m.trial_ends_at) })}
+          </div>
+        )}
+        <main className="mx-auto max-w-[1400px] px-4 pb-28 pt-5 sm:px-6 lg:pb-10">{children}</main>
+      </div>
+
+      {/* Bottom tabs (phone) */}
+      <nav className="no-print fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white/95 backdrop-blur lg:hidden">
+        {items.slice(0, 5).map((n) => (
+          <button key={n.id} type="button" onClick={() => go(n.id)}
+            className={cx('flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-2 text-[10.5px] font-bold', route === n.id ? 'text-brand' : 'text-mute')}>
+            <n.icon className="h-5 w-5" /><span className="max-w-full truncate">{t(`nav.${n.id}.short`)}</span>
+          </button>
+        ))}
+        {items.length > 5 && (
+          <button type="button" onClick={() => go(items[5].id === route && items[6] ? items[6].id : items[5].id)}
+            className={cx('flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-2 text-[10.5px] font-bold', items.slice(5).some((n) => n.id === route) ? 'text-brand' : 'text-mute')}>
+            <ShieldCheck className="h-5 w-5" /><span className="max-w-full truncate">{t('nav.more')}</span>
+          </button>
+        )}
+      </nav>
+    </div>
+  )
+}

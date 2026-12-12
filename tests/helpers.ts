@@ -5,18 +5,12 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { HriError } from '../src/lib/api'
+import { callAs } from '../src/lib/pgrpc'
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 
-export class HriError extends Error {
-  code: string
-  detail: any
-  constructor(code: string, detail: any) {
-    super(`hri:${code} ${JSON.stringify(detail ?? {})}`)
-    this.code = code
-    this.detail = detail
-  }
-}
+export { HriError }
 
 export async function freshDb(): Promise<PGlite> {
   const db = new PGlite()
@@ -36,30 +30,7 @@ export type Rpc = <T = any>(fn: string, args?: Record<string, unknown>) => Promi
 
 /** Calls an API function exactly as the app does: as the "authenticated" role, with the user's id in the token claims. */
 export function as(db: PGlite, userId: string | null, role: 'authenticated' | 'anon' = 'authenticated'): Rpc {
-  return async (fn, args = {}) => {
-    const keys = Object.keys(args)
-    const sql = `select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) as r`
-    const params = keys.map((k) => {
-      const v = args[k]
-      return v !== null && typeof v === 'object' ? JSON.stringify(v) : v
-    })
-    try {
-      return await db.transaction(async (tx) => {
-        await tx.exec(`set local role ${role}`)
-        await tx.query(`select set_config('request.jwt.claims', $1, true)`, [userId ? JSON.stringify({ sub: userId }) : ''])
-        const res = await tx.query<{ r: any }>(sql, params)
-        return res.rows[0].r
-      })
-    } catch (e: any) {
-      const m = /^hri:([a-z_]+)$/.exec(e?.message ?? '')
-      if (m) {
-        let detail: any = {}
-        try { detail = JSON.parse(e.detail ?? '{}') } catch { /* keep {} */ }
-        throw new HriError(m[1], detail)
-      }
-      throw e
-    }
-  }
+  return (fn, args = {}) => callAs(db, userId, role, fn, args)
 }
 
 /** Runs raw SQL as the database owner (only tests and the demo seed do this). */

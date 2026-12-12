@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { @apply bg-white text-ink antialiased; }
+  body {
+    @apply font-sans min-h-screen;
+    background-image:
+      radial-gradient(60rem 28rem at 85% -8rem, rgba(191, 191, 237, .38), transparent 70%),
+      radial-gradient(rgba(26, 27, 191, .09) 1px, transparent 1px);
+    background-size: auto, 22px 22px;
+    background-attachment: fixed;
+  }
+  html[dir='rtl'] body { @apply font-ar; }
+  input, select, textarea, button { font: inherit; }
+  ::selection { background: #BFBFED; }
+  /* Money and quantities line up in columns. */
+  .num { font-variant-numeric: tabular-nums; }
+}
+
+@layer components {
+  .input {
+    @apply w-full rounded-btn border border-line bg-white px-3 py-2.5 text-[15px] text-ink outline-none transition
+           placeholder:text-mute focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:bg-panel disabled:text-mute;
+  }
+  .th { @apply px-3 py-2.5 text-start text-[11px] font-bold uppercase tracking-wider text-mute; }
+  .td { @apply px-3 py-3 text-[14px] text-ink; }
+  .row { @apply border-t border-line; }
+}
+
+/* Printing a ticket: only the ticket shows, at the width of an 80 mm roll. */
+@media print {
+  body { background: #fff !important; }
+  body * { visibility: hidden !important; }
+  .print-area, .print-area * { visibility: visible !important; }
+  .print-area { position: fixed !important; inset-block-start: 0; inset-inline-start: 0; width: 80mm; max-width: none; border: 0 !important; padding: 2mm !important; }
+}
