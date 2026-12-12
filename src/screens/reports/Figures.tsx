@@ -4,19 +4,20 @@ import { useState, type ReactNode } from 'react'
 import { BarChart3, Table2 } from 'lucide-react'
 import { useI18n } from '../../lib/i18n'
 import { Badge, Card, Stat, cx } from '../../ui/kit'
-import { change, signed, type Figures as F } from './text'
+import { monthLabel, movement, timeKey, type Figures as F, type Kind } from './text'
 
-export interface BarRow { key: string; label: string; value: number; note?: string }
+export interface BarRow { key: string; label: string; value: number; note?: string; /** an empty hour, drawn to give the bars their place */ pad?: boolean }
 
-/** The change against the period before, as a small coloured word. */
-export function Delta({ now, before, lowerIsBetter }: { now: number | undefined; before: number | undefined; lowerIsBetter?: boolean }) {
-  const { t } = useI18n()
-  const pct = change(now, before)
-  if (pct === null) return <span>{t('rep.no_before')}</span>
-  const good = lowerIsBetter ? pct < 0 : pct > 0
+/** The change against the period before, as a small coloured word: a percentage against a positive base,
+ *  otherwise the difference itself (in dirhams, or as a count). Green when the change is good. */
+export function Delta({ now, before, lowerIsBetter, count }: { now: number | undefined; before: number | undefined; lowerIsBetter?: boolean; count?: boolean }) {
+  const { t, money } = useI18n()
+  const mv = movement(now, before, count ? String : money)
+  if (mv === null) return <span>{t('rep.no_before')}</span>
+  const good = lowerIsBetter ? mv.diff < 0 : mv.diff > 0
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      <Badge tone={pct === 0 ? 'neutral' : good ? 'ok' : 'bad'}><span dir="ltr">{signed(pct)}</span></Badge>
+      <Badge tone={mv.diff === 0 ? 'neutral' : good ? 'ok' : 'bad'}><span dir="ltr">{mv.text}</span></Badge>
       <span>{t('rep.vs_before')}</span>
     </span>
   )
@@ -69,21 +70,22 @@ export function Chart({ title, rows, fmt, columns, empty, valueHead }: {
           <table className="w-full text-[13.5px]">
             <thead><tr className="text-start text-[11.5px] uppercase tracking-wider text-mute"><th className="px-4 py-2 text-start font-bold">{title}</th><th className="px-4 py-2 text-end font-bold">{valueHead}</th></tr></thead>
             <tbody className="divide-y divide-line">
-              {rows.map((r) => <tr key={r.key}><td className="px-4 py-2 text-ink">{r.label}{r.note && <span className="ms-2 text-[12px] text-mute">{r.note}</span>}</td><td className="num px-4 py-2 text-end font-bold">{fmt(r.value)}</td></tr>)}
+              {rows.filter((r) => !r.pad).map((r) => <tr key={r.key}><td className="px-4 py-2 text-ink">{r.label}{r.note && <span className="ms-2 text-[12px] text-mute">{r.note}</span>}</td><td className="num px-4 py-2 text-end font-bold">{fmt(r.value)}</td></tr>)}
             </tbody>
           </table>
         </div>
       ) : columns ? (
         <div className="overflow-x-auto px-4 pb-3 pt-4">
-          <div className="flex h-[150px] min-w-full items-end gap-1 border-b border-line" dir="ltr" style={{ minWidth: `${rows.length * 22}px` }}>
+          <div className="flex h-[150px] min-w-full items-end gap-1 border-b border-line" dir="ltr" style={{ minWidth: `${rows.length * 16}px` }}>
             {rows.map((r) => (
-              <div key={r.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end" title={`${r.label}: ${fmt(r.value)}`}>
+              <div key={r.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end" title={r.pad ? undefined : `${r.label}: ${fmt(r.value)}`}>
                 <span className="w-full max-w-[38px] rounded-t-[3px] bg-brand" style={{ height: `${width(r.value)}%` }} />
               </div>
             ))}
           </div>
-          <div className="mt-1 flex gap-1 text-center text-[10.5px] text-mute" dir="ltr" style={{ minWidth: `${rows.length * 22}px` }}>
-            {rows.map((r, i) => <span key={r.key} className="min-w-0 flex-1 truncate">{rows.length > 16 && i % 3 !== 0 ? '' : r.label}</span>)}
+          <div className="mt-1 flex gap-1 text-center text-[10.5px] text-mute" dir="ltr" style={{ minWidth: `${rows.length * 16}px` }}>
+            {/* Many bars: one label in three, free to spread over its neighbours' room instead of being cut. */}
+            {rows.map((r, i) => <span key={r.key} className="flex min-w-0 flex-1 justify-center overflow-visible whitespace-nowrap">{rows.length > 16 && i % 3 !== 0 ? '' : r.label}</span>)}
           </div>
         </div>
       ) : (
@@ -104,15 +106,32 @@ export function Chart({ title, rows, fmt, columns, empty, valueHead }: {
 }
 
 /** Every card of a report. */
-export default function Figures({ f, showHours }: { f: F; showHours?: boolean }) {
+/** The hours of a day, from 8 h to 20 h at least, so that a day with one busy hour still reads as a day. */
+export function hourRows(byHour: F['sales']['by_hour'], note: (n: number) => string): BarRow[] {
+  const at = new Map(byHour.map((x) => [Number(x.hour), x]))
+  if (at.size === 0) return []
+  const hs = [...at.keys()]
+  const out: BarRow[] = []
+  for (let h = Math.min(8, ...hs); h <= Math.max(20, ...hs); h++) {
+    const x = at.get(h)
+    out.push({ key: String(h), label: `${String(h).padStart(2, '0')}h`, value: Number(x?.total ?? 0), note: x ? note(x.tickets) : undefined, pad: !x })
+  }
+  return out
+}
+
+export default function Figures({ f, kind }: { f: F; kind: Kind }) {
+  const showHours = kind === 'day'
   const { t, tt, money, qty, nm, lang } = useI18n()
   const h = f.headline, p = f.previous
   const profit = h.margin !== undefined
-  const short = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-MA' : lang === 'en' ? 'en-GB' : 'fr-MA', { month: 'short', timeZone: 'UTC', numberingSystem: 'latn' })
+  const manyDays = f.sales.by_day.length > 16
   const time: BarRow[] = f.sales.by_month.length
-    ? f.sales.by_month.map((m) => ({ key: m.month, label: short.format(new Date(`${m.month}-15T12:00:00Z`)), value: Number(m.total), note: t('rep.n_tickets', { n: m.tickets }) }))
-    : f.sales.by_day.map((d) => ({ key: d.date, label: `${d.date.slice(8, 10)}/${d.date.slice(5, 7)}`, value: Number(d.total), note: t('rep.n_tickets', { n: d.tickets }) }))
-  const hours: BarRow[] = f.sales.by_hour.map((x) => ({ key: String(x.hour), label: `${String(x.hour).padStart(2, '0')}h`, value: Number(x.total), note: t('rep.n_tickets', { n: x.tickets }) }))
+    ? f.sales.by_month.map((m) => ({ key: m.month, label: monthLabel(lang, m.month), value: Number(m.total), note: t('rep.n_tickets', { n: m.tickets }) }))
+    : f.sales.by_day.map((d) => ({ key: d.date, label: manyDays ? d.date.slice(8, 10) : `${d.date.slice(8, 10)}/${d.date.slice(5, 7)}`, value: Number(d.total), note: t('rep.n_tickets', { n: d.tickets }) }))
+  const hours = hourRows(f.sales.by_hour, (n) => t('rep.n_tickets', { n }))
+  const timeTitle = t(timeKey(f, kind))
+  const chargesLabel = t(f.pay_hidden ? 'rep.line.charges_no_pay' : 'rep.line.charges')
+  const pctOf = (c: { balance: number; credit_limit: number }) => (Number(c.credit_limit) > 0 ? Math.round((Number(c.balance) / Number(c.credit_limit)) * 100) : null)
   const methods: BarRow[] = Object.entries(f.sales.by_method ?? {}).sort((a, b) => Number(b[1]) - Number(a[1]))
     .map(([k, v]) => ({ key: k, label: t(`method.${k}`), value: Number(v) }))
   const m = (n: number) => money(n)
@@ -120,7 +139,7 @@ export default function Figures({ f, showHours }: { f: F; showHours?: boolean })
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat tone="brand" label={t('rep.line.sales')} value={money(h.sales_total)} sub={<Delta now={h.sales_total} before={p.sales_total} />} />
-        <Stat label={t('rep.line.tickets')} value={String(h.tickets)} sub={<Delta now={h.tickets} before={p.tickets} />} />
+        <Stat label={t('rep.line.tickets')} value={String(h.tickets)} sub={<Delta count now={h.tickets} before={p.tickets} />} />
         <Stat label={t('rep.line.avg')} value={money(h.avg_ticket)} sub={<Delta now={h.avg_ticket} before={p.avg_ticket} />} />
         {profit
           ? <Stat label={t('rep.line.margin')} value={money(h.margin)} sub={<Delta now={h.margin} before={p.margin} />} />
@@ -130,7 +149,7 @@ export default function Figures({ f, showHours }: { f: F; showHours?: boolean })
       <div className="grid gap-4 xl:grid-cols-2">
         {showHours
           ? <Chart columns title={t('rep.sec.hours')} rows={hours} fmt={m} empty={t('rep.nothing')} valueHead={t('rep.line.sales')} />
-          : <Chart columns title={t('rep.sec.days')} rows={time} fmt={m} empty={t('rep.nothing')} valueHead={t('rep.line.sales')} />}
+          : <Chart columns title={timeTitle} rows={time} fmt={m} empty={t('rep.nothing')} valueHead={t('rep.line.sales')} />}
         <Chart title={t('rep.sec.methods')} rows={methods} fmt={m} empty={t('rep.nothing')} valueHead={t('common.amount')} />
       </div>
 
@@ -175,7 +194,7 @@ export default function Figures({ f, showHours }: { f: F; showHours?: boolean })
             { label: t('rep.line.credit_given'), value: money(f.credit.given) },
             { label: t('rep.line.credit_collected'), value: money(f.credit.collected) },
             { label: t('rep.line.owed'), note: t('rep.owing', { n: f.credit.customers, over: f.credit.over_limit }), value: money(f.credit.owed_end), strong: true },
-            ...f.credit.top.map((c) => ({ label: <span className="text-ink">{c.name}{c.balance > c.credit_limit && <Badge tone="bad" className="ms-2">{t('rep.over_limit')}</Badge>}</span>, value: money(c.balance) })),
+            ...f.credit.top.map((c) => ({ label: <span className="text-ink">{c.name}{Number(c.balance) > Number(c.credit_limit) && <Badge tone="bad" className="ms-2">{pctOf(c) === null ? t('rep.over_limit') : t('rep.over_limit_pct', { pct: pctOf(c)! })}</Badge>}</span>, value: money(c.balance) })),
           ]} />
         </Section>
 
@@ -188,11 +207,11 @@ export default function Figures({ f, showHours }: { f: F; showHours?: boolean })
           ]} />
         </Section>
 
-        <Section title={t('rep.sec.charges_all')}>
+        <Section title={f.pay_hidden ? chargesLabel : t('rep.sec.charges_all')}>
           <KV rows={[
-            { label: t('rep.line.charges'), value: money(f.charges.total), strong: true },
-            { label: t('rep.line.salaries'), value: money(f.charges.salaries) },
-            { label: t('rep.other_charges'), value: money(f.charges.other) },
+            { label: chargesLabel, value: money(f.charges.total), strong: true },
+            f.charges.salaries !== undefined && { label: t('rep.line.salaries'), value: money(f.charges.salaries) },
+            f.charges.salaries !== undefined && { label: t('rep.other_charges'), value: money(f.charges.other) },
             ...(showHours ? [] : f.charges.by_category.map((x) => ({ label: tt(`expense.${x.category}`, x.category), note: t('rep.count', { n: x.count }), value: money(x.amount) }))),
           ]} />
         </Section>
@@ -229,8 +248,8 @@ export default function Figures({ f, showHours }: { f: F; showHours?: boolean })
               { label: t('rep.net_sales'), value: money(h.net_sales) },
               { label: t('rep.cost'), value: money(h.cost) },
               { label: t('rep.line.margin'), note: `${String(h.margin_pct ?? 0).replace('.', lang === 'en' ? '.' : ',')} %`, value: money(h.margin), strong: true },
-              { label: t('rep.line.charges'), value: money(h.charges) },
-              { label: t('rep.line.result'), note: <Delta now={h.result} before={p.result} />, value: money(h.result), strong: true },
+              { label: chargesLabel, value: money(h.charges) },
+              h.result !== undefined && { label: t('rep.line.result'), note: <Delta now={h.result} before={p.result} />, value: money(h.result), strong: true },
             ]} />
           </Section>
         )}

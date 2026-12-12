@@ -7,7 +7,9 @@ export type Kind = 'day' | 'week' | 'month' | 'year' | 'range'
 
 export interface Head {
   sales_total: number; tickets: number; avg_ticket: number; discounts: number; returns_total: number; net_sales: number
-  credit_given: number; credit_collected: number; purchases: number; charges: number; salaries: number
+  credit_given: number; credit_collected: number; purchases: number; charges: number
+  /** Only for readers who may see the salaries (otherwise `charges` leaves them out). */
+  salaries?: number
   /** Only for readers who may see the profit. */
   cost?: number; margin?: number; margin_pct?: number; result?: number
 }
@@ -16,6 +18,8 @@ export interface Figures {
   from: string; to: string; days: number; running: boolean
   kind?: string; today?: string; can_see_profit?: boolean
   kept?: { id: string; made_at: string; made_how: string; final: boolean } | null
+  /** The reader may not see salaries: the charges leave them out. */
+  pay_hidden?: boolean
   headline: Head
   previous: Head & { from: string; to: string }
   sales: {
@@ -34,12 +38,12 @@ export interface Figures {
   }
   credit: { given: number; collected: number; owed_end: number; customers: number; over_limit: number; top: Array<{ name: string; balance: number; credit_limit: number }> }
   purchases: { count: number; received: number; paid: number; owed_suppliers: number }
-  charges: { total: number; salaries: number; other: number; by_category: Array<{ category: string; amount: number; count: number }> }
+  charges: { total: number; salaries?: number; other: number; by_category: Array<{ category: string; amount: number; count: number }> }
   till: {
     closed: number; difference: number; short: number; over: number
     sessions: Array<{ z_no: number; register: string; closed_at: string; expected: number; counted: number; difference: number }>
   }
-  /** Absent for a reader who may not see cost prices. */
+  /** Absent for a reader who may not see the profit. */
   stock: { value?: number }
 }
 
@@ -74,13 +78,36 @@ export function amount(lang: Lang, n: number | null | undefined): string {
   return s.replace(/[\s  ]/g, ' ')
 }
 
-/** The change against the period before, in whole percent; null when there is nothing to compare with. */
+/** The change against the period before, in whole percent; null when the period before was zero or below,
+ *  where a percentage says nothing true (from −100 to −1 is not "+99 %"). */
 export function change(now: number | null | undefined, before: number | null | undefined): number | null {
   const a = Number(now ?? 0), b = Number(before ?? 0)
-  if (!b) return null
-  return Math.round(((a - b) / Math.abs(b)) * 100)
+  if (!(b > 0)) return null
+  return Math.round(((a - b) / b) * 100)
 }
 export const signed = (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '−' : '±'}${Math.abs(pct)} %`
+
+/** How a figure moved: a percentage against a positive base, otherwise the difference itself; null when both are zero. */
+export function movement(now: number | null | undefined, before: number | null | undefined, fmt: (n: number) => string): { text: string; diff: number } | null {
+  const a = Number(now ?? 0), b = Number(before ?? 0)
+  if (a === 0 && b === 0) return null
+  const pct = change(a, b)
+  const diff = Math.round((a - b) * 100) / 100
+  if (pct !== null) return { text: signed(pct), diff }
+  return { text: `${diff > 0 ? '+' : diff < 0 ? '−' : '±'}${fmt(Math.abs(diff))}`, diff }
+}
+
+const MONTH_LOCALE: Record<Lang, string> = { fr: 'fr-FR', ar: 'ar', en: 'en-GB' }
+/** A month that cannot be taken for another: "juin", "juil." (not "jui." twice). `ym` is 2026-06. */
+export function monthLabel(lang: Lang, ym: string): string {
+  return new Intl.DateTimeFormat(MONTH_LOCALE[lang], { month: 'short', timeZone: 'UTC', numberingSystem: 'latn' }).format(new Date(`${ym}-15T12:00:00Z`))
+}
+
+/** What the time chart shows for each bar: hours for a day, days up to two months, months beyond. */
+export function timeKey(f: Pick<Figures, 'sales'>, kind: Kind): 'rep.sec.hours' | 'rep.sec.days' | 'rep.sec.months' {
+  if (kind === 'day') return 'rep.sec.hours'
+  return f.sales.by_month.length ? 'rep.sec.months' : 'rep.sec.days'
+}
 
 /** The lines of a report, the same in the text, on paper and in the file: [label, value, change]. */
 export function headlineLines(lang: Lang, f: Figures): Array<[string, string, string]> {
@@ -88,10 +115,10 @@ export function headlineLines(lang: Lang, f: Figures): Array<[string, string, st
   const h = f.headline, p = f.previous
   const unit = lang === 'ar' ? 'درهم' : 'DH'
   const m = (n: number) => `${amount(lang, n)} ${unit}`
-  const c = (a: number, b: number) => { const x = change(a, b); return x === null ? '' : signed(x) }
+  const c = (a: number, b: number | undefined, fmt: (n: number) => string = m) => movement(a, b, fmt)?.text ?? ''
   const out: Array<[string, string, string]> = [
     [t('rep.line.sales'), m(h.sales_total), c(h.sales_total, p.sales_total)],
-    [t('rep.line.tickets'), String(h.tickets), c(h.tickets, p.tickets)],
+    [t('rep.line.tickets'), String(h.tickets), c(h.tickets, p.tickets, String)],
     [t('rep.line.avg'), m(h.avg_ticket), c(h.avg_ticket, p.avg_ticket)],
   ]
   if (h.returns_total) out.push([t('rep.line.returns'), m(h.returns_total), ''])
@@ -104,9 +131,9 @@ export function headlineLines(lang: Lang, f: Figures): Array<[string, string, st
     out.push([t('rep.line.purchases'), m(h.purchases), ''])
     out.push([t('rep.line.owed_suppliers'), m(f.purchases.owed_suppliers), ''])
   }
-  if (h.charges) out.push([t('rep.line.charges'), m(h.charges), c(h.charges, p.charges)])
+  if (h.charges) out.push([t(f.pay_hidden ? 'rep.line.charges_no_pay' : 'rep.line.charges'), m(h.charges), c(h.charges, p.charges)])
   if (h.salaries) out.push([t('rep.line.salaries'), m(h.salaries), ''])
-  if (h.margin !== undefined) out.push([t('rep.line.margin'), m(h.margin), c(h.margin, p.margin ?? 0)])
+  if (h.margin !== undefined) out.push([t('rep.line.margin'), m(h.margin), c(h.margin, p.margin)])
   if (h.result !== undefined) out.push([t('rep.line.result'), m(h.result), ''])
   if (f.till.closed) out.push([t('rep.line.till_gap'), m(f.till.difference), ''])
   if (f.stock.value !== undefined) out.push([t('rep.line.stock'), m(f.stock.value), ''])
@@ -153,9 +180,11 @@ export function reportCsv(f: Figures, o: { lang: Lang; shop: string; kind: Kind 
     [t('rep.line.sales'), h.sales_total, p.sales_total], [t('rep.line.tickets'), h.tickets, p.tickets], [t('rep.line.avg'), h.avg_ticket, p.avg_ticket],
     [t('rep.line.returns'), h.returns_total, p.returns_total], [t('rep.line.discounts'), h.discounts, p.discounts],
     [t('rep.line.credit_given'), h.credit_given, p.credit_given], [t('rep.line.credit_collected'), h.credit_collected, p.credit_collected],
-    [t('rep.line.purchases'), h.purchases, p.purchases], [t('rep.line.charges'), h.charges, p.charges], [t('rep.line.salaries'), h.salaries, p.salaries],
+    [t('rep.line.purchases'), h.purchases, p.purchases], [t(f.pay_hidden ? 'rep.line.charges_no_pay' : 'rep.line.charges'), h.charges, p.charges],
   ]
-  if (h.margin !== undefined) pairs.push([t('rep.line.margin'), h.margin, p.margin], [t('rep.line.result'), h.result ?? 0, p.result])
+  if (h.salaries !== undefined) pairs.push([t('rep.line.salaries'), h.salaries, p.salaries])
+  if (h.margin !== undefined) pairs.push([t('rep.line.margin'), h.margin, p.margin])
+  if (h.result !== undefined) pairs.push([t('rep.line.result'), h.result, p.result])
   for (const [l, v, b] of pairs) rows.push([head, l, l === t('rep.line.tickets') ? v : n(v), b === undefined ? '' : l === t('rep.line.tickets') ? b : n(b)])
   rows.push([head, t('rep.line.owed'), n(f.credit.owed_end), ''])
   rows.push([head, t('rep.line.owed_suppliers'), n(f.purchases.owed_suppliers), ''])
@@ -167,7 +196,7 @@ export function reportCsv(f: Figures, o: { lang: Lang; shop: string; kind: Kind 
   for (const x of f.sales.by_cashier) rows.push([t('rep.sec.cashiers'), x.name, n(x.total), x.tickets])
   for (const x of f.sales.by_hour) rows.push([t('rep.sec.hours'), `${String(x.hour).padStart(2, '0')}h`, n(x.total), x.tickets])
   for (const x of f.sales.by_day) rows.push([t('rep.sec.days'), dmy(x.date), n(x.total), x.tickets])
-  for (const x of f.sales.by_month) rows.push([t('rep.sec.days'), x.month, n(x.total), x.tickets])
+  for (const x of f.sales.by_month) rows.push([t('rep.sec.months'), x.month, n(x.total), x.tickets])
   for (const x of f.charges.by_category) rows.push([t('rep.sec.charges'), translate(o.lang, `expense.${x.category}`) ?? x.category, n(x.amount), x.count])
   for (const x of f.till.sessions) rows.push([t('rep.sec.till'), `Z ${x.z_no} · ${x.register}`, n(x.difference), n(x.counted)])
   return '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n'

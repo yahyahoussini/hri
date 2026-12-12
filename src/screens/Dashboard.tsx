@@ -75,7 +75,9 @@ export default function Dashboard() {
         <Panel title={t('dash.debtors')} action={s.can('customers.view') ? { label: t('dash.see_book'), go: () => go('customers') } : undefined} empty={t('dash.no_debt')}
           rows={(d.debts.top as any[]).map((c) => ({
             key: c.id, main: c.name, sub: t('customers.limit') + ' ' + money(c.credit_limit),
-            value: money(c.balance), badge: c.balance > c.credit_limit ? <Badge tone="bad">{t('customers.over_limit')}</Badge> : undefined }))} />
+            value: money(c.balance), badge: Number(c.balance) > Number(c.credit_limit)
+              ? <Badge tone="bad">{Number(c.credit_limit) > 0 ? t('rep.over_limit_pct', { pct: Math.round((Number(c.balance) / Number(c.credit_limit)) * 100) }) : t('customers.over_limit')}</Badge>
+              : undefined }))} />
 
         <Panel title={t('dash.stock_alerts')} icon={<PackageX className="h-4 w-4 text-bad" />} action={{ label: t('dash.see_stock'), go: () => go('stock') }} empty={t('dash.stock_fine')}
           head={<div className="flex flex-wrap gap-2 px-4 pt-3"><Badge tone="bad">{t('dash.n_out', { n: d.stock.out })}</Badge><Badge tone="warn">{t('dash.n_low', { n: d.stock.low })}</Badge>{d.stock.value != null && <Badge tone="brand">{t('stock.value')} {money(d.stock.value)}</Badge>}</div>}
@@ -116,7 +118,7 @@ function TodoList({ items }: { items: Todo[] }) {
             const body = (
               <>
                 <span className="num flex h-8 min-w-8 shrink-0 items-center justify-center rounded-[8px] bg-brand-tint px-2 text-[13px] font-extrabold text-brand">{x.count}</span>
-                <span className="min-w-0 flex-1 text-[14px] font-bold text-ink">{t(`todo.${x.code}`)}</span>
+                <span className="min-w-0 flex-1 text-[14px] font-bold text-ink">{t(`todo.${x.code}`, { n: x.count })}</span>
                 {x.amount != null && <span className="num whitespace-nowrap text-[14px] font-extrabold text-ink">{money(x.amount)}</span>}
               </>
             )
