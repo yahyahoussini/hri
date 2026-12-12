@@ -7,7 +7,7 @@ Both programs are plain static files: an `index.html`, scripts, styles, fonts an
 Two addresses are used below:
 
 - **your shop address**: where the shop program lives, for example a sub-domain of your own site. Every shop opens this address.
-- **your back-office address**: where your back office lives. Only you and your team open it.
+- **your back-office address**: where your back office lives. Only you open it, from your own computer (see "Keep the back office to yourself" in part (b)).
 
 ## Before you start
 
@@ -39,10 +39,27 @@ Put the shop program and the back office on two different origins (two different
 ### 1. Build
 
 ```bash
-npm run build
+HRI_LICENCE_KEYS="<your public key>" npm run build
 ```
 
 This writes `dist/`. The build also fills two marks in `dist/sw.js`: an id for this build, and the list of files to keep for working offline (see `vite.config.ts`).
+
+`HRI_LICENCE_KEYS` puts your public keys inside the page itself: the build writes them into the line `<meta name="hri-licence-keys" content="…">` of `dist/index.html`. Separate several keys with commas (spaces also work; the page keeps them comma-separated). The build stops with an error if the variable holds something that is not a public key. Without the variable the line stays empty, as it is in the repository's `index.html`.
+
+The back office gives you this line ready to use: "The line for index.html", with a Copy button, on its first start and on its Safety page. It lists your key and every key you used before. You can paste it by hand into the `<head>` of `dist/index.html` instead of using the variable, replacing the empty line. Do it again after every build.
+
+This is the recommended way. Keys inside the page come with the program's own files, so a stray, missing or changed `hri-config.json` cannot change them.
+
+#### Where the shop program takes its trusted keys from
+
+In this order (`src/lib/config.ts`, `src/lib/local/shop.ts`):
+
+1. **The keys built into the page** (the meta line above). When it holds a key, nothing else is trusted.
+2. **The keys pinned in the shop's own database.** The first time a shop whose page holds no key starts with a settings file that names keys, it keeps those keys in its database for good. From then on no settings file changes them. A restored backup never brings keys in: the installation keeps its own.
+3. **The keys of `hri-config.json`** fetched at this start (`licencePublicKeys`).
+4. **The public demonstration key**, only in `demo` mode, or when 1 to 3 give nothing and the fetched file says `"demoKey": true`.
+
+A missing or blocked settings file never gives the demonstration key. The copy of the settings the browser keeps for starts with no internet never gives keys. With no key at all, no code can be applied: Réglages › Licence says to contact the seller, and the trial goes on.
 
 ### 2. Fill `hri-config.json`
 
@@ -60,7 +77,7 @@ This writes `dist/`. The build also fills two marks in `dist/sw.js`: an id for t
 | Field | What it does |
 |---|---|
 | `mode` | `local` for real shops. `demo` shows the made-up shop. `cloud` is described in part (e). Anything else counts as `local`. |
-| `licencePublicKeys` | The public keys whose codes the program accepts. Several are allowed. If the list is empty or missing, the program trusts only the public demonstration key and shows a warning on Réglages › Licence. Never leave it empty for real shops. |
+| `licencePublicKeys` | The public keys whose codes the program accepts, when the page itself holds none. Several are allowed. A shop pins them the first time it reads them (see above). If the list is empty or missing and the page holds no key, no code can be applied. |
 | `trialDays` | Length of the trial given at a shop's first start. Whole number from 1 to 90; anything else gives 14. |
 | `seller` | Your contact details, shown on Réglages › Licence (phone, WhatsApp link, e-mail). Empty fields are not shown. |
 
@@ -70,10 +87,11 @@ Optional fields the program also reads:
 |---|---|
 | `supabaseUrl`, `supabaseAnonKey` | For `cloud` mode only. |
 | `backupUrl` | An `https://` address where sealed automatic backups are also sent (part (e)). Leave it out: nothing receives them yet. |
+| `demoKey` | `true` lets the program trust the public demonstration key when no other key is found. Default `false`. Never set it for real shops. |
 
-If the file cannot be fetched (no internet), the program uses the copy it remembered at its last start. If the file is missing on the server or is not valid JSON, the program uses the defaults: `local` mode and the demonstration key. So a broken upload of this file makes every shop that starts with internet trust only the demonstration key until you fix it. Check the file after each upload.
+If the file cannot be fetched (no internet), the program uses the copy it remembered at its last start for the seller's contact and the like, never for keys (the shop's pinned keys serve then). If the file is missing on the server or is not valid JSON, the program uses the defaults: `local` mode and no key from the file. A shop that already pinned its keys, or whose page holds keys, is not affected. A new shop that starts then gets no key until the file is right. Check the file after each upload.
 
-**If you ever replace your signing key**, keep the old public key in `licencePublicKeys` next to the new one. A shop re-checks its saved code against this list at every start; a code signed with a key that is no longer listed stops the shop from writing (it can still read) until it gets a new code. The back office's download names only the current key, so add the old one by hand.
+**If you ever replace your signing key**, ship a new build whose meta line lists the new key and every old one. The back office's line and its `hri-config.json` already list every key it ever used, so copy them again after the change. A new settings file alone is not enough: shops that pinned their keys take no new key from it. At every start and after a restore, a shop checks its saved code again against the keys it trusts. A code that no longer checks puts the shop back on its trial (never more than 90 days from the shop's creation) until it gets a new code.
 
 ### 3. Upload
 
@@ -142,7 +160,7 @@ Adjust the paths if the program lives in a sub-folder.
 
 ### 5. How an update reaches the shops
 
-1. You build and upload a new `dist/`. Keep your own `hri-config.json` and `hri-licences.txt`: a fresh build carries the empty `hri-config.json` of the repository.
+1. You build and upload a new `dist/`. Build with `HRI_LICENCE_KEYS` set (or paste the meta line again): a build without it has an empty line. Keep your own `hri-config.json` and `hri-licences.txt`: a fresh build carries the empty `hri-config.json` of the repository.
 2. A shop's browser looks for a new `sw.js` when the program is opened, and every 6 hours while it stays open (`src/lib/local/sw.ts`), when it has internet.
 3. The new version downloads in the background. The open program keeps the version it started with.
 4. A bar appears at the top of every screen: a new version is ready, with a button to reload. Nothing changes until someone presses it.
@@ -177,7 +195,7 @@ Upload the **contents** of `dist-backoffice/` to your back-office address, over 
 
 The back office has no service worker. It needs its address to be reachable to open. Its data lives in the browser that opens it (IndexedDB), not on your server. **Use one computer and one browser profile for it.** Another browser, or another computer, starts an empty back office.
 
-The page asks search engines not to index it (`noindex`). You may also put your host's own password protection in front of it.
+The page asks search engines not to index it (`noindex`). Keep it to yourself as the next section says.
 
 ### 2. First start
 
@@ -188,17 +206,63 @@ The first time the address is opened, the back office asks for three things, in 
    - *Make my key* (the one to use). Choose a signing passphrase of at least 10 characters. It can differ from the sign-in passphrase. It is asked each time you sign codes; once typed, the key stays open for 5 minutes.
    - *Import my copy*: a sealed key file made earlier on another computer.
    - *Try with the demonstration key*: public on purpose, only to look around. Codes made with it work only in a shop program that trusts the demonstration key. Never use it for a real client.
-3. **The settings file for the shops**: download `hri-config.json`. It holds your public key, the trial length and the seller details from your settings.
+3. **What the shops need to trust your codes**: "The line for index.html", with a Copy button (see part (a), step 1), and the `hri-config.json` to download. It holds your public key, the trial length and the seller details from your settings. Both list every key this back office has used.
 
 Then go to the **Safety** page and download the **sealed copy of the key** (`hri-cle-de-signature.json`). Keep it on a USB stick and on another computer. It opens only with the signing passphrase. If the browser's data is lost and you have no copy, you can never again make a code that shops already set up will accept.
 
 Also on the Safety page: **export** the whole back office (clients, contracts, codes, payments, backups received, journal, the sealed key) as one sealed `.hribo` file, with a passphrase of your choice. Do this regularly and keep the file outside this computer. The same page restores such a file.
 
-### 3. `hri-config.json` for the shop program
+### 3. The line for index.html and `hri-config.json`
 
-Download it from the first start or later from the Safety page. Upload it to your shop address, replacing the one from the build (part (a), step 2). Download it again whenever you change your contact details, the trial length or the key.
+Copy the line or download the file from the first start or later from the Safety page. Put the line in the shop program's `index.html` (part (a), step 1). Upload the file to your shop address, replacing the one from the build (part (a), step 2). Download the file again whenever you change your contact details or the trial length. After a change of key, ship a new build with the new line (see "If you ever replace your signing key" in part (a), step 2).
 
-### 4. Stopping a licence
+Signing codes and fetching the sealed signing key need the right `licences.sign`, which only the owner account has. A sales account still sees the licences.
+
+### 4. Keep the back office to yourself
+
+The back office is for you alone, on your own computer. Its data never sits on the server: it is in the browser of that computer. The server only hands out the program's files. So the first locks are your sign-in passphrase and the sealed signing key. An IP rule at the web server is a second lock: nobody else even gets the page.
+
+- **Its own address.** Keep it on its own host name, apart from the shop program (see "Keep the two programs on separate addresses" above).
+- **No link to it anywhere public**: not on your web site, not in a shop's settings, not in a message to a client.
+- **Only your IP address.** Let the web server answer only your connection. Replace `203.0.113.7` with your own address.
+
+nginx, in the `server` block of your back-office address:
+
+```nginx
+location / {
+  allow 203.0.113.7;
+  deny  all;
+}
+```
+
+Apache (in the site's configuration or `.htaccess`, Apache 2.4):
+
+```apache
+Require ip 203.0.113.7
+```
+
+Caddy:
+
+```caddy
+office.example.ma {
+  @notme not remote_ip 203.0.113.7
+  respond @notme 403
+  root * /var/www/hri-office
+  file_server
+}
+```
+
+If a firewall service sits in front of your host (Cloudflare-style), a rule there can do the same: block every request to your back-office address whose IP address is not yours. Behind such a service your web server sees the service's addresses, not yours, so put the rule in the service, or have the server read the visitor's real address first.
+
+**When your IP address changes.** Many home and mobile connections change their address from time to time. Then the back office answers you with "forbidden" too. Three ways:
+
+- ask your internet provider for a fixed address;
+- connect through a VPN with a fixed exit address, and allow that address;
+- or update the rule each time it changes (your current address is shown by any "what is my IP" page).
+
+Nothing is lost when you are locked out: the data is in your browser, not on the server. Fix the rule and open the address again.
+
+### 5. Stopping a licence
 
 1. In the back office, stop the licence (Licences page).
 2. On the Licences page, sign the list of stopped licences (the signing passphrase is asked) and download it. It is always named `hri-licences.txt`.
@@ -219,11 +283,11 @@ A shop that never goes online never sees the list. The list cannot reach it.
 5. **You send it**: copy it, send it by WhatsApp or e-mail from the buttons, or save it as a file.
 6. **The shop types it in**: Réglages › Licence, paste the code (spaces and line breaks added by WhatsApp or e-mail are removed) or load the file, then apply. It is checked on the spot, with no internet. The dates, parts and number of tills follow at once.
 
-A code is refused if: it was not signed by a key in `hri-config.json`; it was made for another computer; it is older than the code in use; or its paid days and grace are all past.
+A code is refused if: it was not signed by a key the shop trusts (part (a), step 1); it was made for another computer; it is older than the code in use; or its paid days and grace are all past.
 
 To renew: record the payment in the back office, make a new code, send it. The shop types it in the same box.
 
-If the owner forgets their PIN: the local program can set a new owner PIN when a valid licence code is applied with nobody signed in (`applyCode` in `src/lib/local/shop.ts`), but no screen offers this yet.
+If the owner forgets their PIN: on the sign-in screen, the owner presses "Code PIN oublié ?". It asks for a **new** code from you and a new PIN. Make the client a fresh code and send it. The code in use, an older code, or any code this shop has already had is refused.
 
 ---
 
@@ -235,13 +299,13 @@ On Réglages › Sauvegarde (owner only):
 
 - **Back up now** makes one `.hribak` file of the whole shop. With a passphrase (at least 8 characters, typed twice) the data is sealed; only a label (shop name, date, a few counts) stays readable. Without one, anyone with the file can read it. Keep copies off the computer: a USB stick, the owner's phone.
 - **Automatic backups** (only when the licence has the *backup* part, and only in Chrome or Edge): the owner chooses a folder once. A copy is written there when a till day is closed, and once a day while the program is open. The newest 14 are kept. After the browser restarts it may ask the owner again to allow writing in the folder. A folder on the same disk does not protect against a dead disk; choose a USB drive or a synchronised folder.
-- **Restore** replaces everything on this computer with a backup file. The person must type the shop's name to confirm. The data in place is kept aside first and put back if the file cannot be used.
+- **Restore** replaces everything on this computer with a backup file. The person must type the shop's name to confirm. The data in place is kept aside first and put back if the file cannot be used. The computer keeps its own trusted keys, and the licence code in the restored data is checked again: a code that does not check puts the shop back on its trial, and a code made for another computer leaves the shop read-only until it gets a code for this one.
 
 A bar on every screen warns when no backup has been made for 3 days.
 
 ### What the back office keeps
 
-The back office keeps the backup files that you import yourself (Backups page, or the client's file). Files arrive only by hand: the shop sends you its file and you import it. You can set how many are kept per client. You can hand a file back to a client. You can open one read-only to see that shop's figures, only once the client's agreement is recorded in their file; each opening is written in the journal. A sealed file needs the shop's passphrase.
+The back office keeps the backup files that you import yourself (Backups page, or the client's file). Files arrive only by hand: the shop sends you its file and you import it. You can set how many are kept per client. You can hand a file back to a client, or open one read-only to see that shop's figures. Both need the client's agreement recorded in their file, and each one writes a line in the journal. A sealed file needs the shop's passphrase.
 
 ---
 

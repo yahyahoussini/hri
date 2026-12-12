@@ -12,69 +12,7 @@ import { SCREENS } from '../src/lib/dict/screens'
 import { SHELL } from '../src/lib/dict/shell'
 
 // Keys of dictionaries other fixers are still working on. The integrator empties this list after the merge.
-const KNOWN_PENDING: string[] = [
-  'catalog.chain_sub',
-  'catalog.more_rows',
-  'charges.bills_count',
-  'charges.days_late',
-  'charges.days_left',
-  'count.applied',
-  'count.last_scan',
-  'count.left',
-  'count.uncounted',
-  'count.uncounted_zero_note',
-  'delivery.count',
-  'err.import_has_errors',
-  'err.price_change_blocked',
-  'held.lines',
-  'held.missing',
-  'labels.no_code',
-  'labels.print',
-  'labels.sheets',
-  'local.bar_grace',
-  'local.bar_paid',
-  'local.bar_trial',
-  'local.count_customers',
-  'local.count_products',
-  'local.count_sales',
-  'local.create_sub',
-  'local.idle_minutes',
-  'local.lic_grace',
-  'local.lic_trial_left',
-  'local.lic_until',
-  'local.pin_wrong',
-  'local.welcome_create_sub',
-  'purchases.due_in_days',
-  'purchases.late_days',
-  'purchases.n_cheques',
-  'purchases.n_deliveries',
-  'purchases.n_invoices',
-  'purchases.n_suppliers',
-  'purchases.returned_qty',
-  'rep.count',
-  'rep.deliveries',
-  'rep.n_tickets',
-  'rep.owing',
-  'shop.till_limit',
-  'shop.tills_count',
-  'staff.line_absences',
-  'staff.line_days',
-  'staff.line_part',
-  'staff.n_days',
-  'staff.settled_count',
-  'tools.bad_rows',
-  'tools.import_go',
-  'tools.new_families',
-  'tools.packs_follow',
-  'tools.prices_apply',
-  'tools.prices_changing',
-  'tools.prices_done',
-  'tools.prices_problems',
-  'tools.rows_header',
-  'tools.rows_plain',
-  'tools.will_create',
-  'tools.will_update',
-]
+const KNOWN_PENDING: string[] = []
 
 const FORM = /\.(one|two|few)$/
 const keys = Object.keys(DICT).filter((k) => !FORM.test(k))
@@ -88,7 +26,7 @@ const PLURALS = [
 ]
 const ONE_PLURAL = new RegExp(`(?:^|[^0-9.,])1\\s+(?:${PLURALS.join('|')})(?![\\p{L}])`, 'iu')
 // In Arabic a lone "1" is never followed by its noun: "زبون واحد", or "عدد الزبناء: 1".
-const ONE_ARABIC = /(?:^|[^0-9.,])1\s+[ء-ي]/
+const ONE_ARABIC = /(?:^|[^0-9.,])1\s+(?!من\s)[ء-ي]/
 
 const blanks = (s: string) => [...s.matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1])
 const withOne = (key: string) => {
@@ -123,7 +61,8 @@ describe('the texts with a count', () => {
     // forms (and a plain form that needs no agreement), or must say "عدد …: {n}".
     const bad: string[] = []
     for (const k of keys) {
-      if (KNOWN_PENDING.includes(k) || !/\{(n|count)\}\s*[ء-ي]/.test(DICT[k][1])) continue
+      // "{n} من {of}" (so many out of so many) names no counted thing after the number, so it needs no forms.
+      if (KNOWN_PENDING.includes(k) || !/\{(n|count)\}\s*(?!من\s)[ء-ي]/.test(DICT[k][1])) continue
       if (!DICT[`${k}.two`] || !DICT[`${k}.few`]) bad.push(`${k}: ${DICT[k][1]}`)
     }
     expect(bad).toEqual([])

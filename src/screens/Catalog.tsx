@@ -18,7 +18,7 @@ const UNITS = ['piece', 'kg', 'l', 'm'] as const
 const VAT_RATES = [0, 7, 10, 14, 20]
 const MAX_ROWS = 300
 
-export const packLabel = (name: string, units: number | string) => `${name} ×${Number(units)}`
+export const packLabel = (name: string, units: number | string) => /×\s*\d+\s*$/.test(name) ? name : `${name} ×${Number(units)}`
 
 // ───────── Products ─────────
 export function ProductsTab({ reloadKey = 0 }: { reloadKey?: number }) {

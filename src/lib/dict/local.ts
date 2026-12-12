@@ -62,6 +62,9 @@ export const LOCAL: Record<string, Row> = {
   'local.idle_sub': ['Sans geste pendant ce temps, l’écran redemande le code PIN.', 'إذا لم يُلمس شيء طوال هذه المدة، تطلب الشاشة الرمز السري من جديد.', 'After this long with nothing touched, the screen asks for the PIN again.'],
   'local.idle_never': ['Jamais', 'أبدا', 'Never'],
   'local.idle_minutes': ['Après {n} min', 'بعد {n} دقيقة', 'After {n} min'],
+  'local.idle_minutes.one': ['Après {n} min', 'بعد دقيقة واحدة', 'After {n} min'],
+  'local.idle_minutes.two': ['Après {n} min', 'بعد دقيقتين', 'After {n} min'],
+  'local.idle_minutes.few': ['Après {n} min', 'بعد {n} دقائق', 'After {n} min'],
 
   // ───────── Licence ─────────
   'local.lic_title': ['Licence', 'الرخصة', 'Licence'],

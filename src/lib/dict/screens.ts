@@ -194,7 +194,6 @@ export const SCREENS: Record<string, Row> = {
   'team.tab_members': ['Équipe', 'الفريق', 'Team'],
   'team.tab_rights': ['Droits par rôle', 'الصلاحيات حسب الدور', 'Rights by role'],
   'team.tab_journal': ['Journal', 'السجل', 'Journal'],
-  'team.tab_shop': ['Magasin', 'المتجر', 'Shop'],
   'team.people': ['{n} personnes', 'عدد الأشخاص: {n}', '{n} people'],
   'team.people.one': ['1 personne', 'شخص واحد', '1 person'],
   'team.people.two': ['2 personnes', 'شخصان', '2 people'],
@@ -241,12 +240,6 @@ export const SCREENS: Record<string, Row> = {
   'team.action': ['Action', 'العملية', 'Action'],
   'team.number': ['n° {no}', 'رقم {no}', 'no. {no}'],
   'team.details': ['Détails', 'التفاصيل', 'Details'],
-  'team.shop_title': ['Réglages du magasin', 'إعدادات المتجر', 'Shop settings'],
-  'team.ice_hint': ['Imprimé sur les tickets.', 'يُطبع على التذاكر.', 'Printed on tickets.'],
-  'team.max_discount': ['Remise maximale du caissier (%)', 'أقصى تخفيض لأمين الصندوق (%)', 'Cashier’s largest discount (%)'],
-  'team.max_discount_hint': ['Au-delà, le code d’un responsable est demandé.', 'بعده يُطلب رمز مسؤول.', 'Beyond it, a manager’s PIN is asked for.'],
-  'team.negative_stock': ['Vendre même sans stock', 'البيع حتى بدون مخزون', 'Sell even without stock'],
-  'team.negative_stock_hint': ['Utile si le stock n’est pas encore saisi. Sinon la vente est refusée.', 'مفيد إذا لم يُدخَل المخزون بعد. وإلا يُرفض البيع.', 'Useful while stock is not entered yet. Otherwise the sale is refused.'],
 
   // ── Dashboard ──
   'dash.hello': ['Bonjour {name}', 'مرحباً {name}', 'Hello {name}'],

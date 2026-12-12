@@ -357,10 +357,11 @@ State on 12 December 2026. The full lists are in [whats-built.md](whats-built.md
 
 | Part | State |
 |---|---|
-| Shop program: till, tickets, credit book, stock, purchases, charges, staff, reports, team and rights, parts that switch per client | Built, covered by automatic tests (360 tests, all passing) |
-| Installed mode: database on the shop's computer, works offline, PIN sign-in, upgrades with a safety copy, backups sealed with a passphrase | Built and tested in code |
-| Licence codes (trial, lifetime, monthly, yearly), computer's code, grace, clock guard, signed list of stopped licences | Built and tested |
-| Back office: clients, contracts, codes, stopped list, money, backups read-only, analytics, access, journal, sealed export | Built and tested. Runs in one browser on one computer |
+| Shop program: till, tickets, credit book, stock, purchases, charges, staff, reports, team and rights, parts that switch per client | Built, covered by automatic tests |
+| Installed mode: database on the shop's computer, works offline, PIN sign-in (slow hash, owner PIN reset with a new code), upgrades with a safety copy, backups sealed with a passphrase (label bound to the sealed data) | Built and tested in code. Create-shop, restore and the offline start after a cold boot not yet tried in a real browser |
+| Licence codes (trial, lifetime, monthly, yearly), computer's code, grace, clock guard, signed list of stopped licences; trusted keys built into the page or pinned in the shop's database; licence values that follow the signed code | Built and tested |
+| Rights on figures: margin, cost and stock value with `reports.profit`, salaries with the owner role or `staff.manage`, costs at the till only for those who may see them; manager approvals tied to one act | Built and tested |
+| Back office: clients, contracts, codes, stopped list, money, backups read-only (with the client's agreement), analytics, access, journal, sealed export, key history and the line for index.html; only the owner signs | Built and tested by screen tests, not yet in a real browser. Runs in one browser on the seller's own computer; a web-server rule keeps it to the seller's own IP address |
 | Receipt printer, cash drawer, scanner, card slip reference | Built. Not yet tried on real devices |
 | Cloud mode on Supabase | Code exists. Never run against a real project |
 | Reports sent by themselves, backups arriving at the seller by themselves, several computers on one database, licence server | Not built. They need a server |

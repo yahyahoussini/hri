@@ -3,7 +3,7 @@
 // On the shop's own computer people are added by name, role and PIN (no e-mail), and
 // the screen locks itself after the idle time chosen here.
 import { useState } from 'react'
-import { KeyRound, Lock, MailPlus, RotateCcw, ScrollText, Settings2, ShieldCheck, Timer, UserPlus, UserRoundX } from 'lucide-react'
+import { KeyRound, Lock, MailPlus, RotateCcw, ScrollText, Timer, UserPlus, UserRoundX } from 'lucide-react'
 import { rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useRuntime } from '../lib/local/runtime'
@@ -12,7 +12,7 @@ import { useSession } from '../lib/session'
 import type { Role } from '../lib/types'
 import { Badge, Button, Card, Empty, Field, Modal, Note, NumPad, PageHead, Refused, Seg, Spinner, TableBox, Toggle, cx, useAction, useLoad } from '../ui/kit'
 
-type Tab = 'members' | 'rights' | 'journal' | 'shop'
+type Tab = 'members' | 'rights' | 'journal'
 const ROLE_TONE = { owner: 'brand', gerant: 'ok', caissier: 'neutral' } as const
 
 export default function Team() {
@@ -23,7 +23,6 @@ export default function Team() {
     { value: 'members', label: t('team.tab_members') },
     { value: 'rights', label: t('team.tab_rights') },
     ...(s.can('audit.view') ? [{ value: 'journal' as Tab, label: t('team.tab_journal') }] : []),
-    ...(s.can('org.manage') ? [{ value: 'shop' as Tab, label: t('team.tab_shop') }] : []),
   ]
   return (
     <div>
@@ -31,7 +30,6 @@ export default function Team() {
       {tab === 'members' && <Members />}
       {tab === 'rights' && <Rights />}
       {tab === 'journal' && <Journal />}
-      {tab === 'shop' && <ShopSettings />}
     </div>
   )
 }
@@ -346,41 +344,6 @@ function Journal() {
           </table>
         </TableBox>
       )}
-    </Card>
-  )
-}
-
-// ───────── The shop's own rules (owner) ─────────
-function ShopSettings() {
-  const { t } = useI18n()
-  const s = useSession()
-  const { busy, run } = useAction()
-  const [f, setF] = useState({
-    name: s.m.org_name, city: s.m.city ?? '', phone: s.m.settings.phone ?? '', ice: s.m.settings.ice ?? '',
-    max: String(s.m.settings.cashier_max_discount_pct), negative: s.m.settings.allow_negative_stock,
-  })
-  const set = (k: 'name' | 'city' | 'phone' | 'ice' | 'max') => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
-  const max = Number(f.max.replace(',', '.'))
-  return (
-    <Card className="max-w-2xl p-5">
-      <div className="mb-4 flex items-center gap-2 text-[15px] font-extrabold text-ink"><Settings2 className="h-4 w-4 text-brand" />{t('team.shop_title')}</div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t('onboard.shop_name')}><input className="input" value={f.name} onChange={set('name')} /></Field>
-        <Field label={t('common.city')}><input className="input" value={f.city} onChange={set('city')} /></Field>
-        <Field label={t('common.phone')}><input className="input" dir="ltr" value={f.phone} onChange={set('phone')} /></Field>
-        <Field label="ICE" hint={t('team.ice_hint')}><input className="input num" dir="ltr" value={f.ice} onChange={set('ice')} /></Field>
-        <Field label={t('team.max_discount')} hint={t('team.max_discount_hint')}><input className="input num" dir="ltr" inputMode="decimal" value={f.max} onChange={set('max')} /></Field>
-        <div className="flex items-start gap-3 rounded-btn border border-line p-3">
-          <Toggle on={f.negative} onChange={(v) => setF({ ...f, negative: v })} label={t('team.negative_stock')} />
-          <div><div className="text-[13.5px] font-bold text-ink">{t('team.negative_stock')}</div><div className="text-[12px] text-body">{t('team.negative_stock_hint')}</div></div>
-        </div>
-      </div>
-      <div className="mt-4 flex items-center gap-3">
-        <Button busy={busy} icon={<ShieldCheck className="h-4 w-4" />} disabled={f.name.trim().length < 2 || Number.isNaN(max) || max < 0 || max > 100} onClick={() => run(async () => {
-          await rpc('update_org_settings', { p_org: s.org, p_settings: { name: f.name, city: f.city, phone: f.phone, ice: f.ice, cashier_max_discount_pct: max, allow_negative_stock: f.negative } })
-          await s.reload()
-        }, t('common.saved'))}>{t('common.save')}</Button>
-      </div>
     </Card>
   )
 }

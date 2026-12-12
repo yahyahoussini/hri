@@ -2,6 +2,7 @@
 // Stock & products by clicking: a product created from a scan, a product sent over by the till,
 // a small stock count applied, labels for a sheet, and a catalogue imported from pasted cells.
 import { beforeAll, describe, expect, it } from 'vitest'
+import { createEvent } from '@testing-library/react'
 import { withCheckDigit } from '../src/lib/barcode'
 import { api, check, dialogs, enterAs, fireEvent, mountApp, open, openTab, org, screen, settle, topDialog, tx, typeInto, waitFor, watchPage, within } from './ui_helpers'
 
@@ -10,7 +11,13 @@ beforeAll(async () => { mountApp(); await enterAs('owner') }, 180_000)
 
 /** A USB scanner: the digits typed very fast, then Enter, wherever the cursor is. */
 async function scan(code: string) {
-  for (const key of [...code, 'Enter']) fireEvent.keyDown(document.body, { key })
+  // Each key carries a scanner's own time (8 ms apart), not the time this test happens to reach it.
+  let at = createEvent.keyDown(document.body, { key: 'Shift' }).timeStamp
+  for (const key of [...code, 'Enter']) {
+    const e = createEvent.keyDown(document.body, { key })
+    Object.defineProperty(e, 'timeStamp', { value: (at += 8) })
+    fireEvent(document.body, e)
+  }
   await settle()
 }
 const WATER = '6111000000106'       // Eau minérale 1,5 L
