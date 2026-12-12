@@ -13,8 +13,8 @@ async function scan(code: string) {
   for (const key of [...code, 'Enter']) fireEvent.keyDown(document.body, { key })
   await settle()
 }
-const WATER = '6111000000101'       // Eau minérale 1,5 L
-const WATER_PACK = '6111000000108'  // its pack of 6
+const WATER = '6111000000106'       // Eau minérale 1,5 L
+const WATER_PACK = '6112000000103'  // its pack of 6
 const product = async (code: string) => api('find_barcode', { p_org: org(), p_code: code })
 
 describe('products enter by their barcode', () => {

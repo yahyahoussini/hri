@@ -103,11 +103,11 @@ describe('the shop settings', () => {
     await waitFor(() => expect(toasts()).toContain(tx('device.err.no_direct')), { timeout: 10_000 })
     // The scanner's test box shows the code, its check digit and the product it matches.
     const box = within(document.querySelector('main') as HTMLElement).getByText(tx('devices.scan_here')).closest('label')!.querySelector('input')!
-    typeInto(box, '6111000000011')
+    typeInto(box, '6111000000014')
     fireEvent.keyDown(box, { key: 'Enter' })
     await waitFor(() => expect(document.body.textContent).toContain('Sucre pain 2 kg'), { timeout: 10_000 })
-    expect(document.body.textContent).toContain('6111000000011')
-    expect(document.body.textContent).toMatch(new RegExp(`${tx('devices.check_ok')}|${tx('devices.check_bad')}`))
+    expect(document.body.textContent).toContain('6111000000014')
+    expect(document.body.textContent).toContain(tx('devices.check_ok'))
     typeInto(box, '4006381333931')                                          // a right EAN-13 that no product carries
     fireEvent.keyDown(box, { key: 'Enter' })
     await screen.findByText(tx('devices.no_product'), undefined, { timeout: 10_000 })

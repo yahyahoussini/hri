@@ -28,7 +28,7 @@ describe('buying, by clicking', () => {
     await open('purchases')
     check('purchases')
     const atlas = (await api('list_suppliers', { p_org: org() })).find((x: any) => x.name === 'Distribution Atlas')
-    const before = (await api('purchase_products', { p_org: org() })).find((p: any) => p.barcodes.includes('6111000000011'))
+    const before = (await api('purchase_products', { p_org: org() })).find((p: any) => p.barcodes.includes('6111000000014'))
     expect(before).toBeTruthy()
 
     fireEvent.click(screen.getAllByRole('button', { name: tx('purchases.receive') })[0])
@@ -39,8 +39,8 @@ describe('buying, by clicking', () => {
     fireEvent.change(selectWith(d, '30'), { target: { value: '30' } })
 
     // The sugar's barcode, scanned twice: one line, two units.
-    await scan('6111000000011')
-    await scan('6111000000011')
+    await scan('6111000000014')
+    await scan('6111000000014')
     d = topDialog()
     expect(d.querySelectorAll(`[data-line="${before.id}"]`)).toHaveLength(1)
     const qtyBox = within(d).getByLabelText(tx('purchases.qty')) as HTMLInputElement

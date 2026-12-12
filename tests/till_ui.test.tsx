@@ -19,8 +19,8 @@ const scan = (code: string) => {
   fireEvent.keyDown(document.body, { key: 'Enter' })
 }
 const key = (k: string) => fireEvent.keyDown(document.body, { key: k })
-const SUGAR = '6111000000011'          // Sucre pain 2 kg
-const SUGAR_CARTON = '6111000000018'   // its carton of 12
+const SUGAR = '6111000000014'          // Sucre pain 2 kg
+const SUGAR_CARTON = '6112000000011'   // its carton of 12
 const ticketLines = () => [...document.querySelectorAll('main ul.divide-y > li')].map((li) => li.textContent ?? '')
 const button = (scope: HTMLElement, text: string) => {
   const b = [...scope.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.startsWith(text))
