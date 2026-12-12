@@ -10,13 +10,17 @@
 // the database's owner, change the computer code the program remembers, or wipe the storage for a
 // fresh trial. Signatures only make honest use the easy path; the tests marked FAULT below are the
 // cheap checks that would raise the bar from "edit one value" to "change the program".
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { PGlite } from '@electric-sql/pglite'
 import { CONFIG_FILE, loadConfig, readConfig } from '../src/lib/config'
 import { addPeriod, generateKeyPair, signLicence, today, toB64u, type Licence } from '../src/lib/licence'
 import { DEMO_PRIVATE_JWK, DEMO_PUBLIC_KEY } from '../src/lib/licenceDemoKey'
 import { openLocalShop, type LocalShop } from '../src/lib/local/shop'
-import { remember } from '../src/lib/local/vault'
+import { memoryVault, remember } from '../src/lib/local/vault'
+import { licenceKeys } from '../vite.config'
 import { callFn } from '../src/lib/pgrpc'
 import { freshDb, makeShop, sql } from './helpers'
 
@@ -129,7 +133,7 @@ describe('what the shop computer can still change (FAULTS)', () => {
   // localStorage "hri.config" and goes offline) can sign a lifetime licence with every part on.
   // Fix: in a build for clients, never fall back to the demo key (build flag); keep the seller's key in
   // the build itself, or at least never accept a later config with fewer keys than one seen before.
-  it.fails('does not trust the public demonstration key when the settings file is missing', async () => {
+  it('does not trust the public demonstration key when the settings file is missing', async () => {
     const missing = (async () => new Response('not found', { status: 404 })) as unknown as typeof fetch
     const c = await loadConfig(missing)
     expect(c.licencePublicKeys).not.toContain(DEMO_PUBLIC_KEY)
@@ -137,7 +141,7 @@ describe('what the shop computer can still change (FAULTS)', () => {
 
   // FAULT (high, same root): offline, the trusted keys come from localStorage "hri.config", which anyone
   // at the computer can edit. Put your own key there, go offline, sign your own lifetime code.
-  it.fails('does not take trusted keys from the browser storage the shopkeeper can edit', async () => {
+  it('does not take trusted keys from the browser storage the shopkeeper can edit', async () => {
     const attacker = await generateKeyPair()
     const g = globalThis as { localStorage?: unknown }
     const had = g.localStorage
@@ -181,5 +185,93 @@ describe('what the shop computer can still change (FAULTS)', () => {
     shop.setUser(owner)
     const back = await shop.signIn(owner, '9999')
     expect(r.ok && back.ok).toBe(false)
+  })
+})
+
+describe('where the trusted keys come from', () => {
+  let k1 = '', k2 = ''
+  beforeAll(async () => { k1 = (await generateKeyPair()).publicKey; k2 = (await generateKeyPair()).publicKey })
+
+  it('(a) keys built into the page are the only ones trusted', () => {
+    const c = readConfig({ mode: 'local', licencePublicKeys: [k2], demoKey: true }, {}, { builtIn: [k1] })
+    expect(c).toMatchObject({ licencePublicKeys: [k1], keySource: 'build', demoKey: false })
+  })
+
+  it('(a) the build fills the page’s key tag from HRI_LICENCE_KEYS, and refuses something that is not a key', () => {
+    const html = '<head><meta name="hri-licence-keys" content="" /></head>'
+    const fill = (v: string) => (licenceKeys(v) as unknown as { transformIndexHtml: (h: string) => string }).transformIndexHtml(html)
+    expect(fill(`${k1}, ${k2}`)).toContain(`content="${k1},${k2}"`)
+    expect(fill('')).toBe(html)
+    expect(() => licenceKeys('"><script>')).toThrow()
+  })
+
+  it('(c) keys of the settings file; (d) the demonstration key only when the file asks for it, or in demo mode', () => {
+    expect(readConfig({ mode: 'local', licencePublicKeys: [k1], demoKey: true })).toMatchObject({ licencePublicKeys: [k1], keySource: 'file', demoKey: false })
+    expect(readConfig({ mode: 'local', demoKey: true })).toMatchObject({ licencePublicKeys: [DEMO_PUBLIC_KEY], keySource: 'demo', demoKey: true })
+    expect(readConfig({ mode: 'local', demoKey: 'yes' })).toMatchObject({ licencePublicKeys: [], keySource: 'none', demoKey: false })
+    expect(readConfig(null)).toMatchObject({ licencePublicKeys: [], keySource: 'none', demoKey: false })
+    expect(readConfig({ mode: 'demo' })).toMatchObject({ licencePublicKeys: [DEMO_PUBLIC_KEY], demoKey: true })
+    // a copy kept in the browser's storage gives neither keys nor the demonstration key
+    expect(readConfig({ mode: 'local', licencePublicKeys: [k1], demoKey: true, seller: { name: 'Vendeur' } }, {}, { trusted: false }))
+      .toMatchObject({ licencePublicKeys: [], keySource: 'none', seller: { name: 'Vendeur' } })
+  })
+
+  it('takes no keys from a broken or blocked settings file', async () => {
+    const broken = (async () => new Response('{"mode": "local", "licencePublicKeys": [', { status: 200 })) as unknown as typeof fetch
+    expect((await loadConfig(broken)).licencePublicKeys).toEqual([])
+    const blocked = (async () => new Response('', { status: 403 })) as unknown as typeof fetch
+    expect((await loadConfig(blocked)).licencePublicKeys).toEqual([])
+  })
+
+  it('with no key at all, no code is taken, not even one made with the demonstration key', async () => {
+    remember('hri.clock', null)
+    const bare = await openLocalShop(readConfig({ mode: 'local', storage: 'memory' }))
+    try {
+      await bare.createShop({ name: 'Épicerie Nour', city: 'Fès', phone: '', owner: 'Karim', pin: '1234' })
+      expect(bare.keys).toEqual([])
+      expect(bare.keySource).toBe('none')
+      expect(await bare.applyCode(await signed({ kind: 'lifetime', until: null }, DEMO_PRIVATE_JWK))).toMatchObject({ ok: false, problem: 'signature' })
+      expect(bare.summary?.shop?.state).toBe('trial')
+    } finally { await bare.close() }
+  })
+
+  it('(b) pins the first keys a shop meets; later settings files, or none, change nothing; built-in keys still win', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hri-keys-'))
+    const vault = memoryVault()
+    remember('hri.clock', null)
+    try {
+      const first = await openLocalShop(readConfig({ mode: 'local', licencePublicKeys: [k1] }), { dataDir: dir, vault })
+      expect(first.keySource).toBe('file')
+      await first.createShop({ name: 'Épicerie Nour', city: 'Fès', phone: '', owner: 'Karim', pin: '1234' })
+      expect(first.keySource).toBe('pinned')
+      expect(first.keys).toEqual([k1])
+      await first.close()
+
+      const other = await openLocalShop(readConfig({ mode: 'local', licencePublicKeys: [k2] }), { dataDir: dir, vault })
+      expect(other.keys).toEqual([k1])
+      await other.close()
+      const none = await openLocalShop(readConfig({ mode: 'local', demoKey: true }), { dataDir: dir, vault })
+      expect(none.keys).toEqual([k1])
+      expect(none.keySource).toBe('pinned')
+      await none.close()
+      const built = await openLocalShop(readConfig({ mode: 'local' }, {}, { builtIn: [k2] }), { dataDir: dir, vault })
+      expect(built.keys).toEqual([k2])
+      expect(built.keySource).toBe('build')
+      await built.close()
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  it('keeps its own pinned keys when a backup made with other keys is restored', async () => {
+    remember('hri.clock', null)
+    const theirs = await openLocalShop(readConfig({ mode: 'local', storage: 'memory', licencePublicKeys: [k2] }))
+    const mine = await openLocalShop(readConfig({ mode: 'local', storage: 'memory', licencePublicKeys: [k1] }))
+    try {
+      await theirs.createShop({ name: 'Autre magasin', city: 'Fès', phone: '', owner: 'Karim', pin: '1234' })
+      await mine.createShop({ name: 'Mon magasin', city: 'Salé', phone: '', owner: 'Hassan', pin: '1234' })
+      const b = await theirs.makeBackup()
+      await mine.restore(b.text, { replaceOtherShop: true })
+      expect(mine.keys).toEqual([k1])
+      expect((await sql<{ v: unknown }>(mine.db, `select hri_local.get('licence_keys') as v`))[0].v).toEqual([k1])
+    } finally { await theirs.close(); await mine.close() }
   })
 })

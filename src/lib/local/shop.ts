@@ -13,7 +13,7 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { HriError, type Driver } from '../api'
 import { backupFileName, packBackup, readBackupLabel, unpackBackup, type BackupLabel } from '../backupFile'
-import type { Config } from '../config'
+import { cleanKeys, type Config } from '../config'
 import {
   newDeviceCode, normalizeCode, readLicence, readStatusList, STATUS_FILE, stoppedBy, wrongDevice,
   type Licence, type LicenceState, type StatusList,
@@ -91,6 +91,9 @@ export class LocalShop implements Driver {
   /** Grows with every change, for screens that follow this object. */
   version = 0
 
+  /** The seller's keys pinned in this shop's database (see lib/config.ts, order (b)). */
+  pinned: string[] = []
+
   private clockBack = false
   private licenceProblem: 'device' | 'unverified' | null = null
   private listeners = new Set<() => void>()
@@ -104,6 +107,26 @@ export class LocalShop implements Driver {
   subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
   getVersion = (): number => this.version
   private emit(): void { this.version += 1; for (const fn of this.listeners) fn() }
+
+  /** The keys a licence code, or the list of stopped licences, must be signed with on this shop. */
+  get keys(): string[] {
+    if (this.config.keySource === 'build' || !this.pinned.length) return this.config.licencePublicKeys
+    return this.pinned
+  }
+  get keySource(): 'build' | 'pinned' | 'file' | 'demo' | 'none' {
+    return this.config.keySource !== 'build' && this.pinned.length ? 'pinned' : this.config.keySource
+  }
+
+  /** Reads the pinned keys; the first time a shop meets a settings file that names keys, those keys are pinned for good. */
+  private async loadKeys(): Promise<void> {
+    if (!this.org) { this.pinned = []; return }
+    const v = (await this.db.query<{ v: unknown }>(`select hri_local.get('licence_keys') as v`)).rows[0]?.v
+    this.pinned = cleanKeys(v)
+    if (!this.pinned.length && this.config.keySource === 'file') {
+      await this.put('licence_keys', this.config.licencePublicKeys)
+      this.pinned = [...this.config.licencePublicKeys]
+    }
+  }
 
   get hold(): Hold | null { return this.clockBack ? 'clock' : this.licenceProblem }
   get hasData(): boolean { const c = this.summary?.counts; return !!c && (c.sales ?? 0) + (c.products ?? 0) + (c.customers ?? 0) > 0 }
@@ -139,6 +162,7 @@ export class LocalShop implements Driver {
   async adopt(): Promise<void> {
     const shop = (await this.db.query<{ r: { id: string } | null }>('select hri_local.shop() as r')).rows[0]?.r
     this.org = shop?.id ?? null
+    await this.loadKeys()
     await this.refresh()
     await this.verifyLicence()
     await this.checkClock()
@@ -151,6 +175,7 @@ export class LocalShop implements Driver {
     }, null)
     this.org = r.org_id
     this.userId = r.user_id
+    await this.loadKeys()
     await this.setClockMark(this.now())
     await this.refresh()
     return r
@@ -177,7 +202,7 @@ export class LocalShop implements Driver {
   // ───────── Licence ─────────
   /** Reads a code and says whether this shop, on this computer, today, may use it. Changes nothing. */
   readCode(code: string): Promise<CodeResult> {
-    return checkCode(code, { keys: this.config.licencePublicKeys, device: this.device, inUse: this.summary?.licence?.licence ?? null, now: new Date(this.now()) })
+    return checkCode(code, { keys: this.keys, device: this.device, inUse: this.summary?.licence?.licence ?? null, now: new Date(this.now()) })
   }
 
   /**
@@ -207,7 +232,7 @@ export class LocalShop implements Driver {
     const saved = this.summary?.licence
     if (!saved) this.licenceProblem = null
     else {
-      const r = await readLicence(saved.code, this.config.licencePublicKeys)
+      const r = await readLicence(saved.code, this.keys)
       this.licenceProblem = !r.ok ? 'unverified' : wrongDevice(r.licence, this.device) ? 'device' : null
     }
     this.emit()
@@ -245,7 +270,7 @@ export class LocalShop implements Driver {
       if (!res.ok) return 'unreachable'
       text = await res.text()
     } catch { return 'unreachable' }
-    const r = await readStatusList(text, this.config.licencePublicKeys)
+    const r = await readStatusList(text, this.keys)
     if (!r.ok) return 'invalid'
     // A list older than the last one seen is a replay: it cannot bring a stopped licence back.
     if (r.list.serial < (this.summary?.stop_list?.serial ?? -1)) return 'stale'
@@ -260,7 +285,7 @@ export class LocalShop implements Driver {
     if (!list) {
       const saved = this.summary?.stop_list
       if (!saved) return
-      const r = await readStatusList(saved.text, this.config.licencePublicKeys)
+      const r = await readStatusList(saved.text, this.keys)
       if (!r.ok) return
       list = r.list
     }
@@ -313,6 +338,8 @@ export class LocalShop implements Driver {
       throw new HriError('other_shop', { name: label.shop.name })
     }
     const before = await dump(this.db)
+    // The keys this installation trusts stay its own: a backup file never brings keys in.
+    const keep = [...this.pinned]
     await this.vault.set('safety:restore', { at: new Date().toISOString(), shop: this.summary?.shop?.name ?? null, archive: before })
     await this.db.close()
     let problem: string | null = null
@@ -320,6 +347,8 @@ export class LocalShop implements Driver {
       await this.reopen(archive)
       const shop = (await this.db.query<{ r: { id: string } | null }>('select hri_local.shop() as r')).rows[0]?.r
       if (!shop) problem = 'backup_unusable'
+      else if (keep.length) await this.put('licence_keys', keep)
+      else await this.db.query(`select hri_local.forget('licence_keys')`)
     } catch (e) {
       problem = e instanceof EngineError && e.problem === 'newer_data' ? 'backup_newer' : 'backup_unusable'
       if (e instanceof EngineError) await e.db.close().catch(() => { /* already gone */ })

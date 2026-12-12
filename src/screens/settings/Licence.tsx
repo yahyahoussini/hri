@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { BadgeCheck, Copy, FileUp, KeyRound, Mail, MessageCircle, Phone } from 'lucide-react'
 import { useI18n } from '../../lib/i18n'
 import { daysLeft, PARTS, type Licence } from '../../lib/licence'
+import { DEMO_PUBLIC_KEY } from '../../lib/licenceDemoKey'
 import { readFileText } from '../../lib/local/files'
 import { checkCode, type CodeProblem } from '../../lib/local/licenceCode'
 import { useRuntime } from '../../lib/local/runtime'
@@ -50,7 +51,8 @@ export default function LicenceSettings() {
       const r = await shop.applyCode(text)
       if (!r.ok) { setProblem(r.problem); return }
     } else if (demo && config) {
-      const r = await checkCode(text, { keys: config.licencePublicKeys, device: demo.device, inUse, now: new Date() })
+      // The demonstration shop is made up and kept in memory: it always takes demonstration codes too.
+      const r = await checkCode(text, { keys: [...new Set([...config.licencePublicKeys, DEMO_PUBLIC_KEY])], device: demo.device, inUse, now: new Date() })
       if (!r.ok) { setProblem(r.problem); return }
       await demo.applyLicence(text, r.licence)
     } else return
@@ -91,7 +93,8 @@ export default function LicenceSettings() {
           </div>
         </Card>
 
-        {config?.demoKey && <Note tone="warn">{t('local.demo_key')}</Note>}
+        {(shop ? shop.keySource === 'demo' : !!demo && !!config?.demoKey) && <Note tone="warn">{t('local.demo_key')}</Note>}
+        {shop && shop.keys.length === 0 && <Note tone="warn">{t('local.no_key')}</Note>}
 
         {(shop || demo) ? (
           <Card className="p-5">
@@ -101,7 +104,7 @@ export default function LicenceSettings() {
               value={code} onChange={(e) => { setCode(e.target.value); setProblem(null) }} />
             {problem && <div className="mt-3"><Note tone="bad">{t(`local.code_${problem}`)}</Note></div>}
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button busy={busy} disabled={!code.trim()} onClick={activate}>{t('local.code_apply')}</Button>
+              <Button busy={busy} disabled={!code.trim() || (!!shop && shop.keys.length === 0)} onClick={activate}>{t('local.code_apply')}</Button>
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-btn px-3 py-2 text-[13.5px] font-bold text-body hover:bg-panel">
                 <FileUp className="h-4 w-4" />{t('local.code_file')}
                 <input type="file" className="sr-only" accept=".txt,.hrilic,text/plain" aria-label={t('local.code_file')}

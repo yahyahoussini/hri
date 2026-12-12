@@ -45,7 +45,7 @@ async function switchPerson() {
 
 watchPage()
 beforeAll(async () => {
-  ;(globalThis as { __HRI_CONFIG__?: unknown }).__HRI_CONFIG__ = { mode: 'local', storage: 'memory', trialDays: 14, seller: { name: 'HRI Distribution', phone: '0522 00 00 00' } }
+  ;(globalThis as { __HRI_CONFIG__?: unknown }).__HRI_CONFIG__ = { mode: 'local', storage: 'memory', trialDays: 14, demoKey: true, seller: { name: 'HRI Distribution', phone: '0522 00 00 00' } }
   mountApp()
   await screen.findByText(tx('local.welcome_title'), {}, { timeout: 120_000 })
 }, 180_000)

@@ -12,7 +12,7 @@ import type { Ctx } from '../src/lib/types'
 import { refused, sql, uuid } from './helpers'
 
 const DAY = 86_400_000
-const config = readConfig({ mode: 'local', storage: 'memory', trialDays: 21 })
+const config = readConfig({ mode: 'local', storage: 'memory', trialDays: 21, demoKey: true })
 const day = (offset: number) => today(new Date(Date.now() + offset * DAY))
 
 let shop: LocalShop
