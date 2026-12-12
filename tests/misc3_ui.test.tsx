@@ -50,4 +50,11 @@ describe('1–2. the journal of sensitive actions', () => {
   }
 })
 
-export { screen }
+describe('5. leaving, in the demonstration', () => {
+  it('the phone’s top bar and the side bar say the same words', async () => {
+    const top = document.querySelector('header button[aria-label]:last-of-type') as HTMLButtonElement
+    expect(top.getAttribute('aria-label')).toBe(tx('nav.switch_role'))
+    expect(within(document.querySelector('aside') as HTMLElement).getByRole('button', { name: tx('nav.switch_role') })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: tx('nav.sign_out') })).toBeNull()
+  })
+})
