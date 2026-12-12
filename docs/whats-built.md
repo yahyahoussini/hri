@@ -1,12 +1,12 @@
 # What is built
 
-State on 12 December 2026 (`main`, after the second building round), read from the code and the tests. Four parts: how the tests run; each screen and what it does now; what is built and tested in code only; what is not built.
+State on 12 December 2026 (`main`, after the third building round), read from the code and the tests. Four parts: how the tests run; each screen and what it does now; what is built and tested in code only; what is not built.
 
 For the question "does this fit a real hri?", read [fit-check.md](fit-check.md).
 
 ## How the tests run
 
-`npx vitest run` runs every test file in `tests/`: **739 tests in 90 files, all passing.** `npx tsc --noEmit` is clean. `npm run build` and `npm run build:backoffice` both succeed.
+`npx vitest run` runs every test file in `tests/`: **768 tests in 95 files, all passing.** `npx tsc --noEmit` is clean. `npm run build` and `npm run build:backoffice` both succeed.
 
 Database tests run the real migration files on an embedded Postgres (PGlite) in memory. Screen tests open the screens in jsdom: no real browser, no stylesheet, no printer, no device. Device tests use stand-ins for WebUSB, Web Serial and the print window. So the tests check behaviour and rules, not looks or hardware.
 

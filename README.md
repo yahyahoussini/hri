@@ -32,7 +32,7 @@ You need Node 22 or newer.
 npm install
 npm run dev               # the shop program
 npm run dev:backoffice    # the back office (port 5174)
-npx vitest run            # the automatic tests: 739 tests in 90 files
+npx vitest run            # the automatic tests: 768 tests in 95 files
 npm run typecheck
 npm run build             # the shop program, into dist/
 npm run build:backoffice  # the back office, into dist-backoffice/
@@ -65,7 +65,7 @@ Everything in it is made up: "Hri Al Baraka" in Casablanca, with a dépôt, two 
 
 ## State of the build
 
-All 739 tests pass; the type check is clean; both builds succeed. Not built: several computers sharing one shop, a live view on the owner's phone, reports or backups sent with nobody at the computer, a desktop installer. Never tried: real printers, drawers, scanners and card terminals; creating a shop from scratch in a real browser; the back office in any browser. Details in [docs/whats-built.md](docs/whats-built.md) and [docs/fit-check.md](docs/fit-check.md).
+All 768 tests pass; the type check is clean; both builds succeed. Not built: several computers sharing one shop, a live view on the owner's phone, reports or backups sent with nobody at the computer, a desktop installer. Never tried: real printers, drawers, scanners and card terminals; creating a shop from scratch in a real browser; the back office in any browser. Details in [docs/whats-built.md](docs/whats-built.md) and [docs/fit-check.md](docs/fit-check.md).
 
 ## Layout of the repository
 

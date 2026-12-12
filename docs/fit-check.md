@@ -1,6 +1,6 @@
 # Does HRI fit how a Moroccan hri really works?
 
-State on 12 December 2026, `main` after the second building round. Read from the code, the tests and the browser checks. The whole test suite (739 tests in 90 files) passes.
+State on 12 December 2026, `main` after the third building round. Read from the code, the tests and the browser checks. The whole test suite (768 tests in 95 files) passes.
 
 This page answers one question: did we understand the hri and its people, their pain points and their hard days, and did we give them something they can really use? It goes area by area. Each line puts a real need next to what the program does, with one of five marks.
 
@@ -226,13 +226,22 @@ The second round's shortcuts (`12*`, Divers, amount by weight, the till's Dépen
 
 ## Seen in a real browser
 
-<!-- FINAL-PASS -->
+Today's final pass, on the published program at the demonstration address (12 December):
 
-What has been seen before today's pass:
+- A full pass of about 165 actions went through every screen as owner, gérant and caissier, in French, in Arabic and at phone size. The browser's safety rules broke no page, and nothing took longer than a second.
+- Seen working: a Divers line, `12*` quantities, a price level per line, the ticket kept after leaving the till, the question before emptying a ticket, a till expense, a payment receipt, a statement, reminders, the collection round, an effet, a delivery with a discount, free cartons and its real cost, expiry lots, consignes, a Z report that adds up (300 + 1 033,50 = 1 333,50), the same low-stock count on every screen, the gérant seeing charges without salaries, "Journal intact", Arabic from right to left.
+- A cash sale of three products took 6 clicks.
+- The pass found faults. A third round fixed them: a typed unknown code now opens the same choice window as a scan; the till fits the window, with the total and "Encaisser" always in view; the supplier total is the same on every screen; customer payments are written in the journal; the report bar says whose day it is.
+- Seen again on the last build: the line "Factures à payer 11 738,60 + Ancien carnet 4 200,00 − Avoirs et avances 350,00 = Dû aux fournisseurs 15 588,60", the same figure as the report; the journal with customer payments, reasons in the chosen language, newest first; the stock alert that shows 1 on the shelf and 61 with the store room; Arabic prices with their space; a typed unknown code; a cash sale of six lines, paid with 200 DH, change 105,50 DH, stock lowered at once.
+- The update of the program was seen too: after a new version went online, the browser kept the version it had stored and showed "Une nouvelle version du programme est prête"; one tap on "Recharger" switched to it.
+- At 1366 × 850 with the report bar showing, three ticket lines are visible at once; the rest scrolls inside the ticket.
+- Not reached in the browser: making an avoir, the manager's code pad, practice mode, and everything in the list below.
+
+What had been seen before this pass:
 
 - An earlier build was checked in a real browser on 12 December (the demonstration address, before the second round was published). It found 16 faults: 11 were fixed, 3 partly, 1 stayed open and 1 was not re-tested. The joining pass then fixed more of them (see "Still open" for what is left). The click counts above come from that check.
 - Today the live demonstration was opened in a real browser and starts correctly under the new content-security policy.
-- The second round's features (Divers, `12*`, payment receipts, statements, reminders, consignes, expiry, device set-up, invitation and activation links) are tested in code. A fuller browser pass is running; its results go on the line above.
+- The second round's features (Divers, `12*`, payment receipts, statements, reminders, consignes, expiry, device set-up, invitation and activation links) are tested in code, and most were then seen in the pass above.
 
 Never tried on real equipment or in real conditions:
 
@@ -273,8 +282,10 @@ Small known rough edges:
 - A kept supplier credit note is not used by itself at the next delivery.
 - Sales do not draw from expiry lots; a lot is marked "Écoulé" by hand.
 - Consignes are not linked to stock or the till.
-- The same field is called "Stock minimum" in the import screen and "Seuil d'alerte" in the product form.
-- The report bar says "Le rapport du jour est prêt" even for yesterday's report.
+- Date boxes follow the browser's own language, not the program's.
+- Negative sums are written with a plain hyphen on some screens.
+- The person who closes the till sees the salaries line of the Z report, whatever the role.
+- On a phone, the floating total bar passes over the product tiles while scrolling.
 
 ---
 
