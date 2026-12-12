@@ -57,7 +57,7 @@ export default function Reports() {
 
   return (
     <div>
-      <PageHead kicker={t('nav.group.steer')} title={t('nav.reports')} sub={t('rep.sub')} actions={<Seg value={tab} onChange={setTab} options={tabs} />} />
+      <PageHead kicker={t('nav.group.steer')} title={t('nav.reports')} sub={t('rep.sub')} actions={<Seg className="max-w-full overflow-x-auto" value={tab} onChange={setTab} options={tabs} />} />
 
       {tab === 'kept' ? <KeptReports /> : (
         <>
