@@ -60,7 +60,12 @@ export function MakeCode({ client, devices, onClose, onMade }: { client: Row; de
   const s = useBo()
   const act = useAction()
   const k = useSigningKey()
-  const [device, setDevice] = useState<string>('')
+  // Proposed: the computer of the code in use; for a single till with one known computer, that one.
+  const [device, setDevice] = useState<string>(() => {
+    const codes = devices.map((d) => d.code as string)
+    if (client.licence_device && codes.includes(client.licence_device)) return client.licence_device
+    return Number(client.tills) === 1 && codes.length === 1 ? codes[0] : ''
+  })
   const sign = () => act.run(async () => {
     const jwk = await k.get()
     onMade(await signFor(s.api, client.id, device || null, jwk))

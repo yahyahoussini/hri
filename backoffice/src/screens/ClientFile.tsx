@@ -142,12 +142,12 @@ function ContractForm({ client, onClose, onSaved }: { client: Row; onClose: () =
   )
 }
 
-function DeviceForm({ client, device, onClose, onSaved }: { client: Row; device?: Row; onClose: () => void; onSaved: () => void }) {
+function DeviceForm({ client, device, count, onClose, onSaved }: { client: Row; device?: Row; count: number; onClose: () => void; onSaved: () => void }) {
   const { t } = useI18n()
   const s = useBo()
   const act = useAction()
   const [code, setCode] = useState(device?.code ?? '')
-  const [name, setName] = useState(device?.name ?? '')
+  const [name, setName] = useState(device ? device.name ?? '' : t('bo.device.default_name', { n: count + 1 }))
   const save = () => act.run(async () => {
     await s.api('bo_device_save', { p_client: client.id, p_code: code, p_name: name, p_id: device?.id ?? null })
     onSaved()
@@ -269,9 +269,11 @@ function RenewForm({ client, onClose, onSaved }: { client: Row; onClose: () => v
   const { t, money, date } = useI18n()
   const s = useBo()
   const act = useAction()
-  const [periods, setPeriods] = useState(1)
+  // What is already paid ahead is proposed: its periods, and no second payment to note.
+  const ahead = Number(client.price) > 0 && Number(client.credit ?? 0) >= Number(client.price)
+  const [periods, setPeriods] = useState(() => (ahead ? periodsOf(client) : 1))
   const [amount, setAmount] = useState<string | null>(null)
-  const [paid, setPaid] = useState(true)
+  const [paid, setPaid] = useState(!ahead)
   const [method, setMethod] = useState('cash')
   const [id] = useState(newId)
   const preview = useLoad(() => s.api<Row>('bo_renew_preview', { p_client: client.id, p_periods: periods }), [periods])
@@ -543,7 +545,7 @@ export function ClientFile({ id }: { id: string }) {
 
       {box === 'details' && <ClientForm client={c} onClose={close} onSaved={saved} />}
       {box === 'contract' && <ContractForm client={c} onClose={close} onSaved={saved} />}
-      {box === 'device' && <DeviceForm client={c} device={device} onClose={close} onSaved={saved} />}
+      {box === 'device' && <DeviceForm client={c} device={device} count={devices.length} onClose={close} onSaved={saved} />}
       {box === 'payment' && <PaymentForm client={c} onClose={close} onSaved={q.reload}
         onRenew={(fresh) => { setBox(null); setRenewing(fresh) }} onReceipt={setReceipt} />}
       {renewing && <RenewSend client={renewing} renew onClose={() => setRenewing(null)} onDone={q.reload} />}

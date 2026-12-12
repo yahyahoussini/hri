@@ -46,6 +46,12 @@ async function open(page: string) {
   fireEvent.click(b)
   await settle()
 }
+async function openTab(key: string) {
+  const tab = [...document.querySelectorAll<HTMLElement>('main [role=tab]')].find((x) => x.textContent?.startsWith(tx(key)))
+  if (!tab) throw new Error(`no tab ${key}`)
+  fireEvent.click(tab)
+  await settle()
+}
 const sql = async <T = any>(text: string, params: unknown[] = []) => (await rawDb().query<T>(text, params as any[])).rows
 const linkIn = (text: string, what: 'invite' | 'code') => {
   const m = new RegExp(`(\\S+)#${what}=(\\S+)`).exec(text)
@@ -281,4 +287,17 @@ describe('the routine work, by clicking', () => {
     await closeTop()
     expect(problems).toEqual([])
   }, 180_000)
+  it('proposes what it already knows: the computer for a new code, the name of a new till', async () => {
+    await openTab('bo.client.tab_licences')
+    fireEvent.click(within(main()).getAllByRole('button', { name: tx('bo.code.make') })[0])
+    await settle()
+    expect((within(topDialog()).getByRole('combobox', { name: new RegExp(`^${tx('bo.code.device')}`) }) as HTMLSelectElement).value).toBe('WXYZ-6789')
+    await closeTop()
+    await openTab('bo.client.tab_devices')
+    fireEvent.click(within(main()).getAllByRole('button', { name: tx('bo.device.add') })[0])
+    await settle()
+    expect((within(topDialog()).getByRole('textbox', { name: tx('bo.device.name') }) as HTMLInputElement).value).toBe(tx('bo.device.default_name', { n: 2 }))
+    await closeTop()
+    expect(problems).toEqual([])
+  }, 60_000)
 })

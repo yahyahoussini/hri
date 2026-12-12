@@ -266,4 +266,5 @@ export const AUTO: Record<string, Row> = {
   'bo.receipt.amount': ['Montant reçu', 'المبلغ المستلم', 'Amount received'],
   'bo.receipt.by': ['Reçu par {name}', 'استلمه {name}', 'Received by {name}'],
   'bo.receipt.thanks': ['Merci pour votre confiance.', 'شكرًا على ثقتكم.', 'Thank you for your trust.'],
+  'bo.device.default_name': ['Caisse {n}', 'الصندوق {n}', 'Till {n}'],
 }
