@@ -1,7 +1,7 @@
 // The till's small dialogs: the weight of a loose product, putting the ticket on hold under a
 // name, and the list of tickets on hold (take one back, delete one). Each works by keyboard:
 // Enter confirms, Esc closes, 1 to 9 take a ticket back.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PauseCircle, RotateCcw, Scale, Trash2 } from 'lucide-react'
 import { rpc } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
@@ -86,8 +86,23 @@ export function HeldList({ registerId, canTake, onClose, onTake, onChanged }: { 
     list.reload()
     onChanged()
   }, t('held.deleted'))
-  const keys: Record<string, () => void> = { Enter: () => { if (rows[0]) take(rows[0].id) } }
-  rows.slice(0, 9).forEach((r, i) => { keys[String(i + 1)] = () => take(r.id) })
+  // A digit waits a moment before it acts: a barcode scanner also types digits, and the next key
+  // (or its final Enter) cancels the wait, so a scan never takes a ticket back by mistake.
+  const pending = useRef<number | null>(null)
+  const gap = useRef(Infinity)                     // ms since the key before this one
+  useEffect(() => {
+    let last = 0
+    const cancel = () => {
+      const now = Date.now()
+      gap.current = last ? now - last : Infinity
+      last = now
+      if (pending.current !== null) { clearTimeout(pending.current); pending.current = null }
+    }
+    window.addEventListener('keydown', cancel, true)
+    return () => { window.removeEventListener('keydown', cancel, true); cancel() }
+  }, [])
+  const keys: Record<string, () => void> = { Enter: () => { if (rows[0] && gap.current > 60) take(rows[0].id) } }
+  rows.slice(0, 9).forEach((r, i) => { keys[String(i + 1)] = () => { pending.current = window.setTimeout(() => { pending.current = null; take(r.id) }, 90) } })
   useKeys(keys, { inside: root })
   return (
     <Modal title={t('held.title')} sub={t('held.sub')} onClose={onClose}>

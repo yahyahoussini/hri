@@ -1,8 +1,9 @@
 // La caisse: pick products (tap, search or scan anywhere), choose the customer (which sets the price
 // level: détail, demi-gros or gros), take the payment (several ways on one ticket), hand over the ticket.
-// Function keys: F2 search, F4 customer, F6 put on hold, F7 tickets on hold, F8 goods back, F9 pay, + and −.
+// Function keys: F2 search, F3 put on hold, F4 customer, F7 tickets on hold, F8 goods back, F9 pay, + and −.
 // A ticket can wait on hold while its customer fetches something. The printer and the drawer act after
-// the sale is saved, so a device never holds up the next customer.
+// the sale is saved, so a device never holds up the next customer. (F6 is left alone: Chrome keeps it
+// for its address bar whatever the page asks.)
 // The till never decides a price or a right on its own; the back end does.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownLeft, FileText, Inbox, Lock, Minus, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Trash2, Undo2, UserRound, Wallet, X } from 'lucide-react'
@@ -164,7 +165,7 @@ function Selling() {
   useKeys({
     F2: () => searchRef.current?.focus(),
     F4: () => setModal('customer'),
-    F6: () => { if (lines.length) setModal('hold') },
+    F3: () => { if (lines.length) setModal('hold') },
     F7: () => setModal('held'),
     F8: () => setModal('return'),
     F9: () => { if (lines.length) setModal('pay') },
@@ -355,7 +356,7 @@ function Selling() {
                 <span className="num text-[30px] font-extrabold leading-none tracking-tight text-ink">{money(total)}</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <Button variant="soft" size="sm" icon={<PauseCircle className="h-4 w-4" />} disabled={lines.length === 0} onClick={() => setModal('hold')}>{t('till.hold')}<Keycap k="F6" /></Button>
+                <Button variant="soft" size="sm" icon={<PauseCircle className="h-4 w-4" />} disabled={lines.length === 0} onClick={() => setModal('hold')}>{t('till.hold')}<Keycap k="F3" /></Button>
                 <Button variant="ghost" size="sm" icon={<RotateCcw className="h-4 w-4" />} onClick={() => setModal('held')}>
                   {t('till.held')}{heldRows.length > 0 && <Badge tone="brand">{heldRows.length}</Badge>}<Keycap k="F7" />
                 </Button>

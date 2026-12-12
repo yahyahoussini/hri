@@ -110,6 +110,25 @@ describe('the till, with a scanner and its extras', () => {
     expect(problems).toEqual([])
   })
 
+  it('never takes a held ticket back on a scan, but does on a key pressed by hand', async () => {
+    const reg = (await api('my_context')).memberships[0].registers[0].id
+    const waiting = await api('list_held_tickets', { p_org: org(), p_register: reg })
+    expect(waiting.length).toBeGreaterThan(0)
+    key('F7')
+    await settle()
+    expect(topDialog().textContent).toContain(waiting[0].label)
+    scan(SUGAR)
+    await sleep(200)
+    expect(dialogs()).toHaveLength(1)
+    expect(ticketLines()).toHaveLength(0)
+    key('1')
+    await waitFor(() => expect(dialogs()).toHaveLength(0), { timeout: 30_000 })
+    expect(ticketLines().length).toBe(waiting[0].line_count)
+    expect(await api('list_held_tickets', { p_org: org(), p_register: reg })).toHaveLength(waiting.length - 1)
+    fireEvent.click(screen.getByText(tx('till.empty_ticket')))
+    await settle()
+  })
+
   it('takes a card payment with the slip reference, which the device settings can make required', async () => {
     savePrefs({ cardRefRequired: true })
     tap('Thé vert 200 g')
