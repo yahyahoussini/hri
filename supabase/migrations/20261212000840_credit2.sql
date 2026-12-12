@@ -438,7 +438,7 @@ begin
       from items i group by i.customer_id
   )
   select coalesce(jsonb_agg(jsonb_build_object(
-           'id', c.id, 'name', c.name, 'phone', c.phone, 'city', c.city, 'balance', c.balance,
+           'id', c.id, 'name', c.name, 'phone', c.phone, 'city', c.city, 'lang', c.lang, 'balance', c.balance,
            'oldest', p.oldest, 'days', v_today - p.oldest,
            'd30', coalesce(p.d30, 0), 'd60', coalesce(p.d60, 0), 'd90', coalesce(p.d90, 0), 'd90p', coalesce(p.d90p, 0),
            'last_reminder', hri.last_reminder(c.id)) order by p.oldest, c.balance desc, c.name), '[]'::jsonb)

@@ -178,3 +178,39 @@ describe('3. reminders', () => {
     await settle()
   })
 })
+
+describe('4. the collecting round', () => {
+  it('lists debtors by oldest debt with the debt split by age, the cheques due this week, a city filter and a list to print', async () => {
+    await openTab(tx('acct.tab_round'))
+    check('customers › to collect')
+    const r = await api('collect_round', { p_org: org() })
+    const names = [...document.querySelectorAll('main tr[data-debtor]')].map((e) => e.getAttribute('data-debtor'))
+    expect(names).toEqual(r.debtors.map((d: any) => d.name))
+    expect(names.length).toBeGreaterThan(2)
+    // Oldest first, and each debt split by age adds up to the balance.
+    const days = r.debtors.map((d: any) => d.days)
+    expect([...days].sort((a: number, b: number) => b - a)).toEqual(days)
+    for (const d of r.debtors) expect(Math.round((d.d30 + d.d60 + d.d90 + d.d90p) * 100) / 100).toBe(d.balance)
+    // The demo's two cheques that fall due this week.
+    expect(document.querySelectorAll('main tr[data-due]').length).toBe(r.due_week.length)
+    expect(r.due_week.length).toBeGreaterThanOrEqual(2)
+
+    const select = screen.getByLabelText(tx('acct.city')) as HTMLSelectElement
+    fireEvent.change(select, { target: { value: 'Mohammedia' } })
+    await settle()
+    expect([...document.querySelectorAll('main tr[data-debtor]')].map((e) => e.getAttribute('data-debtor'))).toEqual(['Hanout Si Brahim'])
+    fireEvent.click(screen.getByRole('button', { name: tx('acct.print_round') }))
+    await waitFor(() => expect(paper).toContain(tx('acct.round_title')))
+    expect(paper).toContain('Hanout Si Brahim')
+    expect(paper).toContain(tx('acct.collected'))
+    expect(paper).not.toContain('Supérette Anfa')
+    check('customers › to collect in Mohammedia')
+    fireEvent.change(select, { target: { value: '' } })
+    await settle()
+    // A customer's page opens from the round.
+    fireEvent.click(within(document.querySelector('main tr[data-debtor="Supérette Anfa"]') as HTMLElement).getByRole('button', { name: 'Supérette Anfa' }))
+    await settle()
+    expect(topDialog().textContent).toContain('Supérette Anfa')
+    await closeDialogs()
+  })
+})

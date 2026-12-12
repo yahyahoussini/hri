@@ -11,11 +11,13 @@ import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg,
 import { PrintCopy } from './charges/shared'
 import AccountModal from './customers/Account'
 import RemindModal, { RemindedLine } from './customers/Remind'
+import Round from './customers/Round'
 import { ReceiptActions, ReceiptModal, ReceiptView, useShop } from './customers/Receipt'
 
 export default function Customers() {
   const { t, money, date, lang } = useI18n()
   const s = useSession()
+  const [tab, setTab] = useState<'list' | 'round'>('list')
   const [q, setQ] = useState('')
   const [debtors, setDebtors] = useState(false)
   const list = useLoad(() => rpc('list_customers', { p_org: s.org, p_search: q || null, p_only_debtors: debtors }), [s.org, q, debtors])
@@ -27,7 +29,11 @@ export default function Customers() {
   return (
     <div>
       <PageHead kicker={t('customers.kicker')} title={t('nav.customers')} sub={t('customers.sub')}
-        actions={s.can('customers.create') && <Button icon={<Plus className="h-4 w-4" />} onClick={() => setEdit({})}>{t('customers.new')}</Button>} />
+        actions={<>
+          <Seg value={tab} onChange={setTab} options={[{ value: 'list', label: t('acct.tab_list') }, { value: 'round', label: t('acct.tab_round') }]} />
+          {s.can('customers.create') && <Button icon={<Plus className="h-4 w-4" />} onClick={() => setEdit({})}>{t('customers.new')}</Button>}
+        </>} />
+      {tab === 'round' ? <Round key={list.data ? rows.length + owed : 0} onOpen={setOpen} /> : <>
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Stat tone="brand" label={t('customers.total_owed')} value={money(owed)} sub={t('customers.total_owed_sub')} />
         <Stat label={t('customers.debtors')} value={rows.filter((c) => c.balance > 0).length} sub={t('customers.of_n', { n: rows.length })} />
@@ -74,6 +80,7 @@ export default function Customers() {
           </div>
         )}
       </Card>
+      </>}
       {open && <Statement id={open} onClose={() => setOpen(null)} onChanged={list.reload} onEdit={(c) => { setOpen(null); setEdit(c) }} />}
       {edit && <CustomerForm customer={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); list.reload() }} />}
     </div>
