@@ -61,3 +61,22 @@ describe('3. the demonstration shop’s journal', () => {
     await ddb.close()
   }, 200_000)
 })
+
+describe('9. the bar that says a report is ready', () => {
+  it('names the day: today, yesterday, or an older date, in the three languages', async () => {
+    const { readyHead } = await import('../src/screens/reports/Watcher')
+    const { translate } = await import('../src/lib/i18n')
+    for (const lang of ['fr', 'ar', 'en'] as const) {
+      const t = (k: string, v?: Record<string, string | number>) => translate(lang, k, v) ?? k
+      const date = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
+      expect(readyHead('day', '2026-12-12', '2026-12-12', t, date, true)).toBe(t('watch.ready.day'))
+      expect(readyHead('day', '2026-12-11', '2026-12-12', t, date, true)).toBe(t('watch.ready_yesterday'))
+      expect(readyHead('day', '2026-12-01', '2026-12-12', t, date, false)).toBe(t('watch.ready_on', { date: '01/12/2026' }))
+      // Across a month's turn too.
+      expect(readyHead('day', '2026-11-30', '2026-12-01', t, date, true)).toBe(t('watch.ready_yesterday'))
+      expect(readyHead('week', '2026-12-06', '2026-12-12', t, date, false)).toBe(t('watch.waiting'))
+      expect(readyHead('month', '2026-11-30', '2026-12-01', t, date, true)).toBe(t('watch.ready.month'))
+    }
+    expect(translate('fr', 'watch.ready_yesterday')).toBe('Le rapport d’hier est prêt')
+  })
+})
