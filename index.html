@@ -3,6 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Browser safety rules (see docs/hardening.md). No inline script anywhere. 'wasm-unsafe-eval' lets the
+         database engine (WebAssembly) start; it does not allow eval. Cloud mode and the outside backup reach an
+         address read from hri-config.json at run time, hence the open connect-src; the web server may narrow it.
+         The headers a page cannot set itself (frame-ancestors and the rest) are in deploy/. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https: wss: http: ws:; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#1A1BBF" />
     <meta name="description" content="Caisse, crédit, stock et achats pour les magasins de gros et de détail. Marche sans internet." />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -14,8 +20,8 @@
          or by hand before upload. When it holds a key, only these keys are trusted. -->
     <meta name="hri-licence-keys" content="" />
     <title>HRI · Caisse, stock et crédit</title>
-    <script type="module" crossorigin src="./assets/index-DILO4-dx.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Ltw1I6Q6.css">
+    <script type="module" crossorigin src="./assets/index-BMQlYoAL.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Df0QkCFD.css">
   </head>
   <body>
     <div id="root"></div>
