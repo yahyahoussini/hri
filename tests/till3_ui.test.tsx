@@ -142,3 +142,25 @@ describe('the keyboard hint in Arabic and English', () => {
     setTestLang('fr')
   })
 })
+
+describe('money in or out of the drawer, and an expense, from the till', () => {
+  it('says that the reason is required while it is missing, which is why "Save" waits', async () => {
+    await open('till')
+    fireEvent.click(screen.getByRole('button', { name: tx('till.cash_move') }))
+    await settle()
+    const d = topDialog()
+    const save = () => within(d).getByRole('button', { name: tx('common.save') }) as HTMLButtonElement
+    const reason = within(d).getByLabelText<HTMLInputElement>(tx('common.reason'))
+    expect(reason.required).toBe(true)
+    typeInto(within(d).getByLabelText(tx('common.amount')), '20')
+    expect(d.textContent).toContain(tx('till.reason_needed'))
+    expect(save().disabled).toBe(true)
+    typeInto(reason, 'Monnaie')
+    expect(d.textContent).not.toContain(tx('till.reason_needed'))
+    expect(save().disabled).toBe(false)
+    typeInto(reason, '')
+    expect(d.textContent).toContain(tx('till.reason_needed'))
+    check('till, cash move')
+    await closeDialogs()
+  })
+})

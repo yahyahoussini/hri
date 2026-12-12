@@ -861,7 +861,7 @@ function CashMove({ onClose }: { onClose: () => void }) {
           </Field>
         )}
         <Field label={t('common.amount')}><input className="input num text-[20px] font-bold" dir="ltr" inputMode="decimal" autoFocus aria-label={t('common.amount')} value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.'))} /></Field>
-        <Field label={t('common.reason')}><input className="input" aria-label={t('common.reason')} value={note} onChange={(e) => setNote(e.target.value)} placeholder={expense ? t('till.expense_ph') : t('till.cash_reason_ph')} /></Field>
+        <Field label={t('common.reason')} hint={note.trim().length < minNote ? <span data-testid="reason-hint">{t('till.reason_needed')}</span> : undefined}><input className="input" required aria-required="true" aria-label={t('common.reason')} value={note} onChange={(e) => setNote(e.target.value)} placeholder={expense ? t('till.expense_ph') : t('till.cash_reason_ph')} /></Field>
       </div>
     </Modal>
   )
