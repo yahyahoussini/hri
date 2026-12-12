@@ -159,3 +159,73 @@ describe('activation: the request finds its client', () => {
     for (const who of [bo.sales, bo.support]) await refused(bo.as(who, 'bo_activation_find', { p_ref: ref, p_code: 'ABCD2345' }), 'bo_not_allowed')
   })
 })
+
+describe('what is due today, prepared', () => {
+  let bo: Bo
+  const ids: Record<string, string> = {}
+  beforeAll(async () => {
+    bo = await freshBo('2027-03-10')
+    const month = { kind: 'monthly', price: 300, grace_days: 7, tills: 1, modules: ALL }
+    ids.paid = await addClient(bo, 'Payé', { ...month, started_on: '2027-02-14' }, { whatsapp: '0600000001', lang: 'ar' })
+    await bo.as(bo.owner, 'bo_payment_record', { p_client: ids.paid, p_payment: { id: '00000000-0000-4000-8000-0000000000a1', amount: 600 } })
+    ids.unpaid = await addClient(bo, 'Pas payé', { ...month, started_on: '2027-02-15', grace_days: 30 })
+    ids.trial = await addClient(bo, 'Essai', { kind: 'trial', price: 0, started_on: '2027-02-28', paid_until: '2027-03-12', tills: 1, modules: ALL })
+    ids.ended = await addClient(bo, 'Fini', { ...month, started_on: '2027-01-01', paid_until: '2027-03-01', grace_days: 5 })
+    await bo.as(bo.owner, 'bo_payment_record', { p_client: ids.ended, p_payment: { id: '00000000-0000-4000-8000-0000000000a2', amount: 600 } })
+    ids.late = await addClient(bo, 'En retard', { ...month, started_on: '2026-12-01', paid_until: '2027-04-30', grace_days: 3 })
+    ids.quiet = await addClient(bo, 'Tranquille', { kind: 'yearly', price: 2400, started_on: '2027-03-01', grace_days: 7, tills: 1, modules: ALL })
+    await bo.as(bo.owner, 'bo_payment_record', { p_client: ids.quiet, p_payment: { id: '00000000-0000-4000-8000-0000000000a3', amount: 2400 } })
+    await bo.as(bo.owner, 'bo_offer_save', { p_offer: { name: 'Mensuel', kind: 'monthly', price: 300, modules: ALL } })
+  })
+  // "to_make" is every running client without a code yet: checked on its own below
+  const kinds = (d: any, id: string) => d.items.filter((i: any) => i.client.id === id && i.kind !== 'to_make').map((i: any) => i.kind).sort()
+
+  it('lists each client with what settles it: renew what is paid, remind, offer, chase', async () => {
+    const d = await bo.as(bo.owner, 'bo_due')
+    expect(kinds(d, ids.paid)).toEqual(['renew_paid'])
+    expect(kinds(d, ids.unpaid)).toEqual(['ending'])
+    expect(kinds(d, ids.trial)).toEqual(['trial'])
+    expect(kinds(d, ids.ended)).toEqual(['grace'])
+    expect(kinds(d, ids.late)).toEqual(['backup', 'late'])
+    expect(kinds(d, ids.quiet)).toEqual([])
+    expect(d.items.filter((i: any) => i.kind === 'to_make').map((i: any) => i.client.licence_status)).toEqual(['none', 'none', 'none', 'none'])
+    const trial = d.items.find((i: any) => i.kind === 'trial')
+    expect(trial.offer).toMatchObject({ name: 'Mensuel', price: 300 })
+    expect(d.items.find((i: any) => i.kind === 'late').tone).toBe('firm')
+    expect(d.items.find((i: any) => i.kind === 'renew_paid').client).toMatchObject({ credit: 300, lang: 'ar' })
+    expect(d.flags).toMatchObject({ export_due: true, no_url: true, publish_list: false })
+  })
+
+  it('follows the windows set in the settings', async () => {
+    await bo.as(bo.owner, 'bo_setup_save', { p_setup: { due_days: 3, trial_warn_days: 1, backup_days: 120 } })
+    try {
+      const d = await bo.as(bo.owner, 'bo_due')
+      expect(kinds(d, ids.unpaid)).toEqual([])
+      expect(kinds(d, ids.trial)).toEqual([])
+      expect(kinds(d, ids.late)).toEqual(['late'])
+      expect(d.windows).toEqual({ due_days: 3, trial_warn_days: 1, backup_days: 120 })
+    } finally {
+      await bo.as(bo.owner, 'bo_setup_save', { p_setup: { due_days: 7, trial_warn_days: 3, backup_days: 30 } })
+    }
+  })
+
+  it('marks what was already sent today, and leaves the renewal done once renewed', async () => {
+    await bo.as(bo.sales, 'bo_message_sent', { p_client: ids.trial, p_kind: 'trial', p_how: 'whatsapp' })
+    let d = await bo.as(bo.owner, 'bo_due')
+    expect(d.items.find((i: any) => i.kind === 'trial')).toMatchObject({ done_today: true, last_sent: '2027-03-10' })
+    expect(d.items.find((i: any) => i.kind === 'ending').done_today).toBe(false)
+    await bo.as(bo.owner, 'bo_renew', { p_client: ids.paid, p_periods: 1 })
+    d = await bo.as(bo.owner, 'bo_due')
+    expect(d.items.filter((i: any) => i.client.id === ids.paid).map((i: any) => i.kind)).toEqual(['to_make'])
+  })
+
+  it('shows money only to who may see it, and nothing about codes to support', async () => {
+    const sales = await bo.as(bo.sales, 'bo_due')
+    expect(sales.items.map((i: any) => i.kind)).toContain('late')
+    expect(sales.flags.export_due).toBe(false)
+    const support = await bo.as(bo.support, 'bo_due')
+    expect([...new Set(support.items.map((i: any) => i.kind))].sort()).toEqual(['backup', 'trial'])
+    for (const i of support.items) expect(i.client.price).toBeUndefined()
+    expect(support.flags).toMatchObject({ export_due: false, publish_list: false, last_export_at: null })
+  })
+})

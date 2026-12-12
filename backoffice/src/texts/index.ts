@@ -52,4 +52,6 @@ export const FAMILIES: Record<string, string[]> = {
   'bo.tpl_subject.': TEMPLATE_IDS,
   'bo.tplname.': TEMPLATE_IDS,
   'bo.blank.': [...new Set(Object.values(TEMPLATES).flat())],
+  'bo.due.k.': ['renew_paid', 'to_make', 'unsent', 'late', 'ending', 'grace', 'trial', 'backup'],
+  'bo.due.d.': ['ending', 'grace', 'trial'],
 }

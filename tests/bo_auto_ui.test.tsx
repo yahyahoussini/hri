@@ -157,7 +157,7 @@ describe('the routine work, by clicking', () => {
   it('activates in two clicks: paste the shop\'s message, sign and send', async () => {
     forgetKey()
     await open('today')
-    fireEvent.click(button(tx('bo.activate.open'), main()))
+    fireEvent.click(within(main()).getAllByRole('button', { name: tx('bo.activate.open') })[0])   // the page's own, above the list
     await settle()
     const d = topDialog()
     typeInto(field('request', d), `Bonjour, voici ma demande.\nHRI-REQ:${ref}:wxyz-6789\nHassan`)
@@ -181,4 +181,59 @@ describe('the routine work, by clicking', () => {
     await waitFor(() => expect(document.body.textContent).not.toContain(tx('bo.key.close_now')))
     expect(problems).toEqual([])
   }, 120_000)
+  it('prepares what is due today: one click per message, renew what is paid, and the batch', async () => {
+    const owner = (await sql(`select id from platform.accounts where role = 'owner'`))[0].id
+    const ALL = ['credit', 'stock', 'purchases', 'charges', 'staff', 'reports', 'backup']
+    const add = async (shop: string, phone: string, contract: Record<string, unknown>) =>
+      (await sql(`select public.bo_client_save($1::uuid, $2::jsonb, $3::jsonb) as r`, [owner, { shop_name: shop, whatsapp: phone, city: 'Rabat' }, { tills: 1, modules: ALL, ...contract }]))[0].r.id as string
+    const paid = await add('Bakkal Salam', '0622222222', { kind: 'monthly', price: 300, grace_days: 7, started_on: '2027-02-14' })
+    await sql(`select public.bo_payment_record($1::uuid, $2::uuid, $3::jsonb)`, [owner, paid, { id: '00000000-0000-4000-8000-0000000000f1', amount: 600 }])
+    await add('Épicerie Essai', '0611111111', { kind: 'trial', price: 0, started_on: '2027-02-28', paid_until: '2027-03-12' })
+    await add('Hanout Retard', '0633333333', { kind: 'monthly', price: 300, grace_days: 3, started_on: '2026-12-01', paid_until: '2027-04-30' })
+    await open('clients')
+    await open('today')
+    // said once: "automatic" means prepared when the back office opens
+    expect(within(main()).getAllByText(tx('bo.due.how'))).toHaveLength(1)
+    expect(within(main()).getByTestId('due-export')).toBeTruthy()
+
+    // a trial ending: its offer, one click on WhatsApp
+    const trial = within(main()).getByTestId('due-trial')
+    expect(trial.textContent).toContain('Épicerie Essai')
+    const wa = within(trial).getByRole('link', { name: tx('bo.code.whatsapp') }) as HTMLAnchorElement
+    expect(decodeURIComponent(wa.href)).toContain('Mensuel complet')
+    fireEvent.click(wa)
+    await waitFor(() => expect(within(main()).getByTestId('due-trial').textContent).toContain(tx('bo.due.sent_today')), { timeout: 30_000 })
+    expect((await sql(`select kind, how from platform.messages where kind = 'trial'`))).toEqual([{ kind: 'trial', how: 'whatsapp' }])
+
+    // already paid: renew and send, in one go
+    fireEvent.click(button(tx('bo.due.renew_send'), within(main()).getByTestId('due-renew_paid')))
+    await settle()
+    let d = topDialog()
+    await within(d).findByTestId('renew-what', undefined, { timeout: 30_000 })
+    expect(field('periods', d).value).toBe('1')
+    typeInto(field('sign-pass', d), SIGN_PASS)
+    fireEvent.click(button(tx('bo.due.renew_send'), d))
+    const msg = await within(d).findByTestId('code-message', undefined, { timeout: 30_000 })
+    const code = linkIn(msg.textContent ?? '', 'code').value
+    const read = await readLicence(code, [publicKey])
+    expect(read.ok && read.licence).toMatchObject({ client: 'Bakkal Salam', kind: 'monthly', until: '2027-04-14' })
+    expect((await sql(`select paid_until::text as u from platform.clients where id = $1`, [paid]))[0].u).toBe('2027-04-14')
+    fireEvent.click(within(d).getByRole('link', { name: tx('bo.code.whatsapp') }))
+    await waitFor(async () => expect((await sql(`select sent_how from platform.licences where code = $1`, [code]))[0].sent_how).toBe('whatsapp'))
+    await closeTop()
+    expect(within(main()).queryByTestId('due-renew_paid')).toBeNull()
+
+    // the batch: every message still to send, ready
+    fireEvent.click(button(tx('bo.due.prepare_all'), main()))
+    await settle()
+    d = topDialog()
+    const list = await within(d).findByTestId('batch-list', undefined, { timeout: 30_000 })
+    expect(list.textContent).toContain('Hanout Retard')
+    expect(list.textContent).not.toContain('Épicerie Essai')   // already sent today
+    const late = [...list.querySelectorAll('li')].find((li) => li.textContent?.includes('Hanout Retard'))!
+    fireEvent.click(within(late).getByRole('link', { name: tx('bo.code.whatsapp') }))
+    await waitFor(async () => expect((await sql(`select kind from platform.messages where kind like 'late%'`)).map((r) => r.kind)).toEqual(['late_firm']))
+    await closeTop()
+    expect(problems).toEqual([])
+  }, 180_000)
 })

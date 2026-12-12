@@ -482,3 +482,76 @@ begin
           and (v_q = '' or lower(l.id || ' ' || c.shop_name || ' ' || c.ref || ' ' || coalesce(l.device, '')) like '%' || v_q || '%')) x
       where v_status is null or x.line->>'status' = v_status), '[]'::jsonb));
 end $$;
+
+-- ── 4. What is due today, prepared ────────────────────────────────────────────────────────
+
+-- Everything due, client by client, each with the action that settles it:
+--   renew_paid  a subscription ending within N days that the money already received covers: renew and send the code
+--   ending      a subscription ending within N days, not paid yet: a payment reminder
+--   trial       a trial ending within N days, or ended: an offer
+--   grace       a licence in its days of grace, or ended: a message
+--   late        a late payer: a reminder, gentle or firm (it takes the place of "ending" and "grace": one message about money)
+--   backup      no backup received for N days: a message asking for one
+--   unsent      a code made but never sent: the message that carries it
+--   to_make     a running contract without a code that says it (none yet, or outdated): make it and send it
+-- Each item says whether its message already went today. Without the right to see money, an item about
+-- money is not given, and no amount comes out.
+create or replace function public.bo_due(p_actor uuid) returns jsonb
+language plpgsql as $$
+declare a platform.accounts; s platform.settings; v_today date := platform.today();
+  v_money boolean; v_contract boolean; v_lic boolean; v_items jsonb := '[]'::jsonb; c platform.clients; l jsonb; v_show jsonb;
+  v_kind text; v_tpl text[]; v_offer jsonb; v_first jsonb; v_live platform.licences;
+begin
+  a := platform.actor(p_actor, 'clients.read');
+  v_money := platform.can(a.role, 'money'); v_contract := platform.can(a.role, 'contract'); v_lic := platform.can(a.role, 'licences');
+  select * into s from platform.settings;
+  select platform.offer_line(o) into v_first from platform.offers o where o.is_active and o.kind <> 'trial'
+    order by array_position(array['monthly', 'yearly', 'lifetime'], o.kind), o.price, lower(o.name) limit 1;
+  for c in select * from platform.clients where lost_on is null order by paid_until nulls last, lower(shop_name) loop
+    l := platform.client_line(c, true);
+    v_show := case when v_money then l else platform.client_line(c, false) end || jsonb_build_object('offer_id', c.offer_id);
+    foreach v_kind in array array['renew_paid', 'ending', 'trial', 'grace', 'late', 'backup', 'unsent', 'to_make'] loop
+      continue when v_kind = 'renew_paid' and not (v_contract and v_money and c.kind in ('monthly', 'yearly') and c.price > 0
+        and l->>'state' in ('active', 'grace') and (l->>'days_left')::integer <= s.due_days
+        and (l->>'credit')::numeric >= c.price);
+      continue when v_kind = 'ending' and not (v_money and c.kind in ('monthly', 'yearly') and l->>'state' = 'active'
+        and (l->>'days_left')::integer between 0 and s.due_days and (l->>'credit')::numeric < greatest(c.price, 0.01)
+        and not (l->>'pay_late')::boolean);
+      continue when v_kind = 'trial' and not (l->>'state' = 'trial_ended' or (l->>'state' = 'trial' and (l->>'days_left')::integer <= s.trial_warn_days));
+      continue when v_kind = 'grace' and not (v_money and l->>'state' in ('grace', 'ended') and not (l->>'pay_late')::boolean);
+      continue when v_kind = 'late' and not (v_money and (l->>'pay_late')::boolean);
+      continue when v_kind = 'backup' and not ('backup' = any (c.modules) and c.kind <> 'trial' and l->>'state' in ('active', 'grace')
+        and c.started_on < v_today - s.backup_days and (l->>'backup_days' is null or (l->>'backup_days')::integer > s.backup_days));
+      continue when v_kind = 'unsent' and not (v_lic and l->>'licence_status' = 'unsent' and l->>'state' in ('trial', 'active', 'grace'));
+      continue when v_kind = 'to_make' and not (v_lic and l->>'licence_status' in ('none', 'outdated') and l->>'state' in ('trial', 'active', 'grace')
+        and not (v_contract and v_money and c.kind in ('monthly', 'yearly') and c.price > 0 and (l->>'days_left')::integer <= s.due_days
+                 and (l->>'credit')::numeric >= c.price));
+      v_tpl := case v_kind when 'renew_paid' then array['renewed'] when 'late' then array['late_soft', 'late_firm']
+                           when 'unsent' then array['code', 'renewed'] when 'to_make' then array['code', 'renewed'] else array[v_kind] end;
+      v_offer := null;
+      if v_kind = 'trial' then
+        select platform.offer_line(o) into v_offer from platform.offers o where o.id = c.offer_id and o.kind <> 'trial';
+        v_offer := coalesce(v_offer, v_first);
+      end if;
+      v_live := null;
+      if v_kind = 'unsent' then v_live := platform.live_licence(c.id); end if;
+      v_items := v_items || jsonb_build_object(
+        'kind', v_kind, 'client', v_show, 'offer', v_offer,
+        'licence', case when v_live.id is not null then platform.licence_line(v_live) end,
+        'tone', case when v_kind = 'late' then case when (l->>'owed_since')::date + c.grace_days + 30 < v_today then 'firm' else 'soft' end end,
+        'last_sent', (select max(sent_on) from platform.messages m where m.client_id = c.id and m.kind = any (v_tpl)),
+        'done_today', exists (select 1 from platform.messages m where m.client_id = c.id and m.kind = any (v_tpl) and m.sent_on = v_today));
+    end loop;
+  end loop;
+  return jsonb_build_object('items', v_items,
+    'clients', (select count(*) from platform.clients where lost_on is null),
+    'windows', jsonb_build_object('due_days', s.due_days, 'trial_warn_days', s.trial_warn_days, 'backup_days', s.backup_days),
+    'flags', jsonb_build_object(
+      'no_key', not exists (select 1 from platform.signing_keys where is_active),
+      'no_url', s.shop_url is null,
+      'publish_list', platform.can(a.role, 'stoplist') and s.status_dirty,
+      'stopped_count', (select count(*) from platform.licences where stopped_at is not null),
+      'export_due', a.role = 'owner' and exists (select 1 from platform.clients)
+                    and (s.last_export_at is null or s.last_export_at < platform.now() - interval '7 days'),
+      'last_export_at', case when a.role = 'owner' then s.last_export_at end));
+end $$;

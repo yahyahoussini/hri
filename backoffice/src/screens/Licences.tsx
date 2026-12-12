@@ -167,7 +167,7 @@ export function CodeSheet({ licence, client, onClose, onSent }: { licence: Row; 
 }
 
 /** Signs the list of stopped licences and hands it over as hri-licences.txt. */
-function PublishList({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function PublishList({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { t } = useI18n()
   const s = useBo()
   const act = useAction()
