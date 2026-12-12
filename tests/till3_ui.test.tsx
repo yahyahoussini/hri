@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 //
 // The till's third round of fixes, used by clicking and typing on the real screens against the demo shop:
-// an unknown code typed by hand opens the same choice as a scanned one.
-import { beforeAll, describe, expect, it } from 'vitest'
+// an unknown code typed by hand opens the same choice as a scanned one; on a wide screen the till fits the
+// window (tiles and ticket lines scroll inside their own areas, never the page).
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   check, closeDialogs, dialogs, enterAs, fireEvent, mountApp, open, screen, settle, tap, topDialog, tx, typeInto,
   watchPage, within,
@@ -60,5 +61,47 @@ describe('an unknown code typed by hand', () => {
     expect(d.textContent).toContain(tx('till.unknown_sub_misc'))
     expect(within(d).queryByRole('button', { name: tx('till.unknown_create') })).toBeNull()
     await closeDialogs()
+  })
+})
+
+describe('the till fits the window', () => {
+  it('scrolls the tiles and the ticket lines inside their own areas, and never moves the page to a line', async () => {
+    const into = vi.fn()
+    const pageTo = vi.fn()
+    const keepInto = Element.prototype.scrollIntoView
+    const keepTo = window.scrollTo
+    Element.prototype.scrollIntoView = into
+    window.scrollTo = pageTo as unknown as typeof window.scrollTo
+    try {
+      await open('till')
+      tap('Sucre pain 2 kg')
+      tap('Huile de table 1 L')
+      tap('Thé vert 200 g')
+      await settle()
+      await open('customers')
+      await open('till')                                                  // the kept ticket comes back, its last line in hand
+      await settle()
+      expect(ticketLines()).toHaveLength(3)
+      expect(into).not.toHaveBeenCalled()
+      expect(pageTo).not.toHaveBeenCalled()
+      const fit = document.querySelector<HTMLElement>('[data-testid=till-fit]')!
+      expect(fit.className).toContain('lg:h-[var(--till-h)]')
+      expect(fit.style.getPropertyValue('--till-h')).toMatch(/^calc\(100dvh - \d+px\)$/)
+      expect(fit.contains(searchBox())).toBe(true)
+      expect(fit.querySelector('h1')?.textContent).toBe(tx('nav.till'))
+      const tiles = document.querySelector<HTMLElement>('[data-testid=till-tiles]')!
+      expect(tiles.className).toContain('lg:overflow-y-auto')
+      expect(tiles.contains(searchBox())).toBe(false)
+      const list = document.querySelector<HTMLElement>('[data-testid=till-lines]')!
+      expect(list.className).toContain('overflow-y-auto')
+      expect(list.className).toContain('lg:flex-1')
+      expect(list.contains(screen.getAllByRole('button', { name: new RegExp(tx('till.pay')) })[0])).toBe(false)
+      emptyTicket()
+      fireEvent.click(screen.getByText(tx('till.empty_sure', { n: 3 })))
+      await settle()
+    } finally {
+      Element.prototype.scrollIntoView = keepInto
+      window.scrollTo = keepTo
+    }
   })
 })

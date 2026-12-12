@@ -5,7 +5,7 @@
 // the sale is saved, so a device never holds up the next customer. (F6 is left alone: Chrome keeps it
 // for its address bar whatever the page asks.)
 // The till never decides a price or a right on its own; the back end does.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownLeft, ChevronUp, FileText, Inbox, Lock, Minus, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Trash2, Undo2, UserRound, Wallet, X } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
 import { kickDrawer, printTicket, printsDirectly } from '../lib/devices/print'
@@ -116,6 +116,8 @@ function Selling() {
   const saleId = useRef(newId())
   const holdId = useRef(newId())
   const ticketRef = useRef<HTMLDivElement>(null)
+  const linesRef = useRef<HTMLUListElement>(null)
+  const fitRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const paperIds = useRef<string[]>([])           // the products of a ticket opened for goods back: read again after
 
@@ -360,9 +362,32 @@ function Selling() {
   })
   const timesRef = useRef<number | null>(null)
   timesRef.current = qk.times
+  // The line in hand is brought into view inside the ticket's own list only: never the page (on a phone, the
+  // page moving down to the ticket hid the title and the search box).
   useEffect(() => {
-    if (selected) document.querySelector<HTMLElement>(`[data-line="${selected}"]`)?.scrollIntoView?.({ block: 'nearest' })
-  }, [selected])
+    const box = linesRef.current
+    const el = selected && box ? [...box.querySelectorAll<HTMLElement>('[data-line]')].find((x) => x.dataset.line === selected) : null
+    if (!box || !el) return
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect()
+    if (r.top < b.top) box.scrollTop -= b.top - r.top
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom
+  }, [selected, lines])
+  // Wide screens: the till fills the window and never makes the page scroll (header, search, totals and
+  // "Encaisser" stay in view; the tiles and the ticket's lines scroll inside their own areas). Its height is
+  // the window's less what stands above it (the shell's bars and padding), measured, as the bars come and go.
+  useLayoutEffect(() => {
+    const el = fitRef.current
+    if (!el) return
+    const set = () => {
+      const top = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY))
+      el.style.setProperty('--till-h', `calc(100dvh - ${top + 16}px)`)
+    }
+    set()
+    window.addEventListener('resize', set)
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(set) : null
+    if (el.parentElement?.parentElement) ro?.observe(el.parentElement.parentElement)
+    return () => { window.removeEventListener('resize', set); ro?.disconnect() }
+  }, [])
   useKeys({
     F2: () => searchRef.current?.focus(),
     F4: () => setModal('customer'),
@@ -442,7 +467,7 @@ function Selling() {
   const sess = reg.open_session!
 
   return (
-    <div>
+    <div ref={fitRef} data-testid="till-fit" className="lg:-mb-6 lg:flex lg:h-[var(--till-h)] lg:min-h-[480px] lg:flex-col">
       <PageHead
         kicker={`${reg.name} · ${t('till.open_since', { time: time(sess.opened_at) })}`}
         title={t('nav.till')}
@@ -454,9 +479,9 @@ function Selling() {
           <Button variant="secondary" size="sm" className="whitespace-nowrap" icon={<Lock className="h-4 w-4" />} onClick={() => setModal('close')}>{t('till.close')}</Button>
         </>}
       />
-      <div className={cx('grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_420px]', lines.length > 0 && 'pb-24 lg:pb-0')}>
+      <div className={cx('grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_420px]', lines.length > 0 && 'pb-24 lg:pb-0')}>
         {/* Products */}
-        <div className="min-w-0">
+        <div className="min-w-0 lg:flex lg:min-h-0 lg:flex-col">
           <div className="relative">
             <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
             <input ref={searchRef} className="input ps-9 pe-16" placeholder={t('till.search')} value={search} data-keys="pass"
@@ -478,6 +503,7 @@ function Selling() {
             <FamilyChip active={!family} onClick={() => setFamily(null)}>{t('common.all')}</FamilyChip>
             {families.map((f) => <FamilyChip key={f.id} active={family === f.id} onClick={() => setFamily(f.id)}>{nm(f)}</FamilyChip>)}
           </div>
+          <div data-testid="till-tiles" className="thin-scroll lg:-mx-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-1 lg:pb-2">
           {catalog.loading && !catalog.data ? <Spinner /> : shown.length === 0 ? <Empty icon={<Search className="h-5 w-5" />} title={t('till.nothing_found')} /> : (
             <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
               {shown.slice(0, pages * TILE_PAGE).map((p) => {
@@ -511,11 +537,12 @@ function Selling() {
               <Button variant="soft" size="sm" onClick={() => setPages((n) => n + 1)}>{t('till.tiles_more')}</Button>
             </div>
           )}
+          </div>
         </div>
 
         {/* Ticket */}
-        <div ref={ticketRef} className="scroll-mt-4 lg:sticky lg:top-4 lg:self-start">
-          <WindowCard title={t('till.ticket')} right={lines.length > 0 && (
+        <div ref={ticketRef} className="scroll-mt-4 lg:flex lg:min-h-0 lg:flex-col">
+          <WindowCard className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" title={t('till.ticket')} right={lines.length > 0 && (
             <button type="button" onClick={askClear} className={cx('inline-flex items-center gap-1 text-[12px] font-bold hover:text-bad', sureClear ? 'text-bad' : 'text-body')}><Trash2 className="h-3.5 w-3.5" />{sureClear ? t('till.empty_sure', { n: lines.length }) : t('till.empty_ticket')}</button>
           )}>
             <button type="button" onClick={() => setModal('customer')} className="flex w-full items-center gap-3 border-b border-line px-4 py-3 text-start hover:bg-brand-tint/50">
@@ -547,8 +574,8 @@ function Selling() {
                 {qk.times !== null && qk.typed === '' && <button type="button" onClick={() => qk.setTimes(null)} className="rounded-btn p-1 hover:bg-white/60" aria-label={t('common.cancel')}><X className="h-4 w-4" /></button>}
               </div>
             )}
-            {lines.length === 0 ? <Empty icon={<ShoppingCart className="h-5 w-5" />} title={t('till.ticket_empty')} sub={t('till.ticket_empty_sub')} /> : (
-              <ul className="max-h-[46vh] divide-y divide-line overflow-y-auto">
+            {lines.length === 0 ? <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto"><Empty icon={<ShoppingCart className="h-5 w-5" />} title={t('till.ticket_empty')} sub={t('till.ticket_empty_sub')} /></div> : (
+              <ul ref={linesRef} data-testid="till-lines" className="thin-scroll relative max-h-[46vh] divide-y divide-line overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1">
                 {lines.map((l) => {
                   const weight = byWeight(l)
                   const step = weight ? 0.5 : 1
@@ -591,7 +618,7 @@ function Selling() {
             )}
             {lines.length > 1 && <div className="hidden px-4 pb-2 pt-1 text-[11.5px] text-mute lg:block">{t('till.keys_hint')}</div>}
 
-            <div className="space-y-2 border-t border-line bg-panel/50 px-4 py-3">
+            <div className="shrink-0 space-y-2 border-t border-line bg-panel/50 px-4 py-3">
               <div className="flex items-center justify-between gap-3 text-[13.5px] text-body">
                 <span>{t('ticket.discount')}</span>
                 <span className="flex items-center gap-1.5" dir="ltr">
