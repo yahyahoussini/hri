@@ -117,7 +117,7 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
                     <tr key={l.id} className="row">
                       <td className="td num text-body">{date(l.created_at, true)}</td>
                       <td className="td"><span className="font-semibold">{tt(`ledger.${l.kind}`, l.kind)}</span>{l.note ? <span className="text-body"> · {l.note}</span> : null}{l.by_name ? <span className="text-[12px] text-mute"> · {l.by_name}</span> : null}</td>
-                      <td className={cx('td num text-end font-bold', l.amount < 0 ? 'text-ok' : 'text-ink')}>{l.amount > 0 ? '+' : '−'} {money(Math.abs(l.amount), false)}</td>
+                      <td className={cx('td num text-end font-bold', l.amount < 0 ? 'text-ok' : 'text-ink')}>{'\u200E'}{l.amount > 0 ? '+' : '−'} {money(Math.abs(l.amount), false)}</td>
                       <td className="td num text-end text-body">{money(l.balance_after, false)}</td>
                     </tr>
                   ))}
@@ -152,7 +152,7 @@ function PaymentModal({ customer, onClose, onDone }: { customer: any; onClose: (
         <div className="space-y-2">
           <div className="text-[12px] font-bold uppercase tracking-wider text-mute">{t('customers.cleared')}</div>
           {result.allocations.map((a: any, i: number) => (
-            <div key={i} className="flex justify-between rounded-btn border border-line px-3 py-2 text-[14px]"><span className="font-bold" dir={a.ticket_code ? 'ltr' : undefined}>{a.ticket_code ?? t('customers.old_book')}</span><span className="num font-bold text-ok">− {money(a.amount)}</span></div>
+            <div key={i} className="flex justify-between rounded-btn border border-line px-3 py-2 text-[14px]"><span className="font-bold" dir={a.ticket_code ? 'ltr' : undefined}>{a.ticket_code ?? t('customers.old_book')}</span><span className="num font-bold text-ok">{'\u200E'}− {money(a.amount)}</span></div>
           ))}
         </div>
       </Modal>

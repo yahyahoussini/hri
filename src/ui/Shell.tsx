@@ -1,6 +1,6 @@
 // The frame around every screen: navigation that shows only what the signed-in
 // role may open, the shop's name, the language switch and the way out.
-import { type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { HandCoins, LayoutDashboard, LogOut, Package, Receipt, ShieldCheck, ShoppingCart, Wallet, type LucideIcon } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
@@ -47,6 +47,8 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
   const s = useSession()
   const items = NAV.filter((n) => s.can(n.perm))
   const roleTone = s.m.role === 'owner' ? 'brand' : s.m.role === 'gerant' ? 'ok' : 'neutral'
+  const [more, setMore] = useState(false)   // the phone's "More" list, for the screens past the fifth
+  const rest = items.slice(5)
 
   return (
     <div className="min-h-screen lg:flex">
@@ -102,6 +104,21 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
         <main className="mx-auto max-w-[1400px] px-4 pb-28 pt-5 sm:px-6 lg:pb-10">{children}</main>
       </div>
 
+      {/* What "More" opens on a phone. It sits outside the bar, whose blur would otherwise pin it inside. */}
+      {more && rest.length > 1 && (
+        <>
+          <button type="button" aria-label={t('common.cancel')} onClick={() => setMore(false)} className="no-print fixed inset-0 z-30 cursor-default lg:hidden" />
+          <div role="menu" className="no-print fixed bottom-[62px] end-2 z-40 w-60 overflow-hidden rounded-card border border-line bg-white shadow-pop lg:hidden">
+            {rest.map((n) => (
+              <button key={n.id} type="button" role="menuitem" onClick={() => { setMore(false); go(n.id) }}
+                className={cx('flex w-full items-center gap-3 border-b border-line px-4 py-3 text-start text-[14px] font-bold last:border-b-0', route === n.id ? 'text-brand' : 'text-ink')}>
+                <n.icon className="h-5 w-5 shrink-0" />{t(`nav.${n.id}`)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
       {/* Bottom tabs (phone) */}
       <nav className="no-print fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white/95 backdrop-blur lg:hidden">
         {items.slice(0, 5).map((n) => (
@@ -110,9 +127,9 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
             <n.icon className="h-5 w-5" /><span className="max-w-full truncate">{t(`nav.${n.id}.short`)}</span>
           </button>
         ))}
-        {items.length > 5 && (
-          <button type="button" onClick={() => go(items[5].id === route && items[6] ? items[6].id : items[5].id)}
-            className={cx('flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-2 text-[10.5px] font-bold', items.slice(5).some((n) => n.id === route) ? 'text-brand' : 'text-mute')}>
+        {rest.length > 0 && (
+          <button type="button" aria-expanded={rest.length > 1 ? more : undefined} onClick={() => (rest.length > 1 ? setMore((open) => !open) : go(rest[0].id))}
+            className={cx('flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-2 text-[10.5px] font-bold', more || rest.some((n) => n.id === route) ? 'text-brand' : 'text-mute')}>
             <ShieldCheck className="h-5 w-5" /><span className="max-w-full truncate">{t('nav.more')}</span>
           </button>
         )}

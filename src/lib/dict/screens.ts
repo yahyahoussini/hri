@@ -283,7 +283,7 @@ export const SCREENS: Record<string, Row> = {
   'dash.paid_how': ['Encaissements du jour', 'مداخيل اليوم', 'Today’s takings'],
   'dash.nothing_yet': ['Rien pour le moment.', 'لا شيء حالياً.', 'Nothing yet.'],
   'dash.discounts_returns': ['Remises : {discounts} · Retours : {returns}', 'التخفيضات: {discounts} · الاسترجاعات: {returns}', 'Discounts: {discounts} · Returns: {returns}'],
-  'dash.top_products': ['Meilleures ventes du jour', 'الأكثر مبيعاً اليوم', 'Best sellers today'],
+  'dash.top_products': ['Meilleures ventes sur 7 jours', 'الأكثر مبيعاً في 7 أيام', 'Best sellers, last 7 days'],
   'dash.debtors': ['Plus gros crédits', 'أكبر الديون', 'Largest debts'],
   'dash.see_book': ['Carnet', 'الدفتر', 'Book'],
   'dash.no_debt': ['Aucun client ne doit d’argent.', 'لا يوجد زبون مدين.', 'No customer owes money.'],
@@ -297,5 +297,5 @@ export const SCREENS: Record<string, Row> = {
   'dash.open_tills': ['Caisses ouvertes', 'صناديق مفتوحة', 'Tills open'],
   'dash.no_open_till': ['Aucune caisse ouverte.', 'لا يوجد صندوق مفتوح.', 'No till is open.'],
   'dash.cheques_due': ['Chèques à déposer', 'شيكات للإيداع', 'Cheques to deposit'],
-  'dash.cheques_due_sub': ['{n} chèques arrivés à échéance', '{n} شيكات حلّ أجلها', '{n} cheques now due'],
+  'dash.cheques_due_sub': ['{n} chèques à échéance d’ici 7 jours', '{n} شيكات يحلّ أجلها خلال 7 أيام', '{n} cheques due within 7 days'],
 }

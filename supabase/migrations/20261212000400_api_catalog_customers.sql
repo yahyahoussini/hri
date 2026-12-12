@@ -299,7 +299,10 @@ begin
       'available_credit', greatest(c.credit_limit - c.balance, 0),
       'over_limit', c.balance > c.credit_limit,
       'is_active', c.is_active,
-      'oldest_due_at', (select min(s.created_at) from hri.sales s where s.customer_id = c.id and s.status = 'completed' and s.due_remaining > 0),
+      -- The debt carried over from the paper book counts too, for as long as part of it is unpaid.
+      'oldest_due_at', least(
+        (select min(s.created_at) from hri.sales s where s.customer_id = c.id and s.status = 'completed' and s.due_remaining > 0),
+        case when c.opening_due > 0 then (select min(l.created_at) from hri.customer_ledger l where l.customer_id = c.id and l.kind = 'opening') end),
       'last_payment_at', (select max(cp.created_at) from hri.customer_payments cp where cp.customer_id = c.id)
     ) order by c.balance desc, c.name)
       from hri.customers c

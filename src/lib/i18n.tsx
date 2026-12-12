@@ -52,10 +52,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.lang = lang
     document.documentElement.dir = dir
+    document.title = { fr: 'HRI · Caisse, stock et crédit', ar: 'HRI · الصندوق والمخزون والكريدي', en: 'HRI · Till, stock and credit' }[lang]
   }, [lang, dir])
 
   const value = useMemo<I18n>(() => {
-    const num = new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'fr-MA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const fmt = new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'fr-MA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    // In right-to-left text a leading minus would jump behind the figure; a left-to-right mark keeps it in front.
+    const num = { format: (n: number) => (lang === 'ar' && n < 0 ? '\u200E' : '') + fmt.format(n) }
     const unitWord = lang === 'ar' ? 'درهم' : 'DH'
     const t: T = (key, vars) => translate(lang, key, vars) ?? key
     return {

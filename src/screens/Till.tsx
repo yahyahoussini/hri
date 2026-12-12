@@ -146,7 +146,7 @@ function Selling() {
               onKeyDown={(e) => { if (e.key === 'Enter') onScan() }} />
             <ScanBarcode className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
           </div>
-          <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
             <FamilyChip active={!family} onClick={() => setFamily(null)}>{t('common.all')}</FamilyChip>
             {families.map((f) => <FamilyChip key={f.id} active={family === f.id} onClick={() => setFamily(f.id)}>{nm(f)}</FamilyChip>)}
           </div>
@@ -503,9 +503,9 @@ export function ZReport({ z }: { z: any }) {
     [t('z.credit_given'), money(z.credit_given)],
     [t('z.debt_payments'), money(z.debt_payments)],
     [t('z.cash_in'), money(z.cash_in)],
-    [t('z.cash_out'), `− ${money(z.cash_out)}`],
-    [t('z.expenses'), `− ${money(z.expenses)}`],
-    [t('z.refunds'), `− ${money(z.cash_refunds)}`],
+    [t('z.cash_out'), `\u200E− ${money(z.cash_out)}`],
+    [t('z.expenses'), `\u200E− ${money(z.expenses)}`],
+    [t('z.refunds'), `\u200E− ${money(z.cash_refunds)}`],
     ...(z.expected_cash == null ? [] : [[t('z.expected'), money(z.expected_cash), true] as [string, string, boolean]]),
     ...(z.status === 'open' ? [] : [[t('z.counted'), money(z.counted_cash), true] as [string, string, boolean]]),
   ]

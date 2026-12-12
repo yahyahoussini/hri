@@ -60,6 +60,11 @@ describe('payments on a debt (versements)', () => {
     await refused(s.caissier('record_customer_payment', pay(s, id, 50, { register_id: undefined })), 'no_open_session')
     const t = await s.gerant('record_customer_payment', pay(s, id, 50, { method: 'transfer', register_id: undefined }))
     expect(t.balance).toBe(250)
+    // The debt from the paper book is the oldest unpaid thing, until it is paid in full.
+    const nora = async () => (await s.gerant('list_customers', { p_org: s.org })).find((c: any) => c.id === id)
+    expect((await nora()).oldest_due_at).toBeTruthy()
+    await s.gerant('record_customer_payment', pay(s, id, 250, { method: 'transfer', register_id: undefined }))
+    expect((await nora()).oldest_due_at).toBeNull()
   })
 
   it('are saved once even if sent twice', async () => {

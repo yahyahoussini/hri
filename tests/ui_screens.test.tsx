@@ -265,6 +265,17 @@ describe('the app, used as each of the three roles', () => {
     const switches = [...document.querySelectorAll<HTMLButtonElement>('main [role=switch]')]
     expect(switches.length).toBeGreaterThan(60)
     expect(switches.every((s) => s.disabled)).toBe(true)
+    // On a phone, "More" lists the screens past the fifth, and a pick opens it and closes the list.
+    const moreButton = () => [...document.querySelectorAll<HTMLButtonElement>('body nav:not(aside nav) button')].find((x) => x.textContent === tx('nav.more'))!
+    await open('dashboard')
+    fireEvent.click(moreButton())
+    const menu = screen.getByRole('menu')
+    expect(within(menu).getAllByRole('menuitem').map((x) => x.textContent)).toEqual([tx('nav.cash'), tx('nav.team')])
+    fireEvent.click(within(menu).getByRole('menuitem', { name: tx('nav.team') }))
+    await settle()
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(tx('nav.team'))
+    check('gérant › phone menu')
   })
 
   it('opens everything for the owner, and a right the owner switches on reaches the caissier', async () => {

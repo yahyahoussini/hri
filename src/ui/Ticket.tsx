@@ -42,7 +42,7 @@ export function TicketView({ sale }: { sale: any }) {
       <div className="my-3 border-t border-dashed border-ink/30" />
       <dl className="space-y-1">
         {sale.discount_total > 0 && <Row k={t('ticket.subtotal')} v={money(sale.subtotal)} />}
-        {sale.discount_total > 0 && <Row k={t('ticket.discount')} v={`− ${money(sale.discount_total)}`} />}
+        {sale.discount_total > 0 && <Row k={t('ticket.discount')} v={`\u200E− ${money(sale.discount_total)}`} />}
         <Row k={t('ticket.total')} v={money(sale.total)} big />
         <Row k={t('ticket.vat_included')} v={money(sale.vat_total)} muted />
         {sale.payments.map((p: any, i: number) => (

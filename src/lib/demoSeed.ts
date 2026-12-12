@@ -190,17 +190,21 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
     }
     const expected = (await gerant('cash_session_summary', { p_org: org, p_session: session })).expected_cash as number
     await cashier('close_cash_session', { p_org: org, p_session: session, p_counted_cash: daysAgo === 4 ? expected - 20 : expected })
-    // Move this day's activity back to its date.
-    const back = [daysAgo, session]
-    await q(`update hri.sales set created_at = created_at - make_interval(days => $1) where cash_session_id = $2`, back)
-    await q(`update hri.cash_sessions set opened_at = opened_at - make_interval(days => $1, hours => 9), closed_at = closed_at - make_interval(days => $1) where id = $2`, back)
-    await q(`update hri.customer_payments set created_at = created_at - make_interval(days => $1) where cash_session_id = $2`, back)
-    await q(`update hri.sale_returns set created_at = created_at - make_interval(days => $1) where cash_session_id = $2`, back)
-    await q(`update hri.expenses set created_at = created_at - make_interval(days => $1) where cash_session_id = $2`, back)
-    await q(`update hri.customer_ledger set created_at = created_at - make_interval(days => $1) where id > $2`, [daysAgo, mark.ledger])
-    await q(`update hri.stock_movements set created_at = created_at - make_interval(days => $1) where id > $2`, [daysAgo, mark.stock])
-    await q(`update hri.cash_movements set created_at = created_at - make_interval(days => $1) where id > $2`, [daysAgo, mark.cash])
-    await q(`update hri.audit_log set created_at = created_at - make_interval(days => $1) where id > $2`, [daysAgo, mark.audit])
+    // Move this day's activity back to its date. It is spread over the shop's day, 09:00 to 19:00 on the shop's
+    // own clock, in the order it was played, so the hours look right whatever time the demo is opened at.
+    const [win] = await q<{ t0: string; span: number; base: string }>(
+      `select cs.opened_at::text as t0, greatest(extract(epoch from (cs.closed_at - cs.opened_at)), 0.001)::float8 as span,
+              ((date_trunc('day', now() at time zone o.timezone) - make_interval(days => $1) + interval '9 hours') at time zone o.timezone)::text as base
+         from hri.cash_sessions cs join hri.organizations o on o.id = cs.org_id where cs.id = $2`, [daysAgo, session])
+    const at = `$1::timestamptz + (extract(epoch from (created_at - $2::timestamptz)) / $3::float8) * interval '10 hours'`
+    const day = [win.base, win.t0, win.span]
+    for (const table of ['sales', 'customer_payments', 'sale_returns', 'expenses'])
+      await q(`update hri.${table} set created_at = ${at} where cash_session_id = $4`, [...day, session])
+    await q(`update hri.customer_ledger set created_at = ${at} where id > $4`, [...day, mark.ledger])
+    await q(`update hri.stock_movements set created_at = ${at} where id > $4`, [...day, mark.stock])
+    await q(`update hri.cash_movements set created_at = ${at} where id > $4`, [...day, mark.cash])
+    await q(`update hri.audit_log set created_at = ${at} where id > $4`, [...day, mark.audit])
+    await q(`update hri.cash_sessions set opened_at = $1::timestamptz - interval '30 minutes', closed_at = $1::timestamptz + interval '10 hours 20 minutes' where id = $2`, [win.base, session])
   }
 
   // ── Today: the till is open and the morning has started ──

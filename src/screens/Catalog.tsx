@@ -49,7 +49,7 @@ export function ProductsTab() {
                     <td className="td num text-end">{p.price_demi_gros == null ? '—' : money(p.price_demi_gros, false)}</td>
                     <td className="td num text-end">{p.price_gros == null ? '—' : money(p.price_gros, false)}</td>
                     {seeCost && <td className="td num text-end text-body">{p.cost_price == null ? '—' : money(p.cost_price, false)}</td>}
-                    <td className="td"><span className="flex flex-wrap gap-1">{(p.packagings as any[]).map((k) => <Badge key={k.id} tone="brand">{nm(k)} ×{k.units}</Badge>)}</span></td>
+                    <td className="td"><span className="flex flex-wrap gap-1">{(p.packagings as any[]).map((k) => <Badge key={k.id} tone="brand">{packLabel(nm(k), k.units)}</Badge>)}</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -60,6 +60,12 @@ export function ProductsTab() {
       {edit && <ProductForm product={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); list.reload() }} />}
     </>
   )
+}
+
+/** "Carton ×12": the size is added only when the pack's own name does not already say it. */
+function packLabel(name: string, units: number | string) {
+  const said = new RegExp(`[×x]\\s*${String(units).replace('.', '\\.')}(?![\\d.,])`, 'i')
+  return said.test(name) ? name : `${name} ×${units}`
 }
 
 interface PackRow { id?: string; label: string; units: string; price_detail: string; price_demi_gros: string; price_gros: string; barcode: string }

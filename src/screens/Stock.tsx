@@ -128,7 +128,7 @@ function AdjustStock({ product, warehouses, onClose, onDone }: { product: any; w
           <div className="rounded-btn bg-panel p-3"><div className="text-[11px] font-bold uppercase tracking-wider text-mute">{t('stock.in_system')}</div><div className="num mt-1 text-[22px] font-extrabold">{qty(current, product.unit)}</div></div>
           <Field label={t('stock.counted')}><input className="input num text-[20px] font-bold" dir="ltr" inputMode="decimal" autoFocus value={count} onChange={(e) => setCount(e.target.value)} /></Field>
         </div>
-        {valid && next !== current && <Note tone={next! < current ? 'warn' : 'brand'}>{t('stock.gap', { n: `${next! > current ? '+' : '−'}${qty(Math.abs(next! - current), product.unit)}` })}</Note>}
+        {valid && next !== current && <Note tone={next! < current ? 'warn' : 'brand'}>{t('stock.gap', { n: `\u200E${next! > current ? '+' : '−'}${qty(Math.abs(next! - current), product.unit)}` })}</Note>}
         <Field label={t('common.reason')} hint={t('stock.adjust_hint')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('stock.adjust_ph')} /></Field>
       </div>
     </Modal>

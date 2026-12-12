@@ -71,7 +71,7 @@ export default function Dashboard() {
             value: money(c.balance), badge: c.balance > c.credit_limit ? <Badge tone="bad">{t('customers.over_limit')}</Badge> : undefined }))} />
 
         <Panel title={t('dash.stock_alerts')} icon={<PackageX className="h-4 w-4 text-bad" />} action={{ label: t('dash.see_stock'), go: () => go('stock') }} empty={t('dash.stock_fine')}
-          head={<div className="flex gap-2 px-4 pt-3"><Badge tone="bad">{t('dash.n_out', { n: d.stock.out })}</Badge><Badge tone="warn">{t('dash.n_low', { n: d.stock.low })}</Badge>{d.stock.value != null && <Badge tone="brand">{money(d.stock.value)}</Badge>}</div>}
+          head={<div className="flex flex-wrap gap-2 px-4 pt-3"><Badge tone="bad">{t('dash.n_out', { n: d.stock.out })}</Badge><Badge tone="warn">{t('dash.n_low', { n: d.stock.low })}</Badge>{d.stock.value != null && <Badge tone="brand">{t('stock.value')} {money(d.stock.value)}</Badge>}</div>}
           rows={(d.stock.alerts as any[]).map((a, i) => ({
             key: i, main: nm(a), sub: t('dash.min', { n: qty(a.min_stock, a.unit) }),
             value: qty(a.total, a.unit), badge: <Badge tone={a.total <= 0 ? 'bad' : 'warn'}>{a.total <= 0 ? t('stock.level_out') : t('stock.level_low')}</Badge> }))} />

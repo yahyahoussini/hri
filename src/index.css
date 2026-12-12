@@ -17,6 +17,9 @@
   ::selection { background: #BFBFED; }
   /* Money and quantities line up in columns. */
   .num { font-variant-numeric: tabular-nums; }
+  /* A row that scrolls sideways by touch, without a bar across it. */
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
 }
 
 @layer components {

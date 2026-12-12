@@ -328,7 +328,7 @@ declare
   v_cost boolean := hri.role_allows(p_org, v_m.role, 'cost.view');
 begin
   return coalesce((
-    select jsonb_agg(to_jsonb(x) order by x.id desc) from (
+    select jsonb_agg(to_jsonb(x) order by x.created_at desc, x.id desc) from (
       select sm.id, sm.kind, sm.qty_delta, sm.note, sm.created_at, sm.product_id,
              (select name from hri.products p where p.id = sm.product_id) as product_name,
              (select name from hri.warehouses w where w.id = sm.warehouse_id) as warehouse_name,
@@ -336,7 +336,7 @@ begin
              case when v_cost then sm.unit_cost end as unit_cost
         from hri.stock_movements sm
        where sm.org_id = p_org and (p_product is null or sm.product_id = p_product)
-       order by sm.id desc limit least(greatest(p_limit, 1), 500)) x
+       order by sm.created_at desc, sm.id desc limit least(greatest(p_limit, 1), 500)) x
   ), '[]'::jsonb);
 end $$;
 

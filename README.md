@@ -6,18 +6,22 @@ HRI is the first app of a planned suite of SaaS products built for Morocco.
 
 ## Status
 
-First working version (December 2026). The database, the business rules, the three access levels and seven screens are built and tested. It runs today as a demo shop inside the browser; it has not been put online and has not been connected to a real Supabase project yet. See "What is not done yet" below.
+First working version (December 2026). The database, the business rules, the three access levels and seven screens are built and tested. It runs today as a demo shop inside the browser, and that demo is online. It has not been connected to a real Supabase project yet. See "What is not done yet" below.
 
 ## Try it
 
-You need Node 22 or newer.
+The demo is online: https://yahyahoussini.github.io/hri/
+
+It is public, so anyone with the link can open it. It shows only a made-up shop ("Hri Al Baraka", Casablanca) with a week of sales. The shop runs inside your own browser: nothing you type leaves your device, and a reload starts the demo afresh.
+
+To run it on your own machine instead, you need Node 22 or newer:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the address it prints. The demo shop ("Hri Al Baraka", Casablanca) starts in your browser with a week of sales. Nothing leaves your device, and a reload starts the demo afresh.
+Then open the address it prints.
 
 Choose who to enter as:
 
@@ -83,16 +87,32 @@ npm run build
 - Every text exists in French, Arabic and English, and every call from a screen names a real function with its real parameters (`app_contract`).
 - The screens themselves are opened and clicked as the owner, the gérant and the caissier, in the three languages (`ui_screens`): every screen and tab opens, a sale goes through, a caissier is stopped until a manager's PIN, and a right switched on by the owner reaches the caissier.
 
-The screen checks run without a real browser, so they do not check how the screens look.
+The screen checks run without a real browser and load no stylesheet, so they do not check how the screens look. They do refuse two ground colours on one element, the one fault of that kind met so far.
+
+### Seen in a real browser
+
+On the online demo, in French unless said otherwise:
+
+- As the owner, in a desktop-size window: the start screen, the dashboard, the till with a cash sale and its ticket, the tickets, the customers and one customer's account, the stock quantities, the till days, the team and the rights table.
+- As the gérant: every screen and tab open to that role, the team and till screens in English, the till in Arabic, and the till and the till days in a phone-size window in Arabic.
+- As the caissier: a discount above the limit, approved with the gérant's code.
+
+Two rounds of faults showed and were fixed. The first had five; the largest was the blue figure card coming out white with white text. The second had eleven smaller ones, among them a panel title that said "today" over seven days of figures, a pack size printed twice, the paper-book debt missing from "oldest unpaid", odd hours on the demo's past days, the minus sign landing behind the figure in Arabic, and a "More" button on the phone that hid where it led.
+
+Not yet seen in a real browser: the owner's journal and shop-settings tabs, and a printed ticket.
 
 ## What is not done yet
 
-- The app has not been looked at in a real browser by its author. Layout, fonts and print need a human eye.
+- Most of the app has been looked at in a real browser (see "Seen in a real browser" above). Printing still needs a human eye, and so does a real phone.
 - Not connected to a real Supabase project. The code path exists (`src/lib/cloud.ts`) and is untested.
 - No offline mode yet. Sales carry an id made on the device, so a retry is never saved twice; the queue that holds sales while the connection is down is not built.
 - Cashiers join by e-mail invitation. A quick PIN sign-in on a shared till is not built.
 - No screen for a full inventory count yet (the database function exists).
 - Invoices with TVA, WhatsApp reminders, subscriptions and billing are later phases of the concept.
+
+## Updating the online demo
+
+The online demo is the built app, served by GitHub Pages from the `gh-pages` branch. To update it: run `npm run build`, replace the contents of the `gh-pages` branch with the contents of `dist/`, keep the empty `.nojekyll` file there (one built file starts with `__`, which Pages would otherwise skip), and push. GitHub publishes it within a minute or two.
 
 ## Going live with Supabase
 
