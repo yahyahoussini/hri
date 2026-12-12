@@ -89,4 +89,12 @@ export const DEVX: Record<string, Row> = {
   'devx.trouble_retry': ['Réessayer', 'إعادة المحاولة', 'Try again'],
   'devx.trouble_windows': ['Imprimer avec Windows', 'الطبع عبر ويندوز', 'Print with Windows'],
   'devx.trouble_printed': ['Ticket imprimé', 'تم طبع التذكرة', 'Ticket printed'],
+
+  // ── The printer's state in the till's header ──
+  'devx.status_checking': ['Imprimante…', 'الطابعة…', 'Printer…'],
+  'devx.status_ready': ['Imprimante prête', 'الطابعة جاهزة', 'Printer ready'],
+  'devx.status_off': ['Imprimante non connectée', 'الطابعة غير موصولة', 'Printer not connected'],
+  'devx.status_windows': ['Impression par Windows', 'الطبع عبر ويندوز', 'Printing through Windows'],
+  'devx.status_open': ['Régler les appareils', 'ضبط الأجهزة', 'Set up the devices'],
+  'devx.status_no_right': ['Les appareils se règlent par le gérant ou le propriétaire.', 'يضبط المسيّر أو المالك الأجهزة.', 'The manager or the owner sets up the devices.'],
 }
