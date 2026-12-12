@@ -121,3 +121,60 @@ describe('2. the statement of account', () => {
     await closeDialogs()
   })
 })
+
+describe('3. reminders', () => {
+  it('prepares a WhatsApp message in the chosen tone, keeps who reminded, and asks before a second one the same day', async () => {
+    const d = await openCustomer('Hanout Si Brahim')
+    fireEvent.click(button(d, 'acct.remind'))
+    const r = topDialog()
+    check('customers › remind')
+    expect(r.textContent).toContain(tx('acct.remind_how'))
+    fireEvent.click(within(r).getByRole('tab', { name: tx('acct.tone_firm') }))
+    const text = (r.querySelector('[data-reminder-text]') as HTMLTextAreaElement).value
+    expect(text).toContain('Hanout Si Brahim')
+    expect(text).toContain('reste impayé depuis le')
+    expect(text).toMatch(/\d{2}\/\d{2}\/\d{4}/)
+    const link = within(r).getByRole('link', { name: new RegExp(esc(tx('acct.open_wa'))) }) as HTMLAnchorElement
+    expect(decodeURIComponent(link.href)).toContain('wa.me/212670441973')
+    fireEvent.click(link)
+    await closed(1)
+    await settle()
+    const brahim = (await api('list_customers', { p_org: org() })).find((c: any) => c.name === 'Hanout Si Brahim')
+    expect(brahim.last_reminder).toMatchObject({ tone: 'firm' })
+    expect(topDialog().querySelector('[data-reminded]')).not.toBeNull()
+
+    // A second time today: the program says so and asks first.
+    fireEvent.click(button(topDialog(), 'acct.remind'))
+    const again = topDialog()
+    expect(again.textContent).toContain(tx('acct.already_today', { time: '', name: '' }).slice(0, 12))
+    expect(within(again).queryByRole('link', { name: new RegExp(esc(tx('acct.open_wa'))) })).toBeNull()
+    fireEvent.click(button(again, 'acct.remind_again'))
+    fireEvent.click(within(again).getByRole('link', { name: new RegExp(esc(tx('acct.open_wa'))) }))
+    await closed(1)
+    await settle()
+    await closeDialogs()
+    const rows = await api('list_audit', { p_org: org() })
+    expect(rows.filter((a: any) => a.action === 'customer.reminded').length).toBe(2)
+    // The list shows who reminded.
+    expect(document.querySelector('main [data-reminded]')).not.toBeNull()
+  })
+
+  it('writes to a customer in Arabic in Arabic, and gives the text to copy when there is no phone', async () => {
+    await api('upsert_customer', { p_org: org(), p_customer: { name: 'Hanout Bouchra', lang: 'ar', credit_limit: 1000, opening_balance: 420 } })
+    typeInto(screen.getByPlaceholderText(tx('customers.search')), 'Bouchra')
+    await settle()
+    const d = await openCustomer('Hanout Bouchra')
+    fireEvent.click(button(d, 'acct.remind'))
+    const r = topDialog()
+    expect(r.textContent).toContain(tx('acct.remind_copy_how'))
+    const text = (r.querySelector('[data-reminder-text]') as HTMLTextAreaElement).value
+    expect(text).toContain('السلام عليكم Hanout Bouchra')
+    expect(text).toContain('420,00 درهم')
+    fireEvent.click(button(r, 'acct.copy'))
+    await closed(1)
+    await settle()
+    await closeDialogs()
+    typeInto(screen.getByPlaceholderText(tx('customers.search')), '')
+    await settle()
+  })
+})

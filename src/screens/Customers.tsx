@@ -1,7 +1,7 @@
 // Clients & crédit: the shop's credit book. Who owes what, since when, against
 // which limit; payments (versements) clear the oldest debt first.
 import { useState } from 'react'
-import { Banknote, FileText, HandCoins, Pencil, Plus, ReceiptText, Scale, Search, UserRound } from 'lucide-react'
+import { Banknote, BellRing, FileText, HandCoins, Pencil, Plus, ReceiptText, Scale, Search, UserRound } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
@@ -10,6 +10,7 @@ import { useDevicePrefs } from '../lib/devices/prefs'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, Toggle, cx, useAction, useLoad } from '../ui/kit'
 import { PrintCopy } from './charges/shared'
 import AccountModal from './customers/Account'
+import RemindModal, { RemindedLine } from './customers/Remind'
 import { ReceiptActions, ReceiptModal, ReceiptView, useShop } from './customers/Receipt'
 
 export default function Customers() {
@@ -56,7 +57,7 @@ export default function Customers() {
                   const over = c.over_limit || pct > 100
                   return (
                     <tr key={c.id} className="row cursor-pointer hover:bg-brand-tint/40" onClick={() => setOpen(c.id)}>
-                      <td className="td"><div className="font-bold">{c.name}</div><div className="num text-[12px] text-body" dir="ltr">{c.phone}</div></td>
+                      <td className="td"><div className="font-bold">{c.name}</div><div className="num text-[12px] text-body" dir="ltr">{c.phone}</div><RemindedLine r={c.last_reminder} /></td>
                       <td className="td"><Badge tone="brand">{t(`level.${c.price_level}`)}</Badge></td>
                       <td className={cx('td num text-end text-[15px] font-extrabold', c.balance > 0 ? 'text-ink' : 'text-mute')}>{money(c.balance)}</td>
                       <td className="td">
@@ -84,7 +85,7 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
   const { t, tt, money, date } = useI18n()
   const s = useSession()
   const st = useLoad(() => rpc('customer_statement', { p_org: s.org, p_customer: id }), [id])
-  const [modal, setModal] = useState<null | 'pay' | 'adjust' | 'account'>(null)
+  const [modal, setModal] = useState<null | 'pay' | 'adjust' | 'account' | 'remind'>(null)
   const [receipt, setReceipt] = useState<string | null>(null)
   const d = st.data
   const c = d?.customer
@@ -95,6 +96,7 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
         {s.can('customers.manage') && <Button variant="ghost" icon={<Scale className="h-4 w-4" />} onClick={() => setModal('adjust')}>{t('customers.adjust')}</Button>}
         {s.can('customers.manage') && <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(c)}>{t('common.edit')}</Button>}
         <Button variant="secondary" icon={<FileText className="h-4 w-4" />} onClick={() => setModal('account')}>{t('acct.statement')}</Button>
+        {s.can('payments.collect') && c.balance > 0 && <Button variant="secondary" icon={<BellRing className="h-4 w-4" />} onClick={() => setModal('remind')}>{t('acct.remind')}</Button>}
         {s.can('payments.collect') && <Button icon={<HandCoins className="h-4 w-4" />} disabled={c.balance <= 0} onClick={() => setModal('pay')}>{t('customers.collect')}</Button>}
       </>}>
       {st.error ? <Refused error={st.error} /> : !d ? <Spinner /> : (
@@ -104,6 +106,7 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
             <Stat label={t('customers.limit')} value={money(c.credit_limit)} sub={<Badge tone="brand">{t(`level.${c.price_level}`)}</Badge>} />
             <Stat label={t('customers.available')} value={money(c.available_credit)} />
           </div>
+          <RemindedLine r={c.last_reminder} />
           {(d.open_sales.length > 0 || c.opening_due > 0) && (
             <div>
               <h3 className="mb-2 text-[12px] font-bold uppercase tracking-wider text-mute">{t('customers.unpaid_tickets')}</h3>
@@ -140,6 +143,7 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
       )}
       {modal === 'pay' && c && <PaymentModal customer={c} onClose={() => setModal(null)} onDone={changed} />}
       {modal === 'adjust' && c && <AdjustModal customer={c} onClose={() => setModal(null)} onDone={changed} />}
+      {modal === 'remind' && c && <RemindModal c={{ ...c, oldest: c.oldest_due }} onClose={() => setModal(null)} onDone={changed} />}
       {modal === 'account' && c && <AccountModal customer={c} onClose={() => setModal(null)} />}
       {receipt && <ReceiptModal paymentId={receipt} onClose={() => setReceipt(null)} />}
     </Modal>
@@ -238,6 +242,7 @@ function CustomerForm({ customer, onClose, onSaved }: { customer: any; onClose: 
   const [f, setF] = useState({
     name: customer.name ?? '', phone: customer.phone ?? '', city: customer.city ?? '', note: customer.note ?? '',
     price_level: (customer.price_level ?? 'detail') as Level, credit_limit: String(customer.credit_limit ?? 0), opening_balance: '',
+    lang: (customer.lang ?? '') as '' | 'fr' | 'ar',
   })
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
   return (
@@ -246,7 +251,7 @@ function CustomerForm({ customer, onClose, onSaved }: { customer: any; onClose: 
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button busy={busy} disabled={f.name.trim().length < 2} onClick={() => run(async () => {
           await rpc('upsert_customer', { p_org: s.org, p_customer: {
-            id: customer.id, name: f.name, phone: f.phone, city: f.city, note: f.note, address: customer.address, ice: customer.ice,
+            id: customer.id, name: f.name, phone: f.phone, city: f.city, note: f.note, address: customer.address, ice: customer.ice, lang: f.lang,
             ...(manager ? { price_level: f.price_level, credit_limit: Number(f.credit_limit) || 0, ...(isNew && Number(f.opening_balance) > 0 ? { opening_balance: Number(f.opening_balance) } : {}) } : {}),
           } })
           onSaved()
@@ -256,6 +261,9 @@ function CustomerForm({ customer, onClose, onSaved }: { customer: any; onClose: 
         <Field label={t('customers.name')} className="sm:col-span-2"><input className="input" autoFocus value={f.name} onChange={set('name')} /></Field>
         <Field label={t('common.phone')}><input className="input" dir="ltr" inputMode="tel" value={f.phone} onChange={set('phone')} /></Field>
         <Field label={t('common.city')}><input className="input" value={f.city} onChange={set('city')} /></Field>
+        <Field label={t('acct.customer_lang')} className="sm:col-span-2">
+          <Seg value={f.lang} onChange={(v) => setF({ ...f, lang: v })} options={[{ value: '' as const, label: t('acct.lang_shop') }, { value: 'fr' as const, label: t('acct.lang_fr') }, { value: 'ar' as const, label: t('acct.lang_ar') }]} />
+        </Field>
         {manager ? <>
           <Field label={t('customers.level')} hint={t('customers.level_hint')} className="sm:col-span-2">
             <Seg value={f.price_level} onChange={(v) => setF({ ...f, price_level: v })} options={(['detail', 'demi_gros', 'gros'] as Level[]).map((l) => ({ value: l, label: t(`level.${l}`) }))} />
