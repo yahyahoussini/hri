@@ -1,6 +1,6 @@
 /** The look follows brandhub.ma: deep blue on white, black ink, lavender tints, rounded cards. */
 export default {
-  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  content: ['./index.html', './src/**/*.{ts,tsx}', './backoffice/index.html', './backoffice/src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {

@@ -18,9 +18,17 @@ import Customers from './screens/Customers'
 import Stock from './screens/Stock'
 import CashDays from './screens/CashDays'
 import Team from './screens/Team'
+import Purchases from './screens/Purchases'
+import Charges from './screens/Charges'
+import Staff from './screens/Staff'
+import Reports from './screens/Reports'
+import Settings from './screens/Settings'
 import { Lock } from 'lucide-react'
 
-const SCREENS: Record<string, () => ReactElement> = { dashboard: Dashboard, till: Till, tickets: Tickets, customers: Customers, stock: Stock, cash: CashDays, team: Team }
+const SCREENS: Record<string, () => ReactElement> = {
+  dashboard: Dashboard, reports: Reports, till: Till, tickets: Tickets, customers: Customers, purchases: Purchases, stock: Stock,
+  cash: CashDays, charges: Charges, staff: Staff, team: Team, settings: Settings,
+}
 
 function useHashRoute(): [string, (id: string) => void] {
   const read = () => window.location.hash.replace(/^#/, '')
@@ -83,13 +91,15 @@ export default function App() {
     const can = (p: string) => m.permissions.includes(p)
     return {
       ctx, m, org: m.org_id, can,
+      has: (part: string) => m.modules.includes(part),
       name: ctx.profile?.full_name || ctx.email || '—',
       register: m.registers[0] ?? null,
       reload: loadCtx,
+      go,
       signOut,
       demoUsers: demo?.users ?? null,
     }
-  }, [ctx, m, loadCtx, signOut, demo])
+  }, [ctx, m, loadCtx, signOut, demo, go])
 
   if (failed) return <BootScreen step={step} error={failed} />
   if (!demo && !cloud) return <BootScreen step={step} />

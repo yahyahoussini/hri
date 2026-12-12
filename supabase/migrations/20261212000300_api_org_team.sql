@@ -20,6 +20,10 @@ begin
         'org_name', o.name,
         'org_status', o.status,
         'trial_ends_at', o.trial_ends_at,
+        'licence', jsonb_build_object(
+          'state', hri.licence_state(o.id), 'kind', o.licence_kind, 'until', o.licence_until, 'grace_days', o.licence_grace_days,
+          'id', o.licence_id, 'client', o.licence_client, 'max_registers', o.max_registers, 'service_until', o.service_until),
+        'modules', (select coalesce(jsonb_agg(md.key order by md.sort), '[]'::jsonb) from hri.modules md where hri.has_module(o.id, md.key)),
         'city', o.city,
         'role', m.role,
         'store_id', m.store_id,
@@ -33,7 +37,12 @@ begin
           'currency', o.currency,
           'default_lang', o.default_lang,
           'phone', o.phone,
-          'ice', o.ice),
+          'ice', o.ice,
+          'address', o.address,
+          'ticket_footer', o.ticket_footer,
+          'closing_time', to_char(o.closing_time, 'HH24:MI'),
+          'report_email', o.report_email,
+          'report_whatsapp', o.report_whatsapp),
         'stores', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'city', s.city) order by s.created_at), '[]'::jsonb)
                      from hri.stores s
                     where s.org_id = o.id and s.is_active and (m.store_id is null or s.id = m.store_id)),
@@ -119,6 +128,12 @@ begin
   if p_settings ? 'cashier_max_discount_pct' and not ((p_settings->>'cashier_max_discount_pct')::numeric between 0 and 100) then
     perform hri.fail('bad_value', jsonb_build_object('field', 'cashier_max_discount_pct'));
   end if;
+  if p_settings ? 'closing_time' and coalesce(p_settings->>'closing_time', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then
+    perform hri.fail('bad_value', jsonb_build_object('field', 'closing_time'));
+  end if;
+  if nullif(trim(p_settings->>'report_email'), '') is not null and trim(p_settings->>'report_email') !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
+    perform hri.fail('bad_value', jsonb_build_object('field', 'report_email'));
+  end if;
   update hri.organizations o set
     name                     = coalesce(nullif(trim(p_settings->>'name'), ''), o.name),
     city                     = case when p_settings ? 'city' then nullif(trim(p_settings->>'city'), '') else o.city end,
@@ -127,7 +142,12 @@ begin
     default_lang             = coalesce(p_settings->>'default_lang', o.default_lang),
     allow_negative_stock     = coalesce((p_settings->>'allow_negative_stock')::boolean, o.allow_negative_stock),
     cashier_max_discount_pct = coalesce((p_settings->>'cashier_max_discount_pct')::numeric, o.cashier_max_discount_pct),
-    default_vat_rate         = coalesce((p_settings->>'default_vat_rate')::numeric, o.default_vat_rate)
+    default_vat_rate         = coalesce((p_settings->>'default_vat_rate')::numeric, o.default_vat_rate),
+    address                  = case when p_settings ? 'address' then nullif(trim(p_settings->>'address'), '') else o.address end,
+    ticket_footer            = case when p_settings ? 'ticket_footer' then nullif(trim(p_settings->>'ticket_footer'), '') else o.ticket_footer end,
+    closing_time             = coalesce((p_settings->>'closing_time')::time, o.closing_time),
+    report_email             = case when p_settings ? 'report_email' then nullif(trim(p_settings->>'report_email'), '') else o.report_email end,
+    report_whatsapp          = case when p_settings ? 'report_whatsapp' then nullif(trim(p_settings->>'report_whatsapp'), '') else o.report_whatsapp end
   where o.id = p_org;
   perform hri.audit(p_org, 'org.settings_changed', 'organization', p_org, p_settings);
   return jsonb_build_object('ok', true);
@@ -205,6 +225,10 @@ begin
     if not exists (select 1 from hri.warehouses where id = v_wh and org_id = p_org) then perform hri.fail('warehouse_not_found'); end if;
     if v_code = '' then select 'C' || (count(*) + 1) into v_code from hri.registers where org_id = p_org; end if;
     if exists (select 1 from hri.registers where org_id = p_org and code = v_code) then perform hri.fail('code_taken'); end if;
+    -- The licence says how many tills the shop may run.
+    if (select count(*) from hri.registers where org_id = p_org and is_active) >= (select max_registers from hri.organizations where id = p_org) then
+      perform hri.fail('till_limit', jsonb_build_object('max', (select max_registers from hri.organizations where id = p_org)));
+    end if;
     insert into hri.registers (org_id, store_id, warehouse_id, name, code)
     values (p_org, v_store, v_wh, trim(p_register->>'name'), v_code) returning id into v_id;
   else
@@ -523,7 +547,8 @@ begin
       'default_gerant', p.gerant,
       'default_caissier', p.caissier) order by
         case p.grp when 'till' then 1 when 'credit' then 2 when 'cash' then 3 when 'stock' then 4 when 'reports' then 5 else 6 end, p.sort)
-      from hri.permissions p), '[]'::jsonb);
+      from hri.permissions p
+     where hri.has_module(p_org, p.module)), '[]'::jsonb);   -- rights of a part the shop does not have are not shown
 end $$;
 
 create or replace function public.set_role_permission(p_org uuid, p_role text, p_permission text, p_allowed boolean) returns jsonb

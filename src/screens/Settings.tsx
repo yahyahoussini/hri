@@ -1,0 +1,39 @@
+// The shop's own settings, for the owner: who the shop is (as printed on tickets),
+// its devices, where its reports go, its backups and its licence.
+import { useState } from 'react'
+import { useI18n } from '../lib/i18n'
+import { useSession } from '../lib/session'
+import { PageHead, Seg } from '../ui/kit'
+import ShopSettings from './settings/Shop'
+import DevicesSettings from './settings/Devices'
+import ReportsSettings from './settings/Reports'
+import BackupSettings from './settings/Backup'
+import LicenceSettings from './settings/Licence'
+
+type Tab = 'shop' | 'devices' | 'reports' | 'backup' | 'licence'
+
+/** Other screens can send the owner straight to a tab: location.hash = 'settings' after settingsTab.next = 'licence'. */
+export const settingsTab: { next: Tab | null } = { next: null }
+
+export default function Settings() {
+  const { t } = useI18n()
+  const s = useSession()
+  const [tab, setTab] = useState<Tab>(() => { const first = settingsTab.next ?? 'shop'; settingsTab.next = null; return first })
+  const tabs: Array<{ value: Tab; label: string }> = [
+    { value: 'shop', label: t('settings.tab_shop') },
+    { value: 'devices', label: t('settings.tab_devices') },
+    ...(s.has('reports') ? [{ value: 'reports' as Tab, label: t('settings.tab_reports') }] : []),
+    { value: 'backup', label: t('settings.tab_backup') },
+    { value: 'licence', label: t('settings.tab_licence') },
+  ]
+  return (
+    <div>
+      <PageHead kicker={t('settings.kicker')} title={t('nav.settings')} sub={t('settings.sub')} actions={<Seg value={tab} onChange={setTab} options={tabs} />} />
+      {tab === 'shop' && <ShopSettings />}
+      {tab === 'devices' && <DevicesSettings />}
+      {tab === 'reports' && <ReportsSettings />}
+      {tab === 'backup' && <BackupSettings />}
+      {tab === 'licence' && <LicenceSettings />}
+    </div>
+  )
+}

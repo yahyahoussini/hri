@@ -1,6 +1,15 @@
 // All texts in one table: key → [français, العربية, English].
+// One file per part of the program, so each part keeps its own words.
 import { BASE, type Row } from './dict/base'
+import { BUY } from './dict/buy'
 import { CODES } from './dict/codes'
+import { LOCAL } from './dict/local'
+import { MONEY } from './dict/money'
 import { SCREENS } from './dict/screens'
+import { SHELL } from './dict/shell'
+import { STEER } from './dict/steer'
+import { STOCKX } from './dict/stockx'
+import { TILLX } from './dict/tillx'
 
-export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES }
+export type { Row }
+export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES, ...SHELL, ...BUY, ...MONEY, ...STEER, ...STOCKX, ...TILLX, ...LOCAL }

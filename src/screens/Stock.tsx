@@ -6,9 +6,9 @@ import { rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, Toggle, cx, useAction, useLoad } from '../ui/kit'
-import { ProductForm, ProductsTab, PurchasesTab } from './Catalog'
+import { ProductForm, ProductsTab } from './Catalog'
 
-type Tab = 'levels' | 'products' | 'purchases' | 'moves'
+type Tab = 'levels' | 'products' | 'moves'
 
 export default function Stock() {
   const { t } = useI18n()
@@ -17,7 +17,6 @@ export default function Stock() {
   const tabs: Array<{ value: Tab; label: string }> = [
     { value: 'levels', label: t('stock.tab_levels') },
     { value: 'products', label: t('stock.tab_products') },
-    ...(s.can('purchases.manage') ? [{ value: 'purchases' as Tab, label: t('stock.tab_purchases') }] : []),
     { value: 'moves', label: t('stock.tab_moves') },
   ]
   return (
@@ -25,7 +24,6 @@ export default function Stock() {
       <PageHead kicker={t('stock.kicker')} title={t('nav.stock')} sub={t('stock.sub')} actions={<Seg value={tab} onChange={setTab} options={tabs} />} />
       {tab === 'levels' && <Levels />}
       {tab === 'products' && <ProductsTab />}
-      {tab === 'purchases' && <PurchasesTab />}
       {tab === 'moves' && <Moves />}
     </div>
   )

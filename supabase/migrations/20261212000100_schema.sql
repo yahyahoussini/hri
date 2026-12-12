@@ -33,8 +33,40 @@ create table hri.organizations (
   allow_negative_stock      boolean not null default true,
   cashier_max_discount_pct  numeric(5,2) not null default 5 check (cashier_max_discount_pct between 0 and 100),
   default_vat_rate          numeric(5,2) not null default 20 check (default_vat_rate between 0 and 100),
+  address                   text,
+  ticket_footer             text,                    -- the line printed under every ticket
+  closing_time              time not null default '21:00',   -- the day's report is due after this hour
+  report_email              text,                    -- where the reports go
+  report_whatsapp           text,
+  -- The licence. The program is sold per shop: for life, by the month or by the year.
+  -- These columns are only ever written by hri.apply_licence, after the code's signature was checked.
+  licence_kind              text not null default 'trial' check (licence_kind in ('trial', 'lifetime', 'monthly', 'yearly')),
+  licence_until             timestamptz,             -- end of the paid period (null for trial and lifetime)
+  licence_grace_days        integer not null default 7 check (licence_grace_days between 0 and 60),
+  licence_id                text,
+  licence_client            text,
+  max_registers             integer not null default 1 check (max_registers between 1 and 50),
+  service_until             timestamptz,             -- updates and help included until then (lifetime licences)
   created_by                uuid,
   created_at                timestamptz not null default now()
+);
+
+-- ───────────────────────── The parts of the program ─────────────────────────
+-- HRI is sold in parts. "core" parts are always on; the others are switched on
+-- or off per shop by the licence (hri.org_modules). No row = on, so a shop on
+-- trial sees everything.
+create table hri.modules (
+  key   text primary key,
+  sort  integer not null,
+  core  boolean not null default false
+);
+
+create table hri.org_modules (
+  org_id      uuid not null references hri.organizations (id) on delete cascade,
+  module      text not null references hri.modules (key) on delete cascade,
+  enabled     boolean not null,
+  updated_at  timestamptz not null default now(),
+  primary key (org_id, module)
 );
 
 -- People who run the platform itself (they switch shops on after payment).
@@ -134,7 +166,8 @@ create table hri.permissions (
   sort      integer not null,
   gerant    boolean not null,
   caissier  boolean not null,
-  locked    boolean not null default false
+  locked    boolean not null default false,
+  module    text not null default 'till' references hri.modules (key)   -- the part of the program this right belongs to
 );
 
 -- What an owner changed from the defaults, for their own shop only.
@@ -230,7 +263,7 @@ create table hri.stock_movements (
   warehouse_id  uuid not null references hri.warehouses (id),
   product_id    uuid not null references hri.products (id),
   qty_delta     numeric(14,3) not null check (qty_delta <> 0),
-  kind          text not null check (kind in ('opening', 'sale', 'return', 'void', 'purchase', 'transfer_in', 'transfer_out', 'adjustment', 'inventory')),
+  kind          text not null check (kind in ('opening', 'sale', 'return', 'void', 'purchase', 'supplier_return', 'transfer_in', 'transfer_out', 'adjustment', 'inventory', 'loss')),
   ref_type      text,
   ref_id        uuid,
   unit_cost     numeric(14,4),
@@ -310,7 +343,7 @@ create table hri.cash_movements (
   id               bigint generated always as identity primary key,
   org_id           uuid not null references hri.organizations (id) on delete cascade,
   cash_session_id  uuid not null references hri.cash_sessions (id) on delete cascade,
-  kind             text not null check (kind in ('sale', 'debt_payment', 'refund', 'void', 'cash_in', 'cash_out', 'expense', 'supplier_payment')),
+  kind             text not null check (kind in ('sale', 'debt_payment', 'refund', 'void', 'cash_in', 'cash_out', 'expense', 'supplier_payment', 'salary')),
   amount           numeric(14,2) not null,        -- plus = into the drawer, minus = out of it
   ref_type         text,
   ref_id           uuid,
@@ -487,7 +520,7 @@ create table hri.supplier_ledger (
   id             bigint generated always as identity primary key,
   org_id         uuid not null references hri.organizations (id) on delete cascade,
   supplier_id    uuid not null references hri.suppliers (id) on delete cascade,
-  kind           text not null check (kind in ('opening', 'purchase', 'payment', 'adjustment')),
+  kind           text not null check (kind in ('opening', 'purchase', 'payment', 'return', 'cheque_bounced', 'adjustment')),
   amount         numeric(14,2) not null,          -- plus = the shop owes more
   balance_after  numeric(14,2) not null,
   ref_type       text,

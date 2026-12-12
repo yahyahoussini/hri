@@ -231,7 +231,7 @@ export function errorText(e: unknown, t: T, tt: (k: string, f: string) => string
   if (e instanceof HriError) {
     const d = e.detail ?? {}
     const vars: Record<string, string | number> = {}
-    for (const k of ['product', 'available', 'customer', 'balance', 'credit_limit', 'max_discount_pct', 'field']) if (d[k] !== undefined && d[k] !== null) vars[k] = d[k]
+    for (const [k, v] of Object.entries(d)) if (typeof v === 'string' || typeof v === 'number') vars[k] = v
     const s = t(`err.${e.code}`, vars)
     return s === `err.${e.code}` ? tt('err.generic', 'Error') + ` (${e.code})` : s
   }

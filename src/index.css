@@ -38,4 +38,8 @@
   body * { visibility: hidden !important; }
   .print-area, .print-area * { visibility: visible !important; }
   .print-area { position: fixed !important; inset-block-start: 0; inset-inline-start: 0; width: 80mm; max-width: none; border: 0 !important; padding: 2mm !important; }
+  /* A full page (a report, a sheet of labels): give the element the class print-sheet. */
+  .print-sheet, .print-sheet * { visibility: visible !important; }
+  .print-sheet { position: absolute !important; inset-block-start: 0; inset-inline-start: 0; width: 100%; max-width: none; margin: 0 !important; border: 0 !important; box-shadow: none !important; }
+  .no-print { display: none !important; }
 }

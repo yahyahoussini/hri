@@ -11,17 +11,40 @@ export interface Register {
   open_session: null | { id: string; opened_by: string; opened_at: string; opened_by_name: string | null }
 }
 
+/** Where the shop's licence stands (see hri.licence_state). */
+export type LicenceState = 'trial' | 'trial_ended' | 'ok' | 'grace' | 'ended' | 'suspended'
+
+export interface LicenceInfo {
+  state: LicenceState
+  kind: 'trial' | 'lifetime' | 'monthly' | 'yearly'
+  until: string | null
+  grace_days: number
+  id: string | null
+  client: string | null
+  max_registers: number
+  service_until: string | null
+}
+
 export interface Membership {
   org_id: string
   org_name: string
   org_status: 'trial' | 'active' | 'suspended'
   trial_ends_at: string | null
+  licence: LicenceInfo
+  /** The parts of the program that are on for this shop: till, credit, stock, purchases, charges, staff, reports, backup. */
+  modules: string[]
   city: string | null
   role: Role
   store_id: string | null
   has_pin: boolean
   permissions: string[]
-  settings: { allow_negative_stock: boolean; cashier_max_discount_pct: number; default_vat_rate: number; currency: string; default_lang: Lang; phone: string | null; ice: string | null }
+  settings: {
+    allow_negative_stock: boolean; cashier_max_discount_pct: number; default_vat_rate: number; currency: string; default_lang: Lang
+    phone: string | null; ice: string | null; address: string | null; ticket_footer: string | null
+    /** HH:MM on the shop's clock: the day's report is due after this hour. */
+    closing_time: string
+    report_email: string | null; report_whatsapp: string | null
+  }
   stores: Array<{ id: string; name: string; city: string | null }>
   warehouses: Array<{ id: string; name: string; kind: 'shop' | 'depot'; store_id: string | null }>
   registers: Register[]

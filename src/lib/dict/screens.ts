@@ -70,10 +70,9 @@ export const SCREENS: Record<string, Row> = {
 
   // ── Stock ──
   'stock.kicker': ['Magasin et dépôt', 'المتجر والمستودع', 'Shop and depot'],
-  'stock.sub': ['Les quantités par emplacement, les produits et leurs trois prix, les réceptions.', 'الكميات حسب المكان، المنتجات وأثمنتها الثلاثة، والاستلامات.', 'Quantities by place, products with their three prices, and deliveries.'],
+  'stock.sub': ['Les quantités par emplacement, les produits et leurs trois prix.', 'الكميات حسب المكان، والمنتجات وأثمنتها الثلاثة.', 'Quantities by place, and products with their three prices.'],
   'stock.tab_levels': ['Quantités', 'الكميات', 'Quantities'],
   'stock.tab_products': ['Produits & prix', 'المنتجات والأثمنة', 'Products & prices'],
-  'stock.tab_purchases': ['Réceptions', 'الاستلامات', 'Deliveries'],
   'stock.tab_moves': ['Mouvements', 'الحركات', 'Movements'],
   'stock.value': ['Valeur du stock', 'قيمة المخزون', 'Stock value'],
   'stock.value_sub': ['au prix d’achat', 'بثمن الشراء', 'at cost price'],
@@ -134,31 +133,6 @@ export const SCREENS: Record<string, Row> = {
   'catalog.show_retired': ['Voir aussi les retirés', 'إظهار المسحوبة أيضاً', 'Show retired too'],
 
   // ── Deliveries & suppliers ──
-  'purchases.title': ['Dernières réceptions', 'آخر الاستلامات', 'Latest deliveries'],
-  'purchases.receive': ['Réceptionner', 'استلام سلع', 'Receive goods'],
-  'purchases.receive_sub': ['Les quantités entrent en stock et le prix d’achat moyen est recalculé.', 'تدخل الكميات إلى المخزون ويُعاد حساب متوسط ثمن الشراء.', 'Quantities go into stock and the average cost price is worked out again.'],
-  'purchases.receive_confirm': ['Entrer en stock', 'إدخال إلى المخزون', 'Put into stock'],
-  'purchases.received': ['Réception enregistrée', 'سُجّل الاستلام', 'Delivery saved'],
-  'purchases.none': ['Aucune réception pour le moment', 'لا توجد استلامات حالياً', 'No deliveries yet'],
-  'purchases.supplier': ['Fournisseur', 'المورّد', 'Supplier'],
-  'purchases.suppliers': ['Fournisseurs', 'المورّدون', 'Suppliers'],
-  'purchases.new_supplier': ['+ Nouveau fournisseur', '+ مورّد جديد', '+ New supplier'],
-  'purchases.supplier_name': ['Nom du fournisseur', 'اسم المورّد', 'Supplier name'],
-  'purchases.no_suppliers': ['Aucun fournisseur encore. Le premier se crée à la réception.', 'لا يوجد مورّدون بعد. يُنشأ الأول عند الاستلام.', 'No suppliers yet. The first one is created with a delivery.'],
-  'purchases.ref': ['N° du bon de livraison', 'رقم وصل التسليم', 'Delivery note no.'],
-  'purchases.into': ['Entre dans', 'يدخل إلى', 'Goes into'],
-  'purchases.pick_product': ['Choisir un produit', 'اختر منتجاً', 'Choose a product'],
-  'purchases.unit_cost': ['Prix d’achat unitaire', 'ثمن شراء الوحدة', 'Unit cost'],
-  'purchases.add_line': ['Ajouter une ligne', 'إضافة سطر', 'Add a line'],
-  'purchases.paid': ['Payé', 'المؤدى', 'Paid'],
-  'purchases.paid_full': ['Payé', 'مؤدى', 'Paid'],
-  'purchases.paid_now': ['Payé maintenant', 'المؤدى الآن', 'Paid now'],
-  'purchases.paid_hint': ['Le reste s’ajoute à ce que vous devez au fournisseur.', 'الباقي يُضاف إلى ما تدين به للمورّد.', 'The rest is added to what you owe the supplier.'],
-  'purchases.from_till': ['Payer avec les espèces de la caisse', 'الأداء من نقد الصندوق', 'Pay with cash from the till'],
-  'purchases.we_owe': ['Vous lui devez {amount}', 'تدين له بـ {amount}', 'You owe them {amount}'],
-  'purchases.settled': ['Rien à payer', 'لا شيء للأداء', 'Nothing to pay'],
-  'purchases.pay': ['Payer', 'أداء', 'Pay'],
-  'purchases.pay_confirm': ['Enregistrer le paiement', 'تسجيل الأداء', 'Save the payment'],
 
   // ── Till days ──
   'cash.kicker': ['Contrôle de caisse', 'مراقبة الصندوق', 'Till control'],

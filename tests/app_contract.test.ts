@@ -4,8 +4,9 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { DICT } from '../src/lib/dict'
+import { freshDb, sql as query } from './helpers'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
@@ -25,35 +26,36 @@ const used = [
 const literal = [...new Set(used.filter((k) => !k.includes('${')))]
 const dynamicPrefixes = [...new Set(used.filter((k) => k.includes('${')).map((k) => k.slice(0, k.indexOf('${'))))]
 
-/** Codes that reach the screens from the database or from a fixed list in the code. */
+/**
+ * Codes that reach the screens from the database or from a fixed list in the code.
+ * The lists read from the SQL are here; the fixed lists are kept per part of the program in tests/contract/*.ts,
+ * each exporting `families` (prefix → codes). The same prefix in two files adds up.
+ */
 const families: Record<string, string[]> = {
   'perm.': [...sql.matchAll(/^\s*\('([a-z_]+\.[a-z_]+)',\s+'(?:till|credit|cash|stock|reports|team)'/gm)].map((m) => m[1]),
-  'permgroup.': ['till', 'credit', 'cash', 'stock', 'reports', 'team'],
   'err.': [...new Set([...sql.matchAll(/hri\.fail\('([a-z_]+)'/g)].map((m) => m[1])), 'generic', 'cancelled'],
-  'audit.': [
-    ...new Set([...sql.matchAll(/hri\.audit\([a-z_.]+,\s*'([a-z_]+\.[a-z_]+)'\s*[,)]/g)].map((m) => m[1])),
-    'cash.cash_in', 'cash.cash_out', 'cheque.deposited', 'cheque.cleared', 'cheque.bounced', 'team.paused', 'team.reactivated',
-  ],
-  'ledger.': ['opening', 'sale', 'payment', 'return', 'void', 'cheque_bounced', 'adjustment'],
-  'move.': ['opening', 'sale', 'return', 'void', 'purchase', 'transfer_in', 'transfer_out', 'adjustment', 'inventory'],
-  'role.': ['owner', 'gerant', 'caissier'],
-  'level.': ['detail', 'demi_gros', 'gros'],
-  'method.': ['cash', 'card', 'cheque', 'transfer', 'credit'],
-  'unit.': ['piece', 'kg', 'l', 'm'],
-  'nav.': ['dashboard', 'till', 'tickets', 'customers', 'stock', 'cash', 'team'].flatMap((n) => [n, `${n}.short`]),
-  'boot.': ['engine', 'schema', 'data'],
-  'signin.': ['owner', 'gerant', 'caissier'].flatMap((r) => [1, 2, 3].map((n) => `${r}.${n}`)),
-  'approval.': ['locked', 'no_pin', 'approver_not_allowed'],
-  'cheques.status_': ['holding', 'deposited', 'cleared', 'bounced', 'cancelled'],
-  'stock.level_': ['out', 'low', 'ok'],
-  'expense.': ['transport', 'rent', 'utilities', 'salary', 'supplies', 'other'],
-  'team.role_desc_': ['caissier', 'gerant'],
+  'audit.': [...new Set([...sql.matchAll(/hri\.audit\([a-z_.]+,\s*'([a-z_]+\.[a-z_]+)'\s*[,)]/g)].map((m) => m[1]))],
 }
+const parts = import.meta.glob('./contract/*.ts', { eager: true }) as Record<string, { families?: Record<string, string[]> }>
+for (const mod of Object.values(parts)) {
+  for (const [prefix, codes] of Object.entries(mod.families ?? {})) families[prefix] = [...new Set([...(families[prefix] ?? []), ...codes])]
+}
+
+// The database itself, to make sure the reading of the SQL above misses nothing.
+let dbPermissions: string[] = []
+let dbFunctions: string[] = []
+beforeAll(async () => {
+  const db = await freshDb()
+  dbPermissions = (await query<{ key: string }>(db, 'select key from hri.permissions')).map((r) => r.key).sort()
+  dbFunctions = (await query<{ proname: string }>(db, `select distinct proname from pg_proc where pronamespace = 'public'::regnamespace`)).map((r) => r.proname).sort()
+  await db.close()
+})
 
 describe('texts', () => {
   it('finds the keys the screens use', () => {
     expect(literal.length).toBeGreaterThan(300)
-    expect(families['perm.'].length).toBe(27)
+    expect([...families['perm.']].sort()).toEqual(dbPermissions)
+    expect(dbPermissions.length).toBeGreaterThanOrEqual(29)
     expect(families['err.'].length).toBeGreaterThan(60)
   })
 
@@ -123,7 +125,8 @@ for (const m of code.matchAll(/\bact\(\s*'([a-z_]+)'\s*,\s*\{/g)) {
 
 describe('calls from the screens to the database', () => {
   it('reads the API and the calls', () => {
-    expect(api.size).toBe(59)
+    expect([...api.keys()].sort()).toEqual(dbFunctions)
+    expect(api.size).toBeGreaterThanOrEqual(59)
     expect(calls.length).toBeGreaterThan(50)
   })
 

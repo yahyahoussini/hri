@@ -1,22 +1,33 @@
 // The frame around every screen: navigation that shows only what the signed-in
 // role may open, the shop's name, the language switch and the way out.
 import { useState, type ReactNode } from 'react'
-import { HandCoins, LayoutDashboard, LogOut, Package, Receipt, ShieldCheck, ShoppingCart, Wallet, type LucideIcon } from 'lucide-react'
+import { BarChart3, Ellipsis, HandCoins, LayoutDashboard, LogOut, Package, Receipt, ReceiptText, Settings, ShieldCheck, ShoppingCart, Truck, Users, Wallet, type LucideIcon } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import type { Lang } from '../lib/types'
 import { Badge, cx } from './kit'
 
-export interface NavItem { id: string; icon: LucideIcon; perm: string }
+/** The menu, in six groups plus the shop's settings. An entry shows only to those who hold its right, and a right belongs to nobody when the client did not take its part. */
+export const NAV_GROUPS = ['steer', 'sell', 'buy', 'stock', 'money', 'people', 'setup'] as const
+export type NavGroup = (typeof NAV_GROUPS)[number]
+export interface NavItem { id: string; icon: LucideIcon; perm: string; group: NavGroup }
 export const NAV: NavItem[] = [
-  { id: 'dashboard', icon: LayoutDashboard, perm: 'reports.view' },
-  { id: 'till', icon: ShoppingCart, perm: 'sales.create' },
-  { id: 'tickets', icon: Receipt, perm: 'sales.create' },
-  { id: 'customers', icon: HandCoins, perm: 'customers.view' },
-  { id: 'stock', icon: Package, perm: 'stock.view' },
-  { id: 'cash', icon: Wallet, perm: 'cash.manage' },
-  { id: 'team', icon: ShieldCheck, perm: 'team.manage_cashiers' },
+  { id: 'dashboard', icon: LayoutDashboard, perm: 'reports.view', group: 'steer' },
+  { id: 'reports', icon: BarChart3, perm: 'reports.periods', group: 'steer' },
+  { id: 'till', icon: ShoppingCart, perm: 'sales.create', group: 'sell' },
+  { id: 'tickets', icon: Receipt, perm: 'sales.create', group: 'sell' },
+  { id: 'customers', icon: HandCoins, perm: 'customers.view', group: 'sell' },
+  { id: 'purchases', icon: Truck, perm: 'purchases.manage', group: 'buy' },
+  { id: 'stock', icon: Package, perm: 'catalog.view', group: 'stock' },
+  { id: 'cash', icon: Wallet, perm: 'cash.manage', group: 'money' },
+  { id: 'charges', icon: ReceiptText, perm: 'expenses.manage', group: 'money' },
+  { id: 'staff', icon: Users, perm: 'staff.manage', group: 'people' },
+  { id: 'team', icon: ShieldCheck, perm: 'team.manage_cashiers', group: 'people' },
+  { id: 'settings', icon: Settings, perm: 'org.manage', group: 'setup' },
 ]
+/** A phone shows five tabs: the screens used standing at the counter come first, the rest sit under "More". */
+const PHONE_FIRST = ['dashboard', 'till', 'tickets', 'customers', 'stock']
+const phoneRank = (n: NavItem) => { const i = PHONE_FIRST.indexOf(n.id); return i < 0 ? PHONE_FIRST.length + NAV.indexOf(n) : i }
 
 export function Wordmark({ small }: { small?: boolean }) {
   return (
@@ -48,7 +59,8 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
   const items = NAV.filter((n) => s.can(n.perm))
   const roleTone = s.m.role === 'owner' ? 'brand' : s.m.role === 'gerant' ? 'ok' : 'neutral'
   const [more, setMore] = useState(false)   // the phone's "More" list, for the screens past the fifth
-  const rest = items.slice(5)
+  const phone = [...items].sort((a, b) => phoneRank(a) - phoneRank(b))
+  const rest = phone.slice(5)
 
   return (
     <div className="min-h-screen lg:flex">
@@ -59,14 +71,25 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
           <div className="truncate text-[14px] font-bold text-ink">{s.m.org_name}</div>
           <div className="truncate text-[12px] text-body">{s.m.city}{s.register ? ` · ${s.register.name}` : ''}</div>
         </div>
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
-          {items.map((n) => (
-            <button key={n.id} type="button" onClick={() => go(n.id)}
-              className={cx('flex w-full items-center gap-3 rounded-btn px-3 py-2.5 text-start text-[14px] font-bold transition',
-                route === n.id ? 'bg-brand text-white shadow-[0_8px_18px_-10px_rgba(26,27,191,.8)]' : 'text-body hover:bg-brand-tint hover:text-brand')}>
-              <n.icon className="h-[18px] w-[18px] shrink-0" />{t(`nav.${n.id}`)}
-            </button>
-          ))}
+        <nav className="flex-1 overflow-y-auto px-3 pb-2">
+          {NAV_GROUPS.map((g) => {
+            const list = items.filter((n) => n.group === g)
+            if (list.length === 0) return null
+            return (
+              <div key={g} className="mb-1.5">
+                <div className="px-3 pb-0.5 pt-1.5 text-[10.5px] font-extrabold uppercase tracking-[.09em] text-mute">{t(`nav.group.${g}`)}</div>
+                <div className="space-y-0.5">
+                  {list.map((n) => (
+                    <button key={n.id} type="button" onClick={() => go(n.id)}
+                      className={cx('flex w-full items-center gap-3 rounded-btn px-3 py-2 text-start text-[14px] font-bold transition',
+                        route === n.id ? 'bg-brand text-white shadow-[0_8px_18px_-10px_rgba(26,27,191,.8)]' : 'text-body hover:bg-brand-tint hover:text-brand')}>
+                      <n.icon className="h-[18px] w-[18px] shrink-0" />{t(`nav.${n.id}`)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
         </nav>
         <div className="space-y-3 border-t border-line p-3">
           <div className="flex items-center gap-2.5">
@@ -108,7 +131,7 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
       {more && rest.length > 1 && (
         <>
           <button type="button" aria-label={t('common.cancel')} onClick={() => setMore(false)} className="no-print fixed inset-0 z-30 cursor-default lg:hidden" />
-          <div role="menu" className="no-print fixed bottom-[62px] end-2 z-40 w-60 overflow-hidden rounded-card border border-line bg-white shadow-pop lg:hidden">
+          <div role="menu" className="no-print fixed bottom-[62px] end-2 z-40 max-h-[70vh] w-64 overflow-y-auto rounded-card border border-line bg-white shadow-pop lg:hidden">
             {rest.map((n) => (
               <button key={n.id} type="button" role="menuitem" onClick={() => { setMore(false); go(n.id) }}
                 className={cx('flex w-full items-center gap-3 border-b border-line px-4 py-3 text-start text-[14px] font-bold last:border-b-0', route === n.id ? 'text-brand' : 'text-ink')}>
@@ -121,7 +144,7 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
 
       {/* Bottom tabs (phone) */}
       <nav className="no-print fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white/95 backdrop-blur lg:hidden">
-        {items.slice(0, 5).map((n) => (
+        {phone.slice(0, 5).map((n) => (
           <button key={n.id} type="button" onClick={() => go(n.id)}
             className={cx('flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-2 text-[10.5px] font-bold', route === n.id ? 'text-brand' : 'text-mute')}>
             <n.icon className="h-5 w-5" /><span className="max-w-full truncate">{t(`nav.${n.id}.short`)}</span>
@@ -130,7 +153,7 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
         {rest.length > 0 && (
           <button type="button" aria-expanded={rest.length > 1 ? more : undefined} onClick={() => (rest.length > 1 ? setMore((open) => !open) : go(rest[0].id))}
             className={cx('flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-2 text-[10.5px] font-bold', more || rest.some((n) => n.id === route) ? 'text-brand' : 'text-mute')}>
-            <ShieldCheck className="h-5 w-5" /><span className="max-w-full truncate">{t('nav.more')}</span>
+            <Ellipsis className="h-5 w-5" /><span className="max-w-full truncate">{t('nav.more')}</span>
           </button>
         )}
       </nav>

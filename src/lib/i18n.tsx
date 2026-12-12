@@ -1,7 +1,7 @@
 // Three languages, one layout: French and English read left to right, Arabic
 // right to left. Numbers stay in Western digits, as on Moroccan tickets.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { DICT } from './dict'
+import { DICT, type Row } from './dict'
 import type { Lang } from './types'
 
 const IDX: Record<Lang, number> = { fr: 0, ar: 1, en: 2 }
@@ -34,15 +34,21 @@ function remembered(): Lang {
   return 'fr'
 }
 
+/** Texts added at start-up by a program that has words of its own (the back office). */
+const EXTRA: Record<string, Row> = {}
+export function addTexts(rows: Record<string, Row>): void { Object.assign(EXTRA, rows) }
+
+const TITLE: Record<Lang, string> = { fr: 'HRI · Caisse, stock et crédit', ar: 'HRI · الصندوق والمخزون والكريدي', en: 'HRI · Till, stock and credit' }
+
 export function translate(lang: Lang, key: string, vars?: Record<string, string | number>): string | null {
-  const row = DICT[key]
+  const row = DICT[key] ?? EXTRA[key]
   if (!row) return null
   let s = row[IDX[lang]] ?? row[0]
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v))
   return s
 }
 
-export function I18nProvider({ children }: { children: ReactNode }) {
+export function I18nProvider({ children, title = TITLE }: { children: ReactNode; title?: Record<Lang, string> }) {
   const [lang, setLangState] = useState<Lang>(remembered)
   const setLang = useCallback((l: Lang) => {
     setLangState(l)
@@ -52,8 +58,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.lang = lang
     document.documentElement.dir = dir
-    document.title = { fr: 'HRI · Caisse, stock et crédit', ar: 'HRI · الصندوق والمخزون والكريدي', en: 'HRI · Till, stock and credit' }[lang]
-  }, [lang, dir])
+    document.title = title[lang]
+  }, [lang, dir, title])
 
   const value = useMemo<I18n>(() => {
     const fmt = new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'fr-MA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

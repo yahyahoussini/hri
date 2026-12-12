@@ -6,12 +6,13 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { HriError, newId } from './api'
 import { callAs } from './pgrpc'
+import { SEED_PARTS, type SeedCtx } from './seed'
 
 export type Role = 'owner' | 'gerant' | 'caissier'
 export interface DemoUser { id: string; role: Role; name: string; email: string; pin?: string }
 export interface DemoInfo { org: string; users: DemoUser[] }
 
-type Call = <T = any>(fn: string, args?: Record<string, unknown>) => Promise<T>
+export type Call = <T = any>(fn: string, args?: Record<string, unknown>) => Promise<T>
 
 const FAMILIES = [
   { key: 'epicerie', name: 'Épicerie', name_ar: 'بقالة', color: '#1A1BBF' },
@@ -113,7 +114,7 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
 
   // ── A supplier and a delivery to the depot ──
   const supplier = (await gerant('upsert_supplier', { p_org: org, p_supplier: { name: 'Grossiste Central Derb Omar', phone: '0522 44 55 66', city: 'Casablanca' } })).id
-  await gerant('upsert_supplier', { p_org: org, p_supplier: { name: 'Distribution Atlas', phone: '0523 31 20 10', city: 'Mohammedia' } })
+  const supplier2 = (await gerant('upsert_supplier', { p_org: org, p_supplier: { name: 'Distribution Atlas', phone: '0523 31 20 10', city: 'Mohammedia' } })).id
   await gerant('receive_purchase', { p_org: org, p_purchase: { client_uuid: newId(), supplier_id: supplier, warehouse_id: depot, ref_no: 'BL-2041',
     lines: [{ product_id: products[0].id, qty: 240, unit_cost: 12.2 }, { product_id: products[2].id, qty: 120, unit_cost: 16.8 },
             { product_id: products[4].id, qty: 100, unit_cost: 12.5 }, { product_id: products[9].id, qty: 360, unit_cost: 4.3 }], paid: 3000 } })
@@ -185,7 +186,7 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
     if (daysAgo === 5) await collect(cashier, 'amal', 800)
     if (daysAgo === 3) await collect(cashier, 'anfa', 2500, 'cheque', { bank: 'Banque Populaire', number: '4410982', due_date: dateIn(3) })
     if (daysAgo === 2) {
-      await gerant('record_expense', { p_org: org, p_expense: { category: 'Transport', amount: 120, session_id: session, note: 'Livraison dépôt' } })
+      await gerant('record_expense', { p_org: org, p_expense: { category: 'transport', amount: 120, session_id: session, note: 'Livraison dépôt' } })
       await collect(cashier, 'brahim', 300)
     }
     const expected = (await gerant('cash_session_summary', { p_org: org, p_session: session })).expected_cash as number
@@ -218,6 +219,16 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
   await sell(youssef, { client_uuid: newId(), register_id: till, customer_id: cust.atlas.id,
     lines: [{ product_id: products[8].id, qty: 24 }, { product_id: products[9].id, qty: 30 }],
     payments: [{ method: 'cheque', amount: 24 * 7.2 + 30 * 5.5, cheque: { bank: 'Attijariwafa bank', number: '7733021', due_date: dateIn(5) } }] })
+
+  // ── The other parts of the program add their own made-up records (suppliers' invoices, bills, salaries, reports…) ──
+  const ctx: SeedCtx = {
+    db, q, org, shop, depot, till, owner, gerant, youssef, khadija, users,
+    products: products.map((p, i) => ({ id: p.id, name: PRODUCTS[i][0], cost: PRODUCTS[i][6], prices: p.prices, weight: p.weight })),
+    customers: Object.fromEntries(Object.entries(cust).map(([k, c]) => [k, c.id])),
+    suppliers: { central: supplier, atlas: supplier2 },
+    dateIn, newId,
+  }
+  for (const part of SEED_PARTS) await part(ctx)
 
   return { org, users }
 }

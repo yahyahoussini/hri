@@ -10,9 +10,13 @@ export interface Session {
   org: string
   name: string
   can: (permission: string) => boolean
+  /** Is this part of the program on for this shop? (till, credit, stock, purchases, charges, staff, reports, backup) */
+  has: (part: string) => boolean
   /** The till this device works on. */
   register: Register | null
   reload: () => Promise<void>
+  /** Opens another screen by its menu id (dashboard, till, purchases, …). A screen the reader may not open shows the "no access" page. */
+  go: (screen: string) => void
   signOut: () => void
   /** Present in the demo only: the ready-made people one can enter as. */
   demoUsers: DemoUser[] | null

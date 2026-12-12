@@ -10,156 +10,26 @@
 // the owner switches on changes what a caissier sees.
 //
 // What it cannot check: how the screens LOOK (there is no layout engine here).
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import App from '../src/App'
-import { getDriver } from '../src/lib/api'
-import { I18nProvider, translate } from '../src/lib/i18n'
-import type { Lang } from '../src/lib/types'
-import { ToastProvider } from '../src/ui/kit'
+import { beforeAll, describe, expect, it } from 'vitest'
+import {
+  check, closeDialogs, dialogs, enterAs, fireEvent, latestSale, mountApp, navLabels, open, payButton, problems, screen, setTestLang, settle, sleep,
+  sweep, tap, topDialog, tx, typeInto, typePin, waitFor, watchPage, within,
+} from './ui_helpers'
 
-let lang: Lang = 'fr'
-const tx = (key: string, vars?: Record<string, string | number>): string => {
-  const s = translate(lang, key, vars)
-  if (s === null) throw new Error(`no text for ${key}`)
-  return s
-}
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const api = <T = any>(fn: string, args: Record<string, unknown> = {}) => getDriver()!.rpc<T>(fn, args)
-const org = () => (getDriver() as any).org as string
+watchPage()
 
-// Anything React or the page complains about while the screens are used.
-const problems: string[] = []
-const realError = console.error
-beforeAll(() => {
-  console.error = (...a: unknown[]) => {
-    const s = a.map((x) => (x instanceof Error ? x.stack ?? x.message : String(x))).join(' ')
-    if (/not wrapped in act|not configured to support act/.test(s)) return
-    problems.push(s.slice(0, 600))
-  }
-  window.addEventListener('error', (e) => problems.push(`uncaught: ${e.error?.stack ?? e.message}`))
-})
-afterAll(() => { console.error = realError; cleanup() })
-
-/** Waits until nothing on the page is still loading. */
-async function settle() {
-  for (let round = 0; round < 2; round++) {
-    await sleep(40)
-    await waitFor(() => { if (document.querySelector('.animate-spin')) throw new Error('still loading') }, { timeout: 30_000, interval: 40 })
-  }
-}
-
-// A text key shown instead of its sentence, e.g. "stock.level_ok".
-const RAW_KEY = /(?:^|[\s(>·])((?:nav|role|level|method|unit|shell|boot|signin|auth|onboard|common|approval|ticket|till|stock|pay|cheque|z|tickets|customers|catalog|purchases|cash|cheques|expense|team|dash|permgroup|perm|err|ledger|move|audit)\.[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*)/
-
-/** The page as it stands must show no refusal, no raw text key and no complaint. */
-/** A plain ground colour class, with no state or screen-size prefix. */
-const GROUND = /^bg-(white|ink|panel|line|mute|body|brand|ok|bad|warn|transparent)(-[a-z]+)?(\/\d+)?$/
-
-function check(where: string) {
-  const refused = [...document.querySelectorAll('div.rounded-btn.bg-bad-tint')].map((e) => e.textContent)
-  expect(refused, `${where}: the screen shows a refusal`).toEqual([])
-  const labels = [...document.querySelectorAll('[title], [aria-label], [placeholder]')]
-    .flatMap((e) => ['title', 'aria-label', 'placeholder'].map((n) => e.getAttribute(n) ?? ''))
-  const leak = [document.body.textContent ?? '', ...labels].map((s) => s.match(RAW_KEY)).find(Boolean)
-  expect(leak?.[1], `${where}: a text key is shown instead of its sentence`).toBeUndefined()
-  expect(document.querySelector('main')?.textContent?.trim().length, `${where}: the screen is empty`).toBeGreaterThan(20)
-  // Two ground colours on one element: the stylesheet's order picks the winner, not the code, and these
-  // tests load no stylesheet. A blue card once came out white, with white text, this way.
-  const clash = [...document.querySelectorAll<HTMLElement>('[class]')]
-    .map((e) => [...e.classList].filter((c) => GROUND.test(c)))
-    .find((grounds) => grounds.length > 1)
-  expect(clash, `${where}: two ground colours on one element`).toBeUndefined()
-  expect(problems, `${where}: the page complained`).toEqual([])
-}
-
-const sideNav = () => [...document.querySelectorAll<HTMLButtonElement>('aside nav button')]
-const navLabels = () => sideNav().map((b) => b.textContent)
-const dialogs = () => [...document.querySelectorAll<HTMLElement>('[role=dialog]')]
-const topDialog = () => { const d = dialogs(); return d[d.length - 1] }
-
-async function closeDialogs() {
-  for (let n = 0; n < 4 && dialogs().length; n++) {
-    fireEvent.click(within(topDialog()).getByLabelText('×'))
-    await sleep(20)
-  }
-  expect(dialogs().length).toBe(0)
-}
-
-async function enterAs(role: 'owner' | 'gerant' | 'caissier') {
-  if (document.querySelector('aside')) {
-    fireEvent.click(within(document.querySelector('aside') as HTMLElement).getByText(tx('nav.switch_role')))
-  }
-  const button = await screen.findByRole('button', { name: tx('signin.enter_as', { role: tx(`role.${role}`) }) }, { timeout: 120_000 })
-  fireEvent.click(button)
-  await waitFor(() => expect(document.querySelector('aside nav')).not.toBeNull(), { timeout: 30_000 })
-  await settle()
-}
-
-async function open(id: string) {
-  const b = sideNav().find((x) => x.textContent === tx(`nav.${id}`))
-  if (!b) throw new Error(`"${tx(`nav.${id}`)}" is not in the menu`)
-  fireEvent.click(b)
-  await settle()
-}
-
-/** Opens every screen in the menu, every tab on it, and the first row's details. */
-async function sweep(who: string): Promise<string[]> {
-  const seen: string[] = []
-  for (let i = 0; i < sideNav().length; i++) {
-    const item = sideNav()[i]
-    const name = item.textContent ?? ''
-    fireEvent.click(item)
-    await settle()
-    check(`${who} › ${name}`)
-    seen.push(name)
-    const tabs = document.querySelectorAll('main [role=tab]').length
-    for (let t = 0; t < Math.max(tabs, 1); t++) {
-      let label = name
-      if (tabs) {
-        const tab = document.querySelectorAll<HTMLElement>('main [role=tab]')[t]
-        label = `${name} › ${tab.textContent}`
-        fireEvent.click(tab)
-        await settle()
-        check(`${who} › ${label}`)
-        seen.push(label)
-      }
-      const row = document.querySelector<HTMLElement>('main tr.cursor-pointer')
-      if (row) {
-        fireEvent.click(row)
-        await settle()
-        expect(dialogs().length, `${who} › ${label}: the row opens its details`).toBe(1)
-        check(`${who} › ${label} › details`)
-        await closeDialogs()
-      }
-    }
-  }
-  return seen
-}
-
-/** Puts a product in the ticket by tapping its card on the till. */
-function tap(product: string) {
-  const card = [...document.querySelectorAll<HTMLButtonElement>('main button.flex-1')].find((b) => b.textContent?.startsWith(product))
-  if (!card) throw new Error(`"${product}" is not on the till`)
-  fireEvent.click(card)
-}
-const payButton = () => screen.getByRole('button', { name: tx('till.pay') })
-const typeInto = (el: Element, value: string) => fireEvent.change(el, { target: { value } })
-async function typePin(pin: string) {
-  const d = topDialog()
-  for (const k of pin) fireEvent.click(within(d).getByRole('button', { name: k }))
-  fireEvent.click(within(d).getByRole('button', { name: tx('approval.confirm') }))
-}
-const latestSale = async () => (await api('list_sales', { p_org: org(), p_filter: { limit: 1 } }))[0]
+const CAISSIER = ['till', 'tickets', 'customers', 'stock']
+const GERANT = ['dashboard', 'reports', 'till', 'tickets', 'customers', 'purchases', 'stock', 'cash', 'charges', 'team']
+const OWNER = ['dashboard', 'reports', 'till', 'tickets', 'customers', 'purchases', 'stock', 'cash', 'charges', 'staff', 'team', 'settings']
 
 describe('the app, used as each of the three roles', () => {
   beforeAll(async () => {
-    render(<I18nProvider><ToastProvider><App /></ToastProvider></I18nProvider>)
+    mountApp()
     await enterAs('caissier')
   }, 180_000)
 
   it('shows a caissier the till, the tickets, the customers and the stock, and nothing else', async () => {
-    expect(navLabels()).toEqual(['till', 'tickets', 'customers', 'stock'].map((id) => tx(`nav.${id}`)))
+    expect(navLabels()).toEqual(CAISSIER.map((id) => tx(`nav.${id}`)))
     const seen = await sweep('caissier')
     expect(seen.length).toBeGreaterThanOrEqual(4)
     // Typing the address of a screen they may not open gets them a locked door, not the screen.
@@ -251,7 +121,7 @@ describe('the app, used as each of the three roles', () => {
 
   it('opens every screen for the gérant, but keeps the profit and the journal for the owner', async () => {
     await enterAs('gerant')
-    expect(navLabels()).toEqual(['dashboard', 'till', 'tickets', 'customers', 'stock', 'cash', 'team'].map((id) => tx(`nav.${id}`)))
+    expect(navLabels()).toEqual(GERANT.map((id) => tx(`nav.${id}`)))
     const seen = await sweep('gérant')
     expect(seen).not.toContain(`${tx('nav.team')} › ${tx('team.tab_journal')}`)
     expect(seen).not.toContain(`${tx('nav.team')} › ${tx('team.tab_shop')}`)
@@ -270,7 +140,7 @@ describe('the app, used as each of the three roles', () => {
     await open('dashboard')
     fireEvent.click(moreButton())
     const menu = screen.getByRole('menu')
-    expect(within(menu).getAllByRole('menuitem').map((x) => x.textContent)).toEqual([tx('nav.cash'), tx('nav.team')])
+    expect(within(menu).getAllByRole('menuitem').map((x) => x.textContent)).toEqual(['reports', 'purchases', 'cash', 'charges', 'team'].map((id) => tx(`nav.${id}`)))
     fireEvent.click(within(menu).getByRole('menuitem', { name: tx('nav.team') }))
     await settle()
     expect(screen.queryByRole('menu')).toBeNull()
@@ -280,6 +150,7 @@ describe('the app, used as each of the three roles', () => {
 
   it('opens everything for the owner, and a right the owner switches on reaches the caissier', async () => {
     await enterAs('owner')
+    expect(navLabels()).toEqual(OWNER.map((id) => tx(`nav.${id}`)))
     const seen = await sweep('propriétaire')
     expect(seen).toContain(`${tx('nav.team')} › ${tx('team.tab_journal')}`)
     expect(seen).toContain(`${tx('nav.team')} › ${tx('team.tab_shop')}`)
@@ -318,18 +189,18 @@ describe('the app, used as each of the three roles', () => {
     await enterAs('owner')
     for (const [next, label, dir] of [['ar', 'ع', 'rtl'], ['en', 'EN', 'ltr']] as const) {
       fireEvent.click(within(document.querySelector('aside') as HTMLElement).getByRole('button', { name: label }))
-      lang = next
+      setTestLang(next)
       await settle()
       expect(document.documentElement.dir).toBe(dir)
       expect(document.documentElement.lang).toBe(next)
-      expect(navLabels()).toEqual(['dashboard', 'till', 'tickets', 'customers', 'stock', 'cash', 'team'].map((id) => tx(`nav.${id}`)))
+      expect(navLabels()).toEqual(OWNER.map((id) => tx(`nav.${id}`)))
       const seen = await sweep(`owner (${next})`)
       expect(seen.length).toBeGreaterThanOrEqual(12)
     }
     await open('till')
     expect(document.body.textContent).toContain('Sucre pain 2 kg')
     fireEvent.click(within(document.querySelector('aside') as HTMLElement).getByRole('button', { name: 'ع' }))
-    lang = 'ar'
+    setTestLang('ar')
     await settle()
     expect(document.body.textContent).toContain('قالب السكر 2 كغ')            // product names follow the language
     expect(document.body.textContent).not.toContain('Sucre pain 2 kg')

@@ -9,40 +9,54 @@
 -- right on or off for gérants or caissiers of their own shop (hri.role_permissions),
 -- except the rights marked "locked", which stay with the owner.
 
-insert into hri.permissions (key, grp, sort, gerant, caissier, locked) values
+-- The parts HRI is sold in. A right belongs to one part; when the part is off
+-- for a shop, nobody there has the right, the owner included.
+insert into hri.modules (key, sort, core) values
+  ('till',      10, true),    -- the till, tickets, the cash drawer, products and prices, the team
+  ('credit',    20, false),   -- customers, the credit book, cheques
+  ('stock',     30, false),   -- quantities, stock rooms, counts
+  ('purchases', 40, false),   -- suppliers, deliveries and their invoices
+  ('charges',   50, false),   -- bills and other expenses
+  ('staff',     60, false),   -- employees and salaries
+  ('reports',   70, false),   -- week, month and year reports and their sending
+  ('backup',    80, false);   -- copies kept outside the shop
+
+insert into hri.permissions (key, grp, sort, gerant, caissier, locked, module) values
   -- The till
-  ('sales.create',            'till',    10, true,  true,  false),  -- ring up a sale
-  ('sales.credit',            'till',    20, true,  true,  false),  -- put a sale on a customer's account, inside their limit
-  ('sales.credit_over_limit', 'till',    30, true,  false, false),  -- go over a customer's credit limit
-  ('sales.discount',          'till',    40, true,  false, false),  -- discount above the cashier ceiling
-  ('sales.price_override',    'till',    50, true,  false, false),  -- charge a price other than the list price
-  ('sales.return',            'till',    60, true,  false, false),  -- take goods back
-  ('sales.void',              'till',    70, true,  false, false),  -- cancel a ticket
-  ('sales.view_all',          'till',    80, true,  false, false),  -- see every ticket, not only one's own
+  ('sales.create',            'till',    10, true,  true,  false, 'till'),  -- ring up a sale
+  ('sales.credit',            'till',    20, true,  true,  false, 'credit'),  -- put a sale on a customer's account, inside their limit
+  ('sales.credit_over_limit', 'till',    30, true,  false, false, 'credit'),  -- go over a customer's credit limit
+  ('sales.discount',          'till',    40, true,  false, false, 'till'),  -- discount above the cashier ceiling
+  ('sales.price_override',    'till',    50, true,  false, false, 'till'),  -- charge a price other than the list price
+  ('sales.return',            'till',    60, true,  false, false, 'till'),  -- take goods back
+  ('sales.void',              'till',    70, true,  false, false, 'till'),  -- cancel a ticket
+  ('sales.view_all',          'till',    80, true,  false, false, 'till'),  -- see every ticket, not only one's own
   -- Customers and credit
-  ('customers.view',          'credit',  10, true,  true,  false),
-  ('customers.create',        'credit',  20, true,  true,  false),  -- add a customer (no credit until a manager sets a limit)
-  ('customers.manage',        'credit',  30, true,  false, false),  -- credit limit, price level, corrections
-  ('payments.collect',        'credit',  40, true,  true,  false),  -- take a payment on a debt
+  ('customers.view',          'credit',  10, true,  true,  false, 'credit'),
+  ('customers.create',        'credit',  20, true,  true,  false, 'credit'),  -- add a customer (no credit until a manager sets a limit)
+  ('customers.manage',        'credit',  30, true,  false, false, 'credit'),  -- credit limit, price level, corrections
+  ('payments.collect',        'credit',  40, true,  true,  false, 'credit'),  -- take a payment on a debt
   -- Cash
-  ('cash.session',            'cash',    10, true,  true,  false),  -- open and close one's own till
-  ('cash.manage',             'cash',    20, true,  false, false),  -- any till, cash in or out, expected cash, cheques
-  ('expenses.manage',         'cash',    30, true,  false, false),
+  ('cash.session',            'cash',    10, true,  true,  false, 'till'),  -- open and close one's own till
+  ('cash.manage',             'cash',    20, true,  false, false, 'till'),  -- any till, cash in or out, expected cash, cheques
+  ('expenses.manage',         'cash',    30, true,  false, false, 'charges'),
   -- Products and stock
-  ('catalog.view',            'stock',   10, true,  true,  false),
-  ('catalog.manage',          'stock',   20, true,  false, false),  -- products, families, prices
-  ('cost.view',               'stock',   30, true,  false, false),  -- cost prices and margins
-  ('stock.view',              'stock',   40, true,  true,  false),
-  ('stock.manage',            'stock',   50, true,  false, false),  -- adjust, transfer, count
-  ('purchases.manage',        'stock',   60, true,  false, false),  -- suppliers and deliveries
+  ('catalog.view',            'stock',   10, true,  true,  false, 'till'),
+  ('catalog.manage',          'stock',   20, true,  false, false, 'till'),  -- products, families, prices
+  ('cost.view',               'stock',   30, true,  false, false, 'till'),  -- cost prices and margins
+  ('stock.view',              'stock',   40, true,  true,  false, 'stock'),
+  ('stock.manage',            'stock',   50, true,  false, false, 'stock'),  -- adjust, transfer, count
+  ('purchases.manage',        'stock',   60, true,  false, false, 'purchases'),  -- suppliers and deliveries
   -- Reports
-  ('reports.view',            'reports', 10, true,  false, false),
-  ('reports.profit',          'reports', 20, false, false, false),  -- profit figures
+  ('reports.view',            'reports', 10, true,  false, false, 'till'),
+  ('reports.profit',          'reports', 20, false, false, false, 'till'),  -- profit figures
+  ('reports.periods',         'reports', 30, true,  false, false, 'reports'),  -- week, month and year reports
   -- Team and shop
-  ('team.manage_cashiers',    'team',    10, true,  false, false),  -- add, pause and reset cashiers
-  ('audit.view',              'team',    20, false, false, false),  -- the log of who did what
-  ('team.manage_all',         'team',    30, false, false, true),   -- gérants, roles, ownership
-  ('org.manage',              'team',    40, false, false, true);   -- shop settings, shops, tills, role rights
+  ('team.manage_cashiers',    'team',    10, true,  false, false, 'till'),  -- add, pause and reset cashiers
+  ('staff.manage',            'team',    15, false, false, false, 'staff'), -- employees, salaries and advances
+  ('audit.view',              'team',    20, false, false, false, 'till'),  -- the log of who did what
+  ('team.manage_all',         'team',    30, false, false, true, 'till'),   -- gérants, roles, ownership
+  ('org.manage',              'team',    40, false, false, true, 'till');   -- shop settings, shops, tills, role rights
 
 -- ───────────────────────── Errors ─────────────────────────
 -- Every refusal is raised as "hri:<code>" with a JSON detail, so the app can show it in the user's language.
@@ -61,11 +75,21 @@ begin
   return v;
 end $$;
 
--- Does this role have this right in this shop?
+-- Is this part of the program switched on for this shop? No row means on.
+create or replace function hri.has_module(p_org uuid, p_module text) returns boolean
+language sql stable as $$
+  select coalesce(
+    (select true from hri.modules m where m.key = p_module and m.core),
+    (select om.enabled from hri.org_modules om where om.org_id = p_org and om.module = p_module),
+    exists (select 1 from hri.modules m where m.key = p_module))
+$$;
+
+-- Does this role have this right in this shop? A right whose part is off belongs to nobody.
 create or replace function hri.role_allows(p_org uuid, p_role text, p_perm text) returns boolean
 language sql stable as $$
   select case
-    when p_role = 'owner' then exists (select 1 from hri.permissions where key = p_perm)
+    when not coalesce((select hri.has_module(p_org, p.module) from hri.permissions p where p.key = p_perm), false) then false
+    when p_role = 'owner' then true
     when p_role in ('gerant', 'caissier') then coalesce(
       (select rp.allowed
          from hri.role_permissions rp
@@ -77,30 +101,93 @@ language sql stable as $$
   end
 $$;
 
+-- Where the shop's licence stands:
+--   trial · trial_ended · ok · grace (the paid period is over, a few days are left to renew)
+--   ended (nothing can be written any more; reading, printing and exporting still work) · suspended
+create or replace function hri.licence_state(p_org uuid) returns text
+language sql stable as $$
+  select case
+    when o.status = 'suspended' then 'suspended'
+    when o.status = 'trial' then case when o.trial_ends_at is not null and o.trial_ends_at < now() then 'trial_ended' else 'trial' end
+    when o.licence_until is null or o.licence_kind = 'lifetime' then 'ok'
+    when now() <= o.licence_until then 'ok'
+    when now() <= o.licence_until + make_interval(days => o.licence_grace_days) then 'grace'
+    else 'ended'
+  end
+  from hri.organizations o where o.id = p_org
+$$;
+
+-- Writes a licence into the shop. This is never open to the app's own roles: the
+-- local program calls it as the database owner once it has checked the code's
+-- signature, and the server calls it after its own checks.
+--   p_licence  {id, client, kind, until, grace, tills, modules[], service_until}
+create or replace function hri.apply_licence(p_org uuid, p_licence jsonb) returns jsonb
+language plpgsql as $$
+declare
+  v_kind  text := p_licence->>'kind';
+  v_tz    text;
+  v_until timestamptz;
+  v_serv  timestamptz;
+begin
+  select timezone into v_tz from hri.organizations where id = p_org;
+  if not found then perform hri.fail('org_not_found'); end if;
+  if v_kind is null or v_kind not in ('trial', 'lifetime', 'monthly', 'yearly') then perform hri.fail('licence_invalid'); end if;
+  -- A date means "until the end of that day" on the shop's own clock.
+  v_until := ((p_licence->>'until')::date + 1)::timestamp at time zone v_tz;
+  v_serv  := ((p_licence->>'service_until')::date + 1)::timestamp at time zone v_tz;
+  if v_kind <> 'lifetime' and v_until is null then perform hri.fail('licence_invalid'); end if;
+  update hri.organizations o set
+    status             = case when v_kind = 'trial' then 'trial' else 'active' end,
+    trial_ends_at      = case when v_kind = 'trial' then v_until else o.trial_ends_at end,
+    activated_at       = case when v_kind = 'trial' then o.activated_at else coalesce(o.activated_at, now()) end,
+    licence_kind       = v_kind,
+    licence_until      = case when v_kind in ('monthly', 'yearly') then v_until else null end,
+    licence_grace_days = least(greatest(coalesce((p_licence->>'grace')::integer, 7), 0), 60),
+    licence_id         = p_licence->>'id',
+    licence_client     = p_licence->>'client',
+    max_registers      = least(greatest(coalesce((p_licence->>'tills')::integer, 1), 1), 50),
+    service_until      = v_serv
+  where o.id = p_org;
+  insert into hri.org_modules (org_id, module, enabled)
+  select p_org, m.key, case when jsonb_typeof(p_licence->'modules') = 'array' then (p_licence->'modules') ? m.key else true end
+    from hri.modules m where not m.core
+  on conflict (org_id, module) do update set enabled = excluded.enabled, updated_at = now();
+  perform hri.audit(p_org, 'licence.applied', 'organization', p_org,
+    jsonb_build_object('id', p_licence->>'id', 'kind', v_kind, 'until', p_licence->>'until', 'modules', p_licence->'modules'));
+  return jsonb_build_object('ok', true, 'state', hri.licence_state(p_org));
+end $$;
+
 -- The caller's membership in this shop, or a refusal.
 --   p_perm   a right the caller's role must have (null = any active member)
---   p_write  true when the call changes something: a suspended shop is read only
+--   p_write  true when the call changes something: a suspended shop, an ended trial or an ended licence is read only
 create or replace function hri.require(p_org uuid, p_perm text default null, p_write boolean default false)
 returns hri.memberships
 language plpgsql stable as $$
 declare
   v_uid uuid := hri.uid();
-  v_m   hri.memberships;
-  v_o   hri.organizations;
+  v_m     hri.memberships;
+  v_mod   text;
+  v_state text;
 begin
   select * into v_m from hri.memberships where org_id = p_org and user_id = v_uid;
   if not found or not v_m.is_active then
     perform hri.fail('not_a_member');
   end if;
   if p_perm is not null and not hri.role_allows(p_org, v_m.role, p_perm) then
+    select module into v_mod from hri.permissions where key = p_perm;
+    if v_mod is not null and not hri.has_module(p_org, v_mod) then
+      perform hri.fail('module_off', jsonb_build_object('module', v_mod));
+    end if;
     perform hri.fail('forbidden', jsonb_build_object('permission', p_perm));
   end if;
   if p_write then
-    select * into v_o from hri.organizations where id = p_org;
-    if v_o.status = 'suspended' then
+    v_state := hri.licence_state(p_org);
+    if v_state = 'suspended' then
       perform hri.fail('org_suspended');
-    elsif v_o.status = 'trial' and v_o.trial_ends_at is not null and v_o.trial_ends_at < now() then
+    elsif v_state = 'trial_ended' then
       perform hri.fail('trial_ended');
+    elsif v_state = 'ended' then
+      perform hri.fail('licence_ended');
     end if;
   end if;
   return v_m;

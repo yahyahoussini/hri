@@ -1,6 +1,7 @@
 // The app's only way to the data: named calls to the database's API functions.
-// Two drivers answer them: Supabase (production) and an embedded Postgres in the
-// browser (the demo). Both run the very same SQL.
+// Three drivers answer them: an embedded Postgres kept on the shop's own computer
+// (local, the normal way), the same engine in memory with a made-up shop (demo),
+// and Supabase (cloud). All three run the very same SQL.
 
 /** A refusal from the back end, e.g. forbidden, approval_required, insufficient_stock. */
 export class HriError extends Error {
@@ -14,7 +15,7 @@ export class HriError extends Error {
 }
 
 export interface Driver {
-  kind: 'demo' | 'cloud'
+  kind: 'demo' | 'local' | 'cloud'
   rpc<T = any>(fn: string, args?: Record<string, unknown>): Promise<T>
 }
 
