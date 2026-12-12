@@ -210,7 +210,10 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
   }
 
   // ── Today: the till is open and the morning has started ──
-  await youssef('open_cash_session', { p_org: org, p_register: till, p_opening_float: 300 })
+  const [todayMark] = await q<{ ledger: string; stock: string; cash: string; audit: string }>(
+    `select (select coalesce(max(id), 0) from hri.customer_ledger) as ledger, (select coalesce(max(id), 0) from hri.stock_movements) as stock,
+            (select coalesce(max(id), 0) from hri.cash_movements) as cash, (select coalesce(max(id), 0) from hri.audit_log) as audit`)
+  const todaySession = (await youssef('open_cash_session', { p_org: org, p_register: till, p_opening_float: 300 })).session_id as string
   for (let n = 0; n < 6; n++) await randomSale(youssef)
   await collect(youssef, 'amal', 400)
   // Si Brahim is already close to his limit: this ticket goes over it, so Salma approved it with her PIN.
@@ -220,6 +223,29 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
   await sell(youssef, { client_uuid: newId(), register_id: till, customer_id: cust.atlas.id,
     lines: [{ product_id: products[8].id, qty: 24 }, { product_id: products[9].id, qty: 30 }],
     payments: [{ method: 'cheque', amount: 24 * 7.2 + 30 * 5.5, cheque: { bank: 'Attijariwafa bank', number: '7733021', due_date: dateIn(5) } }] })
+
+  // Spread this morning's activity over the shop's hours so far, in the order it was played: from 09:00 on the shop's
+  // own clock (or three hours ago, if the demo is opened early) to a minute ago, never before midnight nor in the future.
+  const [tw] = await q<{ t0: string; span: number; base: string; len: number; opened: string }>(
+    `select cs.opened_at::text as t0, greatest(extract(epoch from (clock_timestamp() - cs.opened_at)), 0.001)::float8 as span,
+            w.base::text as base, greatest(extract(epoch from (clock_timestamp() - interval '1 minute' - w.base)), 0)::float8 as len,
+            greatest(w.base - interval '30 minutes', w.midnight)::text as opened
+       from hri.cash_sessions cs join hri.organizations o on o.id = cs.org_id
+       cross join lateral (select (date_trunc('day', clock_timestamp() at time zone o.timezone) at time zone o.timezone) as midnight) m
+       cross join lateral (select m.midnight,
+              least(greatest(m.midnight + interval '1 minute',
+                             least(((date_trunc('day', clock_timestamp() at time zone o.timezone) + interval '9 hours') at time zone o.timezone), clock_timestamp() - interval '3 hours')),
+                    clock_timestamp() - interval '1 minute') as base) w
+      where cs.id = $1`, [todaySession])
+  const atToday = `$1::timestamptz + (extract(epoch from (created_at - $2::timestamptz)) / $3::float8) * $5::float8 * interval '1 second'`
+  const today = [tw.base, tw.t0, tw.span]
+  for (const table of ['sales', 'customer_payments', 'sale_returns', 'expenses'])
+    await q(`update hri.${table} set created_at = ${atToday} where cash_session_id = $4`, [...today, todaySession, tw.len])
+  await q(`update hri.customer_ledger set created_at = ${atToday} where id > $4`, [...today, todayMark.ledger, tw.len])
+  await q(`update hri.stock_movements set created_at = ${atToday} where id > $4`, [...today, todayMark.stock, tw.len])
+  await q(`update hri.cash_movements set created_at = ${atToday} where id > $4`, [...today, todayMark.cash, tw.len])
+  await q(`update hri.audit_log set created_at = ${atToday} where id > $4`, [...today, todayMark.audit, tw.len])
+  await q(`update hri.cash_sessions set opened_at = $1::timestamptz where id = $2`, [tw.opened, todaySession])
 
   // ── The other parts of the program add their own made-up records (suppliers' invoices, bills, salaries, reports…) ──
   const ctx: SeedCtx = {

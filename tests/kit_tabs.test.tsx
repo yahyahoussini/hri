@@ -85,5 +85,8 @@ describe('the screens on a phone', () => {
     await settle()
     const journal = await screen.findByRole('table')
     expect(journal.parentElement!.className).toContain('overflow-x-auto')
+    // Amounts in the journal read as money in the page's language (5,50 DH; 1.260,00 DH in Morocco's French), never as a raw number (5.5).
+    expect(journal.textContent).toMatch(/\d,\d\d\s?DH/)
+    const raw = [...journal.querySelectorAll("td")].map((c) => c.textContent!).filter((x) => /(?<![\d.])\d+\.\d+(?![\d.,])/.test(x)); expect(raw).toEqual([])
   })
 })

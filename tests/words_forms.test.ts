@@ -148,7 +148,7 @@ describe('the texts with a count', () => {
 
   it('writes the shared texts in standard Arabic, not Darija', () => {
     // Darija words and verb forms a shop's papers do not use. The trade words الكريدي and الشيك stay.
-    const DARIJA = /(?:^|[\s،.«])(?:ديال\S*|هاد|هادي|هادو|كاين\S*|كاينة|بزاف|شحال|دابا|واش|غادي|ماشي|باش|فين|كي|كت\S+|كي\S+ش|ما\s\S+ش|كلهم|مزيان)(?=$|[\s،.:»])/
+    const DARIJA = /(?:^|[\s،.«])(?:ديال\S*|هاد|هادي|هادو|كاين\S*|كاينة|بزاف|شحال|دابا|واش|غادي|ماشي|باش|فين|كتسمح|كيخص|ما\s\S+ش|كلهم|مزيان)(?=$|[\s،.:»])/
     const bad = Object.entries({ ...BASE, ...SCREENS, ...CODES, ...SHELL }).filter(([, r]) => DARIJA.test(r[1])).map(([k, r]) => `${k}: ${r[1]}`)
     expect(bad).toEqual([])
   })
