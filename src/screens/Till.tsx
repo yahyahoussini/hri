@@ -580,13 +580,16 @@ function Selling() {
                   const weight = byWeight(l)
                   const step = weight ? 0.5 : 1
                   return (
-                    <li key={l.key} data-line={l.key} aria-selected={l.key === selected} className={cx('px-4 py-2.5', l.key === selected && 'bg-brand-tint/40 shadow-[inset_3px_0_0_var(--tw-shadow-color)] shadow-brand')} onClick={() => setSelected(l.key)}>
-                      <div className="flex items-start gap-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-[14px] font-bold text-ink">
+                    <li key={l.key} data-line={l.key} aria-selected={l.key === selected} className={cx('px-4 py-2', l.key === selected && 'bg-brand-tint/40 shadow-[inset_3px_0_0_var(--tw-shadow-color)] shadow-brand')} onClick={() => setSelected(l.key)}>
+                      <div className="flex items-baseline gap-2">
+                        <div className="min-w-0 flex-1 truncate text-[14px] font-bold text-ink">
                             {l.misc ? miscShown(l.misc.name, t('till.misc')) : `${nm(l.product!)}${l.pack ? ` · ${nm(l.pack)}` : ''}`}
                             {l.misc && <span className="ms-1.5 rounded-full bg-warn-tint px-1.5 py-px text-[10.5px] font-bold text-warn">{t('till.misc_badge')}</span>}
                           </div>
+                        <div className="num text-[15px] font-extrabold text-ink">{money(r2(l.qty * priceOf(l)), false)}</div>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                           {l.misc ? <div className="num mt-0.5 text-[12.5px] text-body">{money(l.misc.price, false)}</div>
                             : <div className="flex flex-wrap items-center gap-2">
                                 <PriceEdit value={priceOf(l)} list={listPrice(l)} onChange={(v) => setLines((cur) => cur.map((x) => x.key === l.key ? { ...x, price: v } : x))} />
@@ -597,20 +600,19 @@ function Selling() {
                                   </select>
                                 ) : l.level ? <span className="mt-0.5"><Badge tone="brand">{t(`level.${l.level}`)}</Badge></span> : null}
                               </div>}
-                          {(() => { const c = costOf(l); return c !== null && priceOf(l) < c && (
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5" dir="ltr">
+                        <button type="button" onClick={() => setQty(l.key, r2(l.qty - step))} className="flex h-10 w-10 items-center lg:h-9 lg:w-9 justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Minus className="h-4 w-4" /></button>
+                        <input data-qty="" aria-label={t('till.qty')} className="num h-10 w-20 rounded-btn lg:h-9 lg:w-16 border border-line text-center text-[17px] font-extrabold outline-none focus:border-brand" inputMode="decimal" value={String(l.qty)}
+                          onChange={(e) => { const v = Number(e.target.value.replace(',', '.')); if (!Number.isNaN(v)) setQty(l.key, weight || l.misc ? Math.round(v * 1000) / 1000 : Math.floor(v)) }} />
+                        <button type="button" onClick={() => setQty(l.key, r2(l.qty + step))} className="flex h-10 w-10 items-center lg:h-9 lg:w-9 justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Plus className="h-4 w-4" /></button>
+                        {weight && <span className="text-[12px] font-bold text-mute">{t('unit.kg')}</span>}
+                        <button type="button" onClick={() => setQty(l.key, 0)} className="rounded-btn p-1.5 text-mute hover:bg-bad-tint hover:text-bad" aria-label={t('common.remove')}><X className="h-4 w-4" /></button>
+                      </div>
+                      </div>
+                      {(() => { const c = costOf(l); return c !== null && priceOf(l) < c && (
                             <div className="mt-1"><Badge tone="bad">{t('till.below_cost', { cost: money(c) })}</Badge></div>
                           ) })()}
-                        </div>
-                        <div className="num text-[15px] font-extrabold text-ink">{money(r2(l.qty * priceOf(l)), false)}</div>
-                      </div>
-                      <div className="mt-1.5 flex items-center gap-2" dir="ltr">
-                        <button type="button" onClick={() => setQty(l.key, r2(l.qty - step))} className="flex h-10 w-10 items-center justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Minus className="h-4 w-4" /></button>
-                        <input data-qty="" aria-label={t('till.qty')} className="num h-10 w-20 rounded-btn border border-line text-center text-[17px] font-extrabold outline-none focus:border-brand" inputMode="decimal" value={String(l.qty)}
-                          onChange={(e) => { const v = Number(e.target.value.replace(',', '.')); if (!Number.isNaN(v)) setQty(l.key, weight || l.misc ? Math.round(v * 1000) / 1000 : Math.floor(v)) }} />
-                        <button type="button" onClick={() => setQty(l.key, r2(l.qty + step))} className="flex h-10 w-10 items-center justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Plus className="h-4 w-4" /></button>
-                        {weight && <span className="text-[12px] font-bold text-mute">{t('unit.kg')}</span>}
-                        <button type="button" onClick={() => setQty(l.key, 0)} className="ms-auto rounded-btn p-1.5 text-mute hover:bg-bad-tint hover:text-bad" aria-label={t('common.remove')}><X className="h-4 w-4" /></button>
-                      </div>
                     </li>
                   )
                 })}

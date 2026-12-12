@@ -197,6 +197,7 @@ export const STEER: Record<string, Row> = {
   'todo.report_ready.one': ['Rapport à envoyer', 'تقرير للإرسال', 'Report to send'],
 
   // ── Round 3: the dashboard's stock alerts ──
+  'dash3.min_with_total': ['seuil {n} · {total} avec la réserve', 'الحد {n} · {total} مع المخزن', 'alert at {n} · {total} with the store room'],
   'dash3.more_alerts': ['+ {n} autres', 'منتجات أخرى: {n}', '+ {n} more'],
   'dash3.more_alerts.one': ['+ 1 autre', '+ منتج آخر', '+ 1 more'],
   'dash3.more_alerts.two': ['+ 2 autres', '+ منتجان آخران', '+ 2 more'],

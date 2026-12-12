@@ -82,8 +82,9 @@ export default function Dashboard() {
         <Panel title={t('dash.stock_alerts')} icon={<PackageX className="h-4 w-4 text-bad" />} action={{ label: t('dash.see_stock'), go: () => go('stock') }} empty={t('dash.stock_fine')}
           head={<div className="flex flex-wrap gap-2 px-4 pt-3"><Badge tone="bad">{t('dash.n_out', { n: d.stock.out })}</Badge><Badge tone="warn">{t('dash.n_low', { n: d.stock.low })}</Badge>{d.stock.value != null && <Badge tone="brand">{t('stock.value')} {money(d.stock.value)}</Badge>}</div>}
           rows={(d.stock.alerts as any[]).map((a, i) => ({
-            key: i, main: nm(a), sub: t('dash.min', { n: qty(a.min_stock, a.unit) }),
-            value: qty(a.total, a.unit), badge: <Badge tone={a.total <= 0 ? 'bad' : 'warn'}>{a.total <= 0 ? t('stock.level_out') : t('stock.level_low')}</Badge> }))}
+            key: i, main: nm(a),
+            sub: a.shelf != null && Number(a.shelf) < Number(a.total) ? t('dash3.min_with_total', { n: qty(a.min_stock, a.unit), total: qty(a.total, a.unit) }) : t('dash.min', { n: qty(a.min_stock, a.unit) }),
+            value: qty(a.shelf != null && Number(a.shelf) < Number(a.total) ? Math.max(Number(a.shelf), 0) : a.total, a.unit), badge: <Badge tone={a.total <= 0 ? 'bad' : 'warn'}>{a.total <= 0 ? t('stock.level_out') : t('stock.level_low')}</Badge> }))}
           foot={Number(d.stock.out) + Number(d.stock.low) > (d.stock.alerts as any[]).length
             ? <button type="button" onClick={() => go('stock')} className="block w-full border-t border-line px-4 py-2.5 text-start text-[13px] font-bold text-brand hover:bg-panel/60" data-more-alerts>
                 {t('dash3.more_alerts', { n: Number(d.stock.out) + Number(d.stock.low) - (d.stock.alerts as any[]).length })}

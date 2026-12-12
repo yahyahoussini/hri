@@ -45,10 +45,10 @@ export const BASE: Record<string, Row> = {
   'shell.no_access_sub': ['Le propriétaire peut vous y donner accès dans Équipe & accès.', 'يمكن للمالك أن يمنحك الصلاحية من «الفريق والصلاحيات».', 'The owner can give you access in Team & access.'],
 
   // ── Start-up ──
-  'boot.title': ['Préparation du magasin de démonstration', 'تجهيز المتجر التجريبي', 'Preparing the demo shop'],
-  'boot.engine': ['Démarrage de la base de données', 'تشغيل قاعدة البيانات', 'Starting the database'],
-  'boot.schema': ['Installation des règles de gestion', 'تثبيت قواعد التسيير', 'Installing the business rules'],
-  'boot.data': ['Remplissage du magasin', 'ملء المتجر بالبيانات', 'Filling the shop'],
+  'boot.title': ['Ouverture de HRI', 'جارٍ فتح البرنامج', 'Starting HRI'],
+  'boot.engine': ['Ouverture de vos données', 'فتح بياناتكم', 'Opening your data'],
+  'boot.schema': ['Vérification du programme', 'التحقق من البرنامج', 'Checking the program'],
+  'boot.data': ['Préparation du magasin', 'تجهيز المتجر', 'Getting the shop ready'],
   'boot.failed': ['Le démarrage a échoué.', 'تعذّر التشغيل.', 'Start-up failed.'],
 
   // ── Sign-in ──
