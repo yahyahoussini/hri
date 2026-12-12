@@ -5,8 +5,10 @@ import type { Row } from '../../../src/lib/dict/base'
 import { CORE, ERRORS } from './core'
 import { CLIENTS } from './clients'
 import { MORE } from './more'
+import { AUTO } from './auto'
+import { TEMPLATE_IDS, TEMPLATES } from '../lib/links'
 
-export const TEXTS: Record<string, Row> = { ...CORE, ...ERRORS, ...CLIENTS, ...MORE }
+export const TEXTS: Record<string, Row> = { ...CORE, ...ERRORS, ...CLIENTS, ...MORE, ...AUTO }
 addTexts(TEXTS)
 
 const actions = [
@@ -16,18 +18,19 @@ const actions = [
   'device.added', 'device.changed', 'device.removed', 'consent.recorded', 'consent.withdrawn',
   'backup.received', 'backup.shop_linked', 'backup.handed_back', 'backup.opened', 'backup.removed',
   'key.made', 'key.replaced', 'key.resealed', 'settings.changed', 'export.made', 'stoplist.published', 'demo.loaded', 'demo.removed',
+  'offer.saved', 'offer.removed', 'settings.messages', 'message.sent', 'activation.asked',
 ]
 
 /** Prefix → the codes that can follow it on screen. */
 export const FAMILIES: Record<string, string[]> = {
   'bo.act.': actions,
-  'bo.family.': ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo'],
+  'bo.family.': ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message', 'activation'],
   'bo.state.': ['trial', 'trial_ended', 'active', 'grace', 'ended', 'stopped', 'lost'],
   'bo.kind.': ['trial', 'monthly', 'yearly', 'lifetime'],
   'bo.part.': ['credit', 'stock', 'purchases', 'charges', 'staff', 'reports', 'backup'],
   'bo.role.': ['owner', 'sales', 'support'],
   'bo.role_desc.': ['owner', 'sales', 'support'],
-  'bo.nav.': ['today', 'clients', 'licences', 'money', 'backups', 'analytics', 'access', 'journal', 'safety'],
+  'bo.nav.': ['today', 'clients', 'licences', 'money', 'backups', 'analytics', 'access', 'journal', 'safety', 'setup'],
   'bo.first.step_': ['account', 'key', 'config'],
   'bo.todo.': ['collect', 'call', 'renew', 'convert', 'make_code', 'send_code', 'ask_backup'],
   'bo.client.': ['shop_name', 'owner_name', 'phone', 'whatsapp', 'email', 'city', 'address', 'ice'],
@@ -40,4 +43,15 @@ export const FAMILIES: Record<string, string[]> = {
   'bo.sent.': ['whatsapp', 'email', 'file', 'print', 'copy', 'hand'],
   'bo.stop.': ['unpaid', 'moved', 'mistake', 'ended', 'other'],
   'bo.settings.': ['seller_name', 'seller_phone', 'seller_whatsapp', 'seller_email', 'trial_days', 'auto_lock_minutes', 'keep_backups'],
+  'bo.lang.': ['fr', 'ar', 'en'],
+  'bo.new.step_': ['who', 'what', 'devices'],
+  'bo.new.link_': ['usb', 'serial', 'browser'],
+  'bo.new.': ['drawer', 'scanner', 'card'],
+  'bo.setup.': ['biz_name', 'biz_ice', 'biz_address', 'biz_phone', 'sign_idle_minutes', 'due_days', 'trial_warn_days', 'backup_days'],
+  'bo.tpl.': TEMPLATE_IDS,
+  'bo.tpl_subject.': TEMPLATE_IDS,
+  'bo.tplname.': TEMPLATE_IDS,
+  'bo.blank.': [...new Set(Object.values(TEMPLATES).flat())],
+  'bo.due.k.': ['renew_paid', 'to_make', 'unsent', 'late', 'ending', 'grace', 'trial', 'backup'],
+  'bo.due.d.': ['ending', 'grace', 'trial'],
 }

@@ -94,8 +94,10 @@ export const CORE: Record<string, Row> = {
   'bo.config.explain': ['Ou bien : le programme lit hri-config.json à côté de son index.html. Il y trouve vos clés publiques, vos coordonnées et la durée de l’essai. Déposez-le avec le programme sur votre hébergement.', 'أو: يقرأ البرنامج ملف hri-config.json الموجود بجانب index.html. فيه مفاتيحك العامة ومعلومات الاتصال بك ومدة التجربة. ارفعه مع البرنامج إلى الاستضافة.', 'Or: the program reads hri-config.json next to its index.html. It holds your public keys, your contact details and the trial length. Upload it with the program to your hosting.'],
   'bo.config.download': ['Télécharger hri-config.json', 'نزّل hri-config.json', 'Download hri-config.json'],
 
-  'bo.sign.hint': ['La clé reste ouverte {n} minutes, puis la phrase est redemandée.', 'يبقى المفتاح مفتوحًا {n} دقائق، ثم تُطلب العبارة من جديد.', 'The key stays open {n} minutes, then the passphrase is asked again.'],
-  'bo.sign.open': ['Clé ouverte (elle se referme après {n} minutes).', 'المفتاح مفتوح (يُغلق بعد {n} دقائق).', 'Key open (it closes after {n} minutes).'],
+  'bo.sign.hint': ['Tapée une fois : la clé reste ouverte tant que vous signez, et se referme après {n} minutes sans signer.', 'تُكتب مرة واحدة: يبقى المفتاح مفتوحًا ما دمت توقّع، ويُغلق بعد مرور {n} دقيقة دون توقيع.', 'Typed once: the key stays open while you sign, and closes after {n} minutes without signing.'],
+  'bo.sign.hint.one': ['Tapée une fois : la clé reste ouverte tant que vous signez, et se referme après 1 minute sans signer.', 'تُكتب مرة واحدة: يبقى المفتاح مفتوحًا ما دمت توقّع، ويُغلق بعد دقيقة واحدة دون توقيع.', 'Typed once: the key stays open while you sign, and closes after 1 minute without signing.'],
+  'bo.sign.open': ['Clé ouverte (elle se referme après {n} minutes sans signer).', 'المفتاح مفتوح (يُغلق بعد مرور {n} دقيقة دون توقيع).', 'Key open (it closes after {n} minutes without signing).'],
+  'bo.sign.open.one': ['Clé ouverte (elle se referme après 1 minute sans signer).', 'المفتاح مفتوح (يُغلق بعد دقيقة واحدة دون توقيع).', 'Key open (it closes after 1 minute without signing).'],
 
   'bo.common.cancel': ['Annuler', 'إلغاء', 'Cancel'],
   'bo.common.close': ['Fermer', 'إغلاق', 'Close'],

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HriError } from '../../src/lib/api'
 import { useI18n } from '../../src/lib/i18n'
 import { Note, Spinner } from '../../src/ui/kit'
-import { forgetKey } from './lib/signing'
+import { forgetKey, setIdleMinutes } from './lib/signing'
 import { call, openStore } from './lib/store'
 import './texts'
 import { PAGE_RIGHT, SessionCtx, type Me, type Page, type Session } from './ui/bits'
@@ -21,6 +21,7 @@ import { Analytics } from './screens/Analytics'
 import { Access } from './screens/Access'
 import { Journal } from './screens/Journal'
 import { Safety } from './screens/Safety'
+import { Setup } from './screens/Setup'
 
 const LAST_EMAIL = 'hri.bo.email'
 const rememberEmail = (e: string) => { try { localStorage.setItem(LAST_EMAIL, e) } catch { /* private window */ } }
@@ -62,6 +63,8 @@ export default function App() {
     setPage({ page: 'today', param: null })
     setBoot('in')
   }, [])
+
+  useEffect(() => { if (me) setIdleMinutes(me.sign_idle_minutes) }, [me])
 
   // The automatic lock: after the minutes set in the settings with nothing touched.
   useEffect(() => {
@@ -119,6 +122,7 @@ export default function App() {
         {current === 'access' && <Access />}
         {current === 'journal' && <Journal />}
         {current === 'safety' && <Safety />}
+        {current === 'setup' && <Setup />}
       </Frame>
     </SessionCtx.Provider>
   )

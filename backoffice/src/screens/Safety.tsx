@@ -12,7 +12,7 @@ import { ConfirmBox, Line, PassInput, SectionTitle, useBo, type Row } from '../u
 import { ConfigFile, KeySetup } from '../ui/KeySetup'
 import { ExamplesButton } from './Today'
 
-function ExportBox({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function ExportBox({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { t } = useI18n()
   const s = useBo()
   const act = useAction()

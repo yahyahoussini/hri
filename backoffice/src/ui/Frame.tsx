@@ -1,10 +1,11 @@
 // The frame around every screen: a dark side menu on a computer, a top bar and a drawer on a phone,
 // and the warnings that must stay in view (demonstration key, no key yet, safety copy too old).
-import { useState, type ReactNode } from 'react'
-import { BarChart3, BookText, CalendarCheck, DatabaseBackup, KeyRound, Lock, Menu, ShieldCheck, Users, Wallet, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Settings, BarChart3, BookText, CalendarCheck, DatabaseBackup, KeyRound, Lock, Menu, ShieldCheck, Users, Wallet, X, type LucideIcon } from 'lucide-react'
 import { useI18n } from '../../../src/lib/i18n'
 import type { Lang } from '../../../src/lib/types'
 import { cx } from '../../../src/ui/kit'
+import { forgetKey, keyIsOpen, watchKey } from '../lib/signing'
 import { PAGE_RIGHT, useBo, type Page } from './bits'
 import { MyPassphrase } from '../screens/Access'
 
@@ -17,6 +18,7 @@ const NAV: Array<{ id: Page; icon: LucideIcon }> = [
   { id: 'analytics', icon: BarChart3 },
   { id: 'access', icon: ShieldCheck },
   { id: 'journal', icon: BookText },
+  { id: 'setup', icon: Settings },
   { id: 'safety', icon: Lock },
 ]
 
@@ -91,6 +93,27 @@ function Who({ onPass }: { onPass: () => void }) {
   )
 }
 
+/** While the signing key is open: a line that says so, and the button that closes it at once. */
+function KeyOpen() {
+  const { t } = useI18n()
+  const s = useBo()
+  const [open, setOpen] = useState(keyIsOpen)
+  useEffect(() => {
+    const stop = watchKey(() => setOpen(keyIsOpen()))
+    const timer = setInterval(() => setOpen(keyIsOpen()), 15_000)
+    return () => { stop(); clearInterval(timer) }
+  }, [])
+  if (!open) return null
+  return (
+    <div className="no-print flex flex-wrap items-center justify-center gap-2 border-b border-ok/30 bg-ok-tint px-4 py-1.5 text-[13px] font-semibold text-ok">
+      {t('bo.key.open_now', { n: s.me.sign_idle_minutes })}
+      <button type="button" className="inline-flex items-center gap-1 rounded-btn px-2 py-0.5 font-bold underline" onClick={forgetKey}>
+        <Lock className="h-3.5 w-3.5" />{t('bo.key.close_now')}
+      </button>
+    </div>
+  )
+}
+
 export function Frame({ current, children }: { current: Page; children: ReactNode }) {
   const { t, date } = useI18n()
   const s = useBo()
@@ -122,11 +145,12 @@ export function Frame({ current, children }: { current: Page; children: ReactNod
           </div>
         )}
         {s.me.export_due && (
-          <div className="no-print border-b border-line bg-panel px-4 py-2 text-center text-[13px] font-semibold text-body">
+          <div className="no-print border-b border-bad/30 bg-bad-tint px-4 py-2 text-center text-[13px] font-bold text-bad">
             {s.me.last_export_at ? t('bo.frame.export_old', { date: date(s.me.last_export_at) }) : t('bo.frame.export_never')}{' '}
-            <button type="button" className="font-bold text-brand underline" onClick={() => s.go('safety')}>{t('bo.frame.export_go')}</button>
+            <button type="button" className="font-bold underline" onClick={() => s.go('safety')}>{t('bo.frame.export_go')}</button>
           </div>
         )}
+        <KeyOpen />
         <main className="mx-auto max-w-[1300px] px-4 pb-16 pt-5 sm:px-6">{children}</main>
       </div>
 

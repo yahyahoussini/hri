@@ -4,13 +4,18 @@ import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useI18n } from '../../../src/lib/i18n'
 import { Badge, Button, cx, Field, Modal, useAction } from '../../../src/ui/kit'
 
-export type Page = 'today' | 'clients' | 'client' | 'licences' | 'money' | 'backups' | 'analytics' | 'access' | 'journal' | 'safety'
+export type Page = 'today' | 'clients' | 'client' | 'licences' | 'money' | 'backups' | 'analytics' | 'access' | 'journal' | 'safety' | 'setup'
 
 export interface Me {
   id: string; name: string; email: string; role: 'owner' | 'sales' | 'support'; rights: string[]
   auto_lock_minutes: number; has_key: boolean; demo_key: boolean; demo_loaded: boolean
   seller: { name: string | null; phone: string | null; whatsapp: string | null; email: string | null }
   export_due: boolean; last_export_at: string | null
+  shop_url: string | null
+  biz: { name: string | null; ice: string | null; address: string | null; phone: string | null }
+  biz_own: { name: string | null; ice: string | null; address: string | null; phone: string | null }
+  sign_idle_minutes: number; due_days: number; trial_warn_days: number; backup_days: number
+  templates: Partial<Record<string, Partial<Record<'fr' | 'ar' | 'en', string>>>>
 }
 
 export interface Session {
@@ -146,7 +151,7 @@ export function PassInput({ value, onChange, autoFocus, name }: { value: string;
 /** Which right opens which page. */
 export const PAGE_RIGHT: Record<Page, string> = {
   today: 'clients.read', clients: 'clients.read', client: 'clients.read', licences: 'licences', money: 'money',
-  backups: 'backups.read', analytics: 'analytics', access: 'accounts', journal: 'journal', safety: 'settings',
+  backups: 'backups.read', analytics: 'analytics', access: 'accounts', journal: 'journal', safety: 'settings', setup: 'settings',
 }
 
 export const PARTS = ['credit', 'stock', 'purchases', 'charges', 'staff', 'reports', 'backup'] as const

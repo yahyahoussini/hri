@@ -4,8 +4,11 @@ import { Plus, Search, Users } from 'lucide-react'
 import { useI18n } from '../../../src/lib/i18n'
 import { Button, Card, Empty, PageHead, Refused, Spinner, useLoad } from '../../../src/ui/kit'
 import { ContractLine, KINDS, StateBadge, TodoBadge, TODOS, useBo, type Row } from '../ui/bits'
-import { ClientForm } from './ClientFile'
+import { NewClient } from './NewClient'
 import { ExamplesButton } from './Today'
+
+/** Rows drawn at first: with hundreds of clients, the rest comes on demand (search finds them all). */
+const PAGE = 100
 
 const STATE_FILTERS = ['trial', 'active', 'grace', 'ended', 'stopped', 'lost'] as const
 
@@ -21,6 +24,7 @@ export function Clients() {
   const [late, setLate] = useState(false)
   const [adding, setAdding] = useState(s.param === 'new')
   const [typed, setTyped] = useState('')
+  const [shown, setShown] = useState(PAGE)
   useEffect(() => { const h = setTimeout(() => setQ(typed), 200); return () => clearTimeout(h) }, [typed])
 
   const filter = { q, state, city, kind, todo, ending, late }
@@ -78,7 +82,7 @@ export function Clients() {
               </tr>
             </thead>
             <tbody>
-              {d.clients.map((c: Row) => (
+              {d.clients.slice(0, shown).map((c: Row) => (
                 <tr key={c.id} className="cursor-pointer border-b border-line last:border-b-0 hover:bg-panel/60" onClick={() => s.go('client', c.id)}>
                   <td className="px-4 py-2.5">
                     <button type="button" className="text-start font-bold text-ink hover:text-brand" onClick={(e) => { e.stopPropagation(); s.go('client', c.id) }}>{c.shop_name}</button>
@@ -93,9 +97,14 @@ export function Clients() {
               ))}
             </tbody>
           </table>
+          {d.clients.length > shown && (
+            <button type="button" className="w-full border-t border-line py-2.5 text-[13px] font-bold text-brand" onClick={() => setShown(shown + PAGE * 4)}>
+              {t('bo.today.more', { n: d.clients.length - shown })}
+            </button>
+          )}
         </Card>
       )}
-      {adding && <ClientForm onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); s.go('client', id) }} />}
+      {adding && <NewClient onClose={() => { setAdding(false); list.reload() }} onOpen={(id) => { setAdding(false); s.go('client', id) }} />}
     </div>
   )
 }
