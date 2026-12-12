@@ -3,7 +3,7 @@
 // database at once, so a count can go on over several days and on several devices, then be applied.
 import { useRef, useState } from 'react'
 import { ClipboardCheck, ClipboardList, History, Play, ScanLine, Search, Trash2 } from 'lucide-react'
-import { newId, rpc } from '../../lib/api'
+import { HriError, newId, rpc } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { useScanner } from '../../lib/scanner'
 import { useSession } from '../../lib/session'
@@ -29,23 +29,41 @@ export function CountTab() {
   const drafts: any[] = list.data?.drafts ?? []
   const history: any[] = list.data?.history ?? []
 
-  const start = () => run(async () => {
-    const r = await rpc('start_count_draft', { p_org: s.org, p_draft: { id: startId.current, warehouse_id: wh, family_id: fam || null, note } })
-    startId.current = newId()
-    setNote('')
-    setOpen(r.id)
-  })
+  // A count already open over the same products (same place; the same family, or every product on either side).
+  const [busyWith, setBusyWith] = useState<any | null>(null)
+  const overlapping = (place: string, family: string) => drafts.find((d) => d.warehouse_id === place && (!d.family_id || !family || d.family_id === family))
+
+  const start = () => {
+    const open = overlapping(wh, fam)
+    if (open) { setBusyWith(open); return }
+    return run(async () => {
+      try {
+        const r = await rpc('start_count_draft', { p_org: s.org, p_draft: { id: startId.current, warehouse_id: wh, family_id: fam || null, note } })
+        startId.current = newId()
+        setNote('')
+        setOpen(r.id)
+      } catch (e) {
+        // Started meanwhile on another device: offer that one.
+        if (e instanceof HriError && e.code === 'count_already_open' && e.detail?.id) {
+          list.reload()
+          setBusyWith({ id: e.detail.id, warehouse_name: e.detail.warehouse, family_name: e.detail.family ?? null })
+          throw new HriError('cancelled')
+        }
+        throw e
+      }
+    })
+  }
 
   if (open) return <CountSheet id={open} onClose={() => { setOpen(null); list.reload() }} />
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="p-4">
           <div className="mb-1 text-[15px] font-extrabold text-ink">{t('count.start_title')}</div>
           <p className="mb-3 text-[13px] text-body">{t('count.start_sub')}</p>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (wh) void start() }}>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label={t('stock.warehouse')}>
                 <select className="input" value={wh} onChange={(e) => setWh(e.target.value)}>
                   {places.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
@@ -87,23 +105,23 @@ export function CountTab() {
         {list.error ? <Refused error={list.error} /> : list.loading && !list.data ? <Spinner /> : history.length === 0
           ? <Empty icon={<History className="h-5 w-5" />} title={t('count.no_history')} />
           : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px]">
+            <div className="overflow-x-auto" data-scroll="table">
+              <table className="w-full sm:min-w-[620px]">
                 <thead><tr>
                   <th className="th">{t('common.date')}</th><th className="th">{t('stock.warehouse')}</th>
-                  <th className="th text-end">{t('count.lines')}</th><th className="th text-end">{t('count.gaps')}</th>
-                  {history.some((h) => h.value_gap != null) && <th className="th text-end">{t('count.value_gap')}</th>}
-                  <th className="th">{t('stock.by')}</th>
+                  <th className="th hidden text-end sm:table-cell">{t('count.lines')}</th><th className="th text-end">{t('count.gaps')}</th>
+                  {history.some((h) => h.value_gap != null) && <th className="th hidden text-end sm:table-cell">{t('count.value_gap')}</th>}
+                  <th className="th hidden sm:table-cell">{t('stock.by')}</th>
                 </tr></thead>
                 <tbody>
                   {history.map((h) => (
                     <tr key={h.id} className="row cursor-pointer hover:bg-brand-tint/40" onClick={() => setPast(h)}>
                       <td className="td num whitespace-nowrap text-body">{date(h.created_at, true)}</td>
                       <td className="td"><div className="font-bold">{h.warehouse_name}</div>{h.note && <div className="text-[12px] text-body">{h.note}</div>}</td>
-                      <td className="td num text-end">{h.lines}</td>
+                      <td className="td num hidden text-end sm:table-cell">{h.lines}</td>
                       <td className="td num text-end">{Number(h.gaps) > 0 ? <Badge tone="warn">{h.gaps}</Badge> : <Badge tone="ok">0</Badge>}</td>
-                      {history.some((x) => x.value_gap != null) && <td className={cx('td num text-end font-bold', Number(h.value_gap) < 0 ? 'text-bad' : 'text-ink')}>{h.value_gap == null ? '—' : money(h.value_gap)}</td>}
-                      <td className="td text-body">{h.by_name ?? '—'}</td>
+                      {history.some((x) => x.value_gap != null) && <td className={cx('td num hidden text-end font-bold sm:table-cell', Number(h.value_gap) < 0 ? 'text-bad' : 'text-ink')}>{h.value_gap == null ? '—' : money(h.value_gap)}</td>}
+                      <td className="td hidden text-body sm:table-cell">{h.by_name ?? '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -112,11 +130,28 @@ export function CountTab() {
           )}
       </Card>
       {past && <PastCount count={past} onClose={() => setPast(null)} />}
+      {busyWith && (
+        <Modal title={t('count.already_open')} onClose={() => setBusyWith(null)}
+          footer={<>
+            <Button variant="ghost" onClick={() => setBusyWith(null)}>{t('common.cancel')}</Button>
+            <Button autoFocus icon={<Play className="h-4 w-4" />} onClick={() => { const id = busyWith.id; setBusyWith(null); setOpen(id) }}>{t('count.continue_open')}</Button>
+          </>}>
+          <p className="text-[14px] text-body">{t('count.already_open_sub', { count: `${busyWith.warehouse_name ?? ''} · ${busyWith.family_name ?? t('count.every_product')}` })}</p>
+        </Modal>
+      )}
     </div>
   )
 }
 
 type View = 'left' | 'done' | 'gaps' | 'all'
+
+/** The product's own barcode; a product known only by its pack's code shows that code with what the pack holds. */
+function CodeOf({ p }: { p: any }) {
+  const own: string | null = p.barcode ?? (p.codes as any[]).find((c) => Number(c.units) === 1)?.barcode ?? null
+  const pack = own ? null : (p.codes as any[])[0]
+  if (!own && !pack) return null
+  return <div className="num text-[12px] text-body" dir="ltr" data-code={own ?? pack.barcode}>{own ?? `${pack.barcode} ×${Number(pack.units)}`}</div>
+}
 
 function CountSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const { t, money, qty, nm } = useI18n()
@@ -201,7 +236,7 @@ function CountSheet({ id, onClose }: { id: string; onClose: () => void }) {
       </div>
       {!isOpen && <Note tone="warn">{t('err.count_closed')}</Note>}
       {isOpen && !s.can('stock.manage') && <Note tone="brand">{t('count.apply_by_manager')}</Note>}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Stat tone="brand" label={t('count.counted')} value={`${done.length} / ${products.length}`} sub={t('count.left', { n: products.length - done.length })} />
         <Stat label={t('count.gaps')} value={gaps.length} sub={t('count.gaps_sub')} />
         {seeCost
@@ -230,24 +265,24 @@ function CountSheet({ id, onClose }: { id: string; onClose: () => void }) {
         {shown.length === 0 ? (
           <Empty icon={<ScanLine className="h-5 w-5" />} title={view === 'left' && !needle ? t('count.all_counted') : t('stock.none')} sub={isOpen ? t('count.scan_sub') : undefined} />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px]">
+          <div className="overflow-x-auto" data-scroll="table">
+            <table className="w-full sm:min-w-[640px]">
               <thead><tr>
                 <th className="th">{t('stock.product')}</th>
                 <th className="th text-end">{t('stock.in_system')}</th>
                 <th className="th text-end">{t('stock.counted')}</th>
                 <th className="th text-end">{t('count.gap')}</th>
-                {seeCost && <th className="th text-end">{t('count.value')}</th>}
+                {seeCost && <th className="th hidden text-end md:table-cell">{t('count.value')}</th>}
               </tr></thead>
               <tbody>
                 {shown.slice(0, MAX_ROWS).map((p, i) => {
                   const gap = gapOf(p)
                   return (
                     <tr key={p.id} className="row">
-                      <td className="td"><div className="font-bold">{nm(p)}</div>{p.codes[0] && <div className="num text-[12px] text-body" dir="ltr">{p.codes[0].barcode}</div>}</td>
+                      <td className="td"><div className="font-bold">{nm(p)}</div><CodeOf p={p} /></td>
                       <td className="td num text-end text-body">{qty(p.expected_qty, p.unit)}</td>
                       <td className="td text-end">
-                        <input className="input num ms-auto w-28 text-end font-bold" dir="ltr" inputMode="decimal" data-count-row={i} disabled={!isOpen}
+                        <input className="input num ms-auto w-20 text-end font-bold sm:w-28" dir="ltr" inputMode="decimal" data-count-row={i} disabled={!isOpen}
                           aria-label={t('count.qty_of', { product: nm(p) })}
                           value={typed[p.id] ?? (p.counted_qty == null ? '' : String(p.counted_qty))}
                           onChange={(e) => setTyped((x) => ({ ...x, [p.id]: e.target.value }))}
@@ -261,7 +296,7 @@ function CountSheet({ id, onClose }: { id: string; onClose: () => void }) {
                       <td className={cx('td num text-end font-bold', gap == null ? 'text-mute' : gap < 0 ? 'text-bad' : gap > 0 ? 'text-ok' : 'text-body')} dir="ltr">
                         {gap == null ? '—' : gap === 0 ? '0' : `${gap > 0 ? '+' : '−'}${qty(Math.abs(gap), p.unit)}`}
                       </td>
-                      {seeCost && <td className={cx('td num text-end', gap != null && gap < 0 ? 'text-bad' : 'text-body')}>{gap == null || gap === 0 ? '—' : money(gap * Number(p.cost_price ?? 0))}</td>}
+                      {seeCost && <td className={cx('td num hidden text-end md:table-cell', gap != null && gap < 0 ? 'text-bad' : 'text-body')}>{gap == null || gap === 0 ? '—' : money(gap * Number(p.cost_price ?? 0))}</td>}
                     </tr>
                   )
                 })}
@@ -330,7 +365,7 @@ function PastCount({ count, onClose }: { count: any; onClose: () => void }) {
     <Modal wide title={t('count.past_title', { place: count.warehouse_name })} sub={`${date(count.created_at, true)} · ${count.by_name ?? '—'}`} onClose={onClose}
       footer={<Button variant="ghost" onClick={onClose}>{t('common.back')}</Button>}>
       {one.error ? <Refused error={one.error} /> : one.loading && !one.data ? <Spinner /> : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" data-scroll="table">
           <table className="w-full min-w-[540px]">
             <thead><tr>
               <th className="th">{t('stock.product')}</th><th className="th text-end">{t('stock.in_system')}</th>

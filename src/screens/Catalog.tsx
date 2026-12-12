@@ -56,14 +56,15 @@ export function ProductsTab({ reloadKey = 0 }: { reloadKey?: number }) {
           {canEdit && <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setEdit({ product: {} })}>{t('stock.new_product')}</Button>}
         </div>
         {list.error ? <Refused error={list.error} /> : list.loading && !list.data ? <Spinner /> : rows.length === 0 ? <Empty icon={<Package className="h-5 w-5" />} title={t('stock.none')} sub={canEdit ? t('catalog.scan_hint') : undefined} /> : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px]">
+          <div className="overflow-x-auto" data-scroll="table">
+            {/* On a phone: the name, the retail price and the stock; the other prices go under the name. */}
+            <table className="w-full sm:min-w-[760px]">
               <thead><tr>
                 <th className="th">{t('stock.product')}</th>
-                <th className="th text-end">{t('level.detail')}</th><th className="th text-end">{t('level.demi_gros')}</th><th className="th text-end">{t('level.gros')}</th>
-                {seeCost && <th className="th text-end">{t('catalog.cost')}</th>}
+                <th className="th text-end">{t('level.detail')}</th><th className="th hidden text-end sm:table-cell">{t('level.demi_gros')}</th><th className="th hidden text-end sm:table-cell">{t('level.gros')}</th>
+                {seeCost && <th className="th hidden text-end sm:table-cell">{t('catalog.cost')}</th>}
                 {seeStock && <th className="th text-end">{t('stock.total')}</th>}
-                <th className="th">{t('catalog.packs')}</th>
+                <th className="th hidden md:table-cell">{t('catalog.packs')}</th>
               </tr></thead>
               <tbody>
                 {shown.map((p) => (
@@ -71,13 +72,14 @@ export function ProductsTab({ reloadKey = 0 }: { reloadKey?: number }) {
                     <td className="td"><div className="font-bold">{nm(p)}{!p.is_active && <Badge className="ms-2">{t('catalog.retired')}</Badge>}</div>
                       <div className="text-[12px] text-body">{p.family_name}{p.barcodes?.[0]
                         ? <span className="num" dir="ltr"> · {p.barcodes[0]}{p.barcodes.length > 1 ? ` +${p.barcodes.length - 1}` : ''}</span>
-                        : <Badge tone="warn" className="ms-1">{t('catalog.no_code')}</Badge>}</div></td>
-                    <td className="td num text-end font-bold">{money(p.price_detail, false)}</td>
-                    <td className="td num text-end">{p.price_demi_gros == null ? '—' : money(p.price_demi_gros, false)}</td>
-                    <td className="td num text-end">{p.price_gros == null ? '—' : money(p.price_gros, false)}</td>
-                    {seeCost && <td className="td num text-end text-body">{p.cost_price == null ? '—' : money(p.cost_price, false)}</td>}
-                    {seeStock && <td className="td num text-end">{p.track_stock ? qty(p.stock_total, p.unit) : '—'}</td>}
-                    <td className="td"><span className="flex flex-wrap gap-1">{(p.packagings as any[]).map((k) => <Badge key={k.id} tone="brand">{packLabel(nm(k), k.units)}</Badge>)}</span></td>
+                        : <Badge tone="warn" className="ms-1">{t('catalog.no_code')}</Badge>}</div>
+                      <div className="num text-[12px] text-body sm:hidden">{t('level.demi_gros')} {p.price_demi_gros == null ? '—' : money(p.price_demi_gros, false)} · {t('level.gros')} {p.price_gros == null ? '—' : money(p.price_gros, false)}</div></td>
+                    <td className="td num whitespace-nowrap text-end font-bold">{money(p.price_detail, false)}</td>
+                    <td className="td num hidden text-end sm:table-cell">{p.price_demi_gros == null ? '—' : money(p.price_demi_gros, false)}</td>
+                    <td className="td num hidden text-end sm:table-cell">{p.price_gros == null ? '—' : money(p.price_gros, false)}</td>
+                    {seeCost && <td className="td num hidden text-end text-body sm:table-cell">{p.cost_price == null ? '—' : money(p.cost_price, false)}</td>}
+                    {seeStock && <td className="td num whitespace-nowrap text-end">{p.track_stock ? qty(p.stock_total, p.unit) : '—'}</td>}
+                    <td className="td hidden md:table-cell"><span className="flex flex-wrap gap-1">{(p.packagings as any[]).map((k) => <Badge key={k.id} tone="brand">{packLabel(nm(k), k.units)}</Badge>)}</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -278,7 +280,7 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
           {wrongCheck && <div className="mt-3"><Note tone="warn">{t('catalog.code_check', { code: wrongCheck })}</Note></div>}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t('catalog.name')}><input ref={nameRef} className="input" value={f.name} onChange={(e) => set('name', e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !f.price_detail.trim()) { e.preventDefault(); priceRef.current?.focus() } }} /></Field>
           <Field label={t('catalog.name_ar')}><input className="input" dir="rtl" lang="ar" value={f.name_ar} onChange={(e) => set('name_ar', e.target.value)} /></Field>
@@ -343,7 +345,7 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
             onClick={() => setPacks((list) => [...list, { label: '', units: '', price_detail: '', price_demi_gros: '', price_gros: '', barcode: '' }])}>{t('catalog.add_pack')}</Button>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t('catalog.min_stock')} hint={t('catalog.min_stock_hint')}><input className="input num" dir="ltr" inputMode="decimal" value={f.min_stock} onChange={(e) => set('min_stock', e.target.value)} /></Field>
           {isNew && stockOn && (
             <div>

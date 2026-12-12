@@ -62,7 +62,8 @@ export default function Stock() {
   }, { enabled: !form && tab !== 'count' && tab !== 'labels' })
 
   return (
-    <div>
+    // min-w-0: nothing wide inside pushes the page sideways; wide tables scroll in their own box.
+    <div className="min-w-0 max-w-full">
       <PageHead kicker={t('stock.kicker')} title={t('nav.stock')} sub={stockOn ? t('stock.sub') : t('stock.sub_products')}
         actions={tabs.length > 1 ? <div className="max-w-full overflow-x-auto"><Seg value={tab} onChange={setTab} options={tabs} /></div> : undefined} />
       {tab === 'levels' && <Levels reloadKey={reloadKey} onNew={() => setForm({ product: {} })} />}
@@ -79,6 +80,17 @@ export default function Stock() {
 
 const LEVEL_TONE = { out: 'bad', low: 'warn', ok: 'ok' } as const
 type Filter = 'all' | 'low' | 'out'
+
+/** Low where the tills sell it while another place holds the rest: what the till shows, said in words. */
+const lowWhereSold = (p: any) => p.level === 'ok' && (p.shop_level === 'low' || p.shop_level === 'out')
+
+function LevelBadge({ p }: { p: any }) {
+  const { t, qty } = useI18n()
+  if (lowWhereSold(p)) {
+    return <Badge tone="warn" className="whitespace-normal">{p.shop_level === 'out' ? t('stock.shop_out', { qty: qty(p.other_qty, p.unit) }) : t('stock.shop_low', { qty: qty(p.other_qty, p.unit) })}</Badge>
+  }
+  return <Badge tone={LEVEL_TONE[p.level as keyof typeof LEVEL_TONE]}>{t(`stock.level_${p.level}`)}</Badge>
+}
 
 function Levels({ reloadKey, onNew }: { reloadKey: number; onNew: () => void }) {
   const { t, money, qty, nm } = useI18n()
@@ -100,11 +112,11 @@ function Levels({ reloadKey, onNew }: { reloadKey: number; onNew: () => void }) 
   const done = () => { setAdjust(null); setMove(null); setDetail(null); ov.reload() }
   return (
     <>
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {seeCost
           ? <Stat tone="brand" label={t('stock.value')} value={money(value)} sub={whs.length > 1 ? whs.map((w) => `${w.name} ${money(placeValue(w), false)}`).join(' · ') : t('stock.value_sub')} />
           : <Stat tone="brand" label={t('stock.products')} value={all.length} sub={t('stock.products_sub')} />}
-        <Stat label={t('stock.low')} value={all.filter((p) => p.level === 'low').length} sub={t('stock.low_sub')} />
+        <Stat label={t('stock.low')} value={all.filter((p) => p.level === 'low' || lowWhereSold(p)).length} sub={t('stock.low_sub')} />
         <Stat label={t('stock.out_title')} value={all.filter((p) => p.level === 'out').length} sub={t('stock.out_sub')} />
       </div>
       <Card className="overflow-hidden">
@@ -123,23 +135,25 @@ function Levels({ reloadKey, onNew }: { reloadKey: number; onNew: () => void }) 
         {ov.error ? <Refused error={ov.error} /> : ov.loading && !d ? <Spinner /> : products.length === 0 ? (
           <Empty icon={<Boxes className="h-5 w-5" />} title={t('stock.none')} />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px]">
+          <div className="overflow-x-auto" data-scroll="table">
+            {/* On a phone the places and the value step aside: each place's quantity goes under the name. */}
+            <table className="w-full sm:min-w-[720px]">
               <thead><tr>
                 <th className="th">{t('stock.product')}</th>
-                {whs.map((w) => <th key={w.id} className="th text-end">{w.name}</th>)}
+                {whs.map((w) => <th key={w.id} className="th hidden text-end sm:table-cell">{w.name}</th>)}
                 <th className="th text-end">{t('stock.total')}</th><th className="th">{t('stock.state')}</th>
-                {seeCost && <th className="th text-end">{t('stock.value')}</th>}
+                {seeCost && <th className="th hidden text-end md:table-cell">{t('stock.value')}</th>}
                 {canManage && <th className="th" />}
               </tr></thead>
               <tbody>
                 {products.map((p) => (
                   <tr key={p.id} className="row cursor-pointer hover:bg-brand-tint/40" onClick={() => setDetail(p)}>
-                    <td className="td"><div className="font-bold">{nm(p)}</div><div className="text-[12px] text-body">{p.family_name}{Number(p.min_stock) > 0 ? ` · ${t('stock.min_short', { n: qty(p.min_stock) })}` : ''}</div></td>
-                    {whs.map((w) => <td key={w.id} className={cx('td num text-end', Number(p.stock[w.id] ?? 0) <= 0 && 'text-mute')}>{qty(p.stock[w.id] ?? 0)}</td>)}
-                    <td className="td num text-end text-[15px] font-extrabold">{qty(p.stock_total, p.unit)}</td>
-                    <td className="td"><Badge tone={LEVEL_TONE[p.level as keyof typeof LEVEL_TONE]}>{t(`stock.level_${p.level}`)}</Badge></td>
-                    {seeCost && <td className="td num text-end text-body">{p.stock_value == null ? '—' : money(p.stock_value, false)}</td>}
+                    <td className="td"><div className="font-bold">{nm(p)}</div><div className="text-[12px] text-body">{p.family_name}{Number(p.min_stock) > 0 ? ` · ${t('stock.min_short', { n: qty(p.min_stock) })}` : ''}</div>
+                      {whs.length > 1 && <div className="text-[12px] text-body sm:hidden">{whs.map((w) => `${w.name} ${qty(p.stock[w.id] ?? 0)}`).join(' · ')}</div>}</td>
+                    {whs.map((w) => <td key={w.id} className={cx('td num hidden text-end sm:table-cell', Number(p.stock[w.id] ?? 0) <= 0 && 'text-mute')}>{qty(p.stock[w.id] ?? 0)}</td>)}
+                    <td className="td num whitespace-nowrap text-end text-[15px] font-extrabold">{qty(p.stock_total, p.unit)}</td>
+                    <td className="td"><LevelBadge p={p} /></td>
+                    {seeCost && <td className="td num hidden text-end text-body md:table-cell">{p.stock_value == null ? '—' : money(p.stock_value, false)}</td>}
                     {canManage && <td className="td"><span className="flex justify-end gap-1">
                       <button type="button" title={t('stock.adjust')} aria-label={t('stock.adjust')} className="rounded-btn p-2 text-body hover:bg-brand-tint hover:text-brand" onClick={(e) => { e.stopPropagation(); setAdjust(p) }}><SlidersHorizontal className="h-4 w-4" /></button>
                       {whs.length > 1 && <button type="button" title={t('stock.transfer')} aria-label={t('stock.transfer')} className="rounded-btn p-2 text-body hover:bg-brand-tint hover:text-brand" onClick={(e) => { e.stopPropagation(); setMove(p) }}><ArrowLeftRight className="h-4 w-4" /></button>}
@@ -217,8 +231,11 @@ function TransferStock({ product, warehouses, onClose, onDone }: { product: any;
   const { t, qty, nm } = useI18n()
   const s = useSession()
   const { busy, run } = useAction()
-  // Most transfers refill the shop from the depot, so that is the starting direction.
-  const depot = warehouses.find((w) => w.kind === 'depot') ?? warehouses[0]
+  // Most transfers refill the shop from the depot, so that is the starting direction, unless the depot holds none
+  // of it: then from the place that holds the most.
+  const held = (w: any) => Number(product.stock[w.id] ?? 0)
+  const anyDepot = warehouses.find((w) => w.kind === 'depot' && held(w) > 0)
+  const depot = anyDepot ?? [...warehouses].sort((a, b) => held(b) - held(a))[0]
   const [from, setFrom] = useState<string>(depot.id)
   const [to, setTo] = useState<string>((warehouses.find((w) => w.id !== depot.id) ?? warehouses[0]).id)
   const [amount, setAmount] = useState('')
@@ -258,25 +275,27 @@ function TransferStock({ product, warehouses, onClose, onDone }: { product: any;
 function MoveRows({ rows, withProduct }: { rows: any[]; withProduct: boolean }) {
   const { t, tt, qty, date, nm } = useI18n()
   return (
-    <div className="overflow-x-auto">
-      <table className={cx('w-full', withProduct ? 'min-w-[760px]' : 'min-w-[560px]')}>
+    <div className="overflow-x-auto" data-scroll="table">
+      {/* On a phone the place and the person go under the kind of movement. */}
+      <table className={cx('w-full', withProduct ? 'sm:min-w-[760px]' : 'sm:min-w-[560px]')}>
         <thead><tr>
           <th className="th">{t('common.date')}</th>
           {withProduct && <th className="th">{t('stock.product')}</th>}
           <th className="th">{t('stock.move_kind')}</th><th className="th text-end">{t('stock.qty')}</th>
-          <th className="th">{t('stock.warehouse')}</th><th className="th">{t('stock.by')}</th>
+          <th className="th hidden sm:table-cell">{t('stock.warehouse')}</th><th className="th hidden sm:table-cell">{t('stock.by')}</th>
         </tr></thead>
         <tbody>
           {rows.map((m) => (
             <tr key={m.id} className="row">
-              <td className="td num whitespace-nowrap text-body">{date(m.created_at, true)}</td>
+              <td className="td num text-body sm:whitespace-nowrap">{date(m.created_at, true)}</td>
               {withProduct && <td className="td font-bold">{nm({ name: m.product_name, name_ar: m.product_name_ar })}</td>}
               <td className="td"><Badge tone={m.kind === 'loss' ? 'bad' : Number(m.qty_delta) > 0 ? 'ok' : 'neutral'}>{tt(`move.${m.kind}`, m.kind)}</Badge>
                 {m.reason && <span className="ms-1.5 text-[12.5px] font-bold text-body">{tt(`reason.${m.reason}`, m.reason)}</span>}
-                {m.note && <div className="mt-0.5 text-[12px] text-body">{m.note}</div>}</td>
-              <td className={cx('td num text-end font-bold', Number(m.qty_delta) < 0 ? 'text-bad' : 'text-ok')} dir="ltr">{Number(m.qty_delta) > 0 ? '+' : '−'}{qty(Math.abs(Number(m.qty_delta)), m.unit)}</td>
-              <td className="td text-body">{m.warehouse_name}</td>
-              <td className="td text-body">{m.by_name ?? '—'}</td>
+                {m.note && <div className="mt-0.5 text-[12px] text-body">{m.note}</div>}
+                <div className="mt-0.5 text-[12px] text-body sm:hidden">{m.warehouse_name}{m.by_name ? ` · ${m.by_name}` : ''}</div></td>
+              <td className={cx('td num whitespace-nowrap text-end font-bold', Number(m.qty_delta) < 0 ? 'text-bad' : 'text-ok')} dir="ltr">{Number(m.qty_delta) > 0 ? '+' : '−'}{qty(Math.abs(Number(m.qty_delta)), m.unit)}</td>
+              <td className="td hidden text-body sm:table-cell">{m.warehouse_name}</td>
+              <td className="td hidden text-body sm:table-cell">{m.by_name ?? '—'}</td>
             </tr>
           ))}
         </tbody>

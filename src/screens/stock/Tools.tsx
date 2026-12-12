@@ -128,7 +128,7 @@ function ImportPart() {
               {preview.errors > 0 && <Badge tone="bad">{t('tools.bad_rows', { n: preview.errors })}</Badge>}
             </div>
             {preview.errors > 0 && <Note tone="warn">{t('tools.fix_first')}</Note>}
-            <div className="max-h-[420px] overflow-auto rounded-btn border border-line">
+            <div className="max-h-[420px] overflow-auto rounded-btn border border-line" data-scroll="table">
               <table className="w-full min-w-[560px]">
                 <thead><tr><th className="th">{t('tools.line')}</th><th className="th">{t('stock.product')}</th><th className="th">{t('catalog.barcode')}</th><th className="th">{t('tools.result')}</th></tr></thead>
                 <tbody>
@@ -206,7 +206,7 @@ function ExportPart() {
   }, t('tools.exported'))
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <Card className="p-4">
         <div className="mb-1 text-[15px] font-extrabold text-ink">{t('tools.export_catalogue')}</div>
         <p className="mb-3 text-[13px] text-body">{t('tools.export_catalogue_sub')}</p>
@@ -264,7 +264,7 @@ function PricesPart() {
     <Card className="p-4">
       <div className="mb-1 text-[15px] font-extrabold text-ink">{t('tools.prices_title')}</div>
       <p className="mb-3 text-[13px] text-body">{t('tools.prices_sub')}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('tools.which')}>
           <div className="flex flex-wrap gap-2">
             <Seg value={scope} onChange={reset(setScope)} options={[{ value: 'family', label: t('catalog.family') }, { value: 'all', label: t('tools.all_products') }]} />
@@ -310,7 +310,7 @@ function PricesPart() {
           </div>
           {preview.problems > 0 && <Note tone="warn">{t('err.price_change_blocked', { count: preview.problems })}</Note>}
           {rows.length > 0 && (
-            <div className="max-h-[420px] overflow-auto rounded-btn border border-line">
+            <div className="max-h-[420px] overflow-auto rounded-btn border border-line" data-scroll="table">
               <table className="w-full min-w-[600px]">
                 <thead><tr><th className="th">{t('stock.product')}</th>{LEVELS.map((l) => <th key={l} className="th text-end">{t(`level.${l}`)}</th>)}</tr></thead>
                 <tbody>

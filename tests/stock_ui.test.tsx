@@ -67,12 +67,29 @@ describe('products enter by their barcode', () => {
 })
 
 describe('a stock count', () => {
-  it('counts by scanning and typing, keeps the draft, then applies it', async () => {
+  it('offers the open count instead of a second one, counts by scanning and typing, keeps the draft, then applies it', async () => {
     await openTab(tx('stock.tab_count'))
     check('stock › count')
     const drinks = (await api<any[]>('list_families', { p_org: org() })).find((f) => f.name === 'Boissons')
+    const before = (await api('list_inventory_counts', { p_org: org() })).drafts.length
+    // The demo already counts the drinks of the shop: starting again offers that count, and starts none.
     fireEvent.change(screen.getByLabelText(tx('catalog.family')), { target: { value: drinks.id } })
     fireEvent.click(screen.getByRole('button', { name: tx('count.start') }))
+    await settle()
+    expect(topDialog().textContent).toContain(tx('count.already_open'))
+    fireEvent.click(within(topDialog()).getByRole('button', { name: tx('count.continue_open') }))
+    await settle()
+    expect((await api('list_inventory_counts', { p_org: org() })).drafts.length).toBe(before)
+    // The sheet shows each product's own code, never its pack's.
+    fireEvent.click(screen.getByRole('tab', { name: tx('count.view_all') }))
+    const codes = [...document.querySelectorAll('main [data-code]')].map((e) => e.textContent)
+    expect(codes).toContain(WATER)
+    expect(codes).not.toContain(WATER_PACK)
+    expect(codes.every((c) => c!.startsWith('61110000'))).toBe(true)
+    // Start over on the water: emptied, then two bottles and a pack of 6 scanned.
+    const water = screen.getByLabelText(tx('count.qty_of', { product: 'Eau minérale 1,5 L' }))
+    typeInto(water, '')
+    fireEvent.blur(water)
     await settle()
     await scan(WATER)
     await scan(WATER)
@@ -84,8 +101,7 @@ describe('a stock count', () => {
     check('stock › count sheet')
 
     const { drafts } = await api('list_inventory_counts', { p_org: org() })
-    const mine = drafts.find((d: any) => d.family_id === drinks.id && Number(d.counted) === 2)
-    expect(mine).toBeTruthy()
+    const mine = drafts.find((d: any) => d.family_id === drinks.id)
     const sheet = await api('get_count_draft', { p_org: org(), p_draft: mine.id })
     const line = (name: string) => sheet.products.find((p: any) => p.name === name)
     expect(Number(line('Eau minérale 1,5 L').counted_qty)).toBe(8)
@@ -94,9 +110,27 @@ describe('a stock count', () => {
     // The draft survives leaving the screen.
     fireEvent.click(screen.getByRole('button', { name: tx('count.keep_draft') }))
     await settle()
+    // Every product of the shop overlaps the drinks: offered the open count again. Another family may start.
+    fireEvent.change(screen.getByLabelText(tx('catalog.family')), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: tx('count.start') }))
+    await settle()
+    expect(topDialog().textContent).toContain(tx('count.already_open'))
+    fireEvent.click(within(topDialog()).getByRole('button', { name: tx('common.cancel') }))
+    await settle()
+    const grocery = (await api<any[]>('list_families', { p_org: org() })).find((f) => f.name === 'Épicerie')
+    fireEvent.change(screen.getByLabelText(tx('catalog.family')), { target: { value: grocery.id } })
+    fireEvent.click(screen.getByRole('button', { name: tx('count.start') }))
+    await settle()
+    expect(dialogs()).toHaveLength(0)
+    expect(document.querySelector('main')!.textContent).toContain('Épicerie')
+    fireEvent.click(screen.getByRole('button', { name: tx('count.keep_draft') }))
+    await settle()
+    expect((await api('list_inventory_counts', { p_org: org() })).drafts.length).toBe(before + 1)
+
     const again = screen.getAllByRole('button', { name: tx('count.continue') })
     expect(again.length).toBeGreaterThanOrEqual(2)
-    fireEvent.click(again[0])
+    const row = [...document.querySelectorAll<HTMLElement>('main .rounded-btn.border')].find((e) => e.textContent?.includes('Boissons'))!
+    fireEvent.click(within(row).getByRole('button', { name: tx('count.continue') }))
     await settle()
     fireEvent.click(screen.getByRole('tab', { name: tx('count.view_done') }))
     expect(screen.getByLabelText(tx('count.qty_of', { product: 'Lait UHT 1 L' }))).toHaveProperty('value', '50')
@@ -107,8 +141,8 @@ describe('a stock count', () => {
     await settle()
     const shop = (await api('stock_overview', { p_org: org() }))
     const place = shop.warehouses.find((w: any) => w.kind === 'shop').id
-    const water = shop.products.find((p: any) => p.name === 'Eau minérale 1,5 L')
-    expect(Number(water.stock[place])).toBe(8)
+    const waterNow = shop.products.find((p: any) => p.name === 'Eau minérale 1,5 L')
+    expect(Number(waterNow.stock[place])).toBe(8)
     const { history } = await api('list_inventory_counts', { p_org: org() })
     expect(history.length).toBeGreaterThanOrEqual(1)
     // The applied count is in the history, and opens line by line.
@@ -118,6 +152,9 @@ describe('a stock count', () => {
     fireEvent.click(within(topDialog()).getByLabelText('×'))
     await settle()
     check('stock › count applied')
+    // The grocery count is thrown away again, so the other tests start from the demo as it was.
+    const left = (await api('list_inventory_counts', { p_org: org() })).drafts.find((d: any) => d.family_id === grocery.id)
+    await api('discard_count_draft', { p_org: org(), p_draft: left.id })
   }, 120_000)
 })
 

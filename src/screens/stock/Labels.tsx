@@ -76,7 +76,7 @@ export function LabelsTab() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card className="p-4">
           <div className="mb-1 text-[15px] font-extrabold text-ink">{t('labels.pick')}</div>
           <p className="mb-3 text-[13px] text-body">{t('labels.pick_sub')}</p>
@@ -131,8 +131,8 @@ export function LabelsTab() {
 
       <Card className="overflow-hidden">
         {picks.length === 0 ? <Empty icon={<Tags className="h-5 w-5" />} title={t('labels.empty')} sub={t('labels.empty_sub')} /> : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px]">
+          <div className="overflow-x-auto" data-scroll="table">
+            <table className="w-full sm:min-w-[520px]">
               <thead><tr><th className="th">{t('stock.product')}</th><th className="th text-end">{t('labels.price')}</th><th className="th text-end">{t('labels.copies')}</th><th className="th" /></tr></thead>
               <tbody>
                 {picks.map((x, i) => (
@@ -154,7 +154,7 @@ export function LabelsTab() {
       </Card>
 
       {labels.length > 0 && (
-        <div className="overflow-x-auto rounded-card border border-line bg-panel p-3">
+        <div className="overflow-x-auto rounded-card border border-line bg-panel p-3" data-scroll="sheet">
           <div className="print-sheet" data-testid="label-sheet">
             {pages.map((page, n) => (
               <div key={n} className="label-page mx-auto bg-white" style={{
