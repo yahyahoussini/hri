@@ -71,7 +71,8 @@ The rules are enforced in the database, not in the screens: a screen only decide
 - `db/local_auth_shim.sql`: stands in for Supabase's sign-in tables in the demo and the tests.
 - `src/`: the app (React, TypeScript, Tailwind). `src/lib/api.ts` is its only way to the data.
 - `tests/`: the checks, see below.
-- `docs/concept.md`: the product concept.
+- `docs/concept.md`: the first product concept.
+- `docs/system-plan.md`: the wider plan (12 December): every part of the system, the two licences, offline work, devices, reports and the back office.
 - `design/screens/`: the first screen mockups (older green look; the app follows the brandhub.ma look instead).
 
 ## Checks
