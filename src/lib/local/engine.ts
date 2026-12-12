@@ -81,7 +81,8 @@ const LEDGER = `
 export async function openEngine(opts: EngineOptions = {}): Promise<Engine> {
   const files = opts.files ?? programFiles()
   opts.onStep?.('engine')
-  const db = await PGlite.create(opts.dataDir, { relaxedDurability: true, ...(opts.loadDataDir ? { loadDataDir: opts.loadDataDir } : {}) })
+  const db = await PGlite.create(opts.dataDir, { relaxedDurability: false, ...(opts.loadDataDir ? { loadDataDir: opts.loadDataDir } : {}) })
+  durable(db)
   await db.exec(LEDGER)
   const had = (await db.query<{ name: string; checksum: string; repeatable: boolean }>('select name, checksum, repeatable from hri_local.migrations')).rows
   const known = new Map(had.map((r) => [r.name, r]))
@@ -115,7 +116,57 @@ export async function openEngine(opts: EngineOptions = {}): Promise<Engine> {
   } catch (e) {
     throw new EngineError('upgrade_failed', db, current, e)
   }
+  await flushDb(db)
   return { db, fresh, applied: pending.map((f) => f.name) }
+}
+
+// ───────── Writes that survive a power cut ─────────
+//
+// PGlite keeps the database in memory and copies the changed files to the browser's storage (IndexedDB)
+// after each statement: its own syncToFs(), called at the end of every query. With relaxedDurability that
+// copy is started but not waited for, so an answer can come back while the write is still only in memory;
+// without it, every read waits for a full copy as well (the storage layer compares every file each time).
+// The database is opened without relaxedDurability (its own start-up copies are waited for: overlapping
+// ones could fail unseen), then PGlite's syncToFs is taken over: every statement still starts a copy in the background (reads never
+// wait), copies never overlap, and flushDb(db) waits until everything written so far is in the storage.
+// The shop calls flushDb after each call that changes data, before the screen is told it is done.
+type Fs = { syncToFs: (relaxed?: boolean) => Promise<void> }
+const flushers = new WeakMap<PGlite, () => Promise<void>>()
+const closing = new WeakSet<PGlite>()
+
+/** Takes over a database's copying to storage (once). */
+export function durable(db: PGlite): () => Promise<void> {
+  const known = flushers.get(db)
+  if (known) return known
+  const fs = (db as unknown as { fs?: Fs }).fs
+  let last: Promise<void> = Promise.resolve()
+  let waiting: Promise<void> | null = null          // a copy asked for and not yet started: later writes join it
+  const sync = (): Promise<void> => {
+    if (waiting) return waiting
+    const next: Promise<void> = last.catch(() => undefined).then(async () => {
+      waiting = null                               // from here on, a new write needs a new copy
+      if (fs && !db.closed && !closing.has(db)) await fs.syncToFs(false)
+    })
+    waiting = next
+    last = next
+    return next
+  }
+  ;(db as unknown as { syncToFs: () => Promise<void> }).syncToFs = () => { sync().catch(() => { /* the next copy tries again */ }); return Promise.resolve() }
+  flushers.set(db, sync)
+  return sync
+}
+
+/** Closes a database once everything written is in storage (PGlite's own closing step starts no copy any more). */
+export async function closeDb(db: PGlite): Promise<void> {
+  if (db.closed) return
+  await flushDb(db).catch(() => { /* closing anyway */ })
+  closing.add(db)
+  await db.close()
+}
+
+/** Waits until every change made so far is kept in the browser's storage. */
+export function flushDb(db: PGlite): Promise<void> {
+  return (flushers.get(db) ?? durable(db))()
 }
 
 // ───────── What only a real browser has. Each is small and does nothing where the browser lacks it. ─────────

@@ -21,7 +21,7 @@ import {
 import { checkCode, type CodeResult } from './licenceCode'
 import { callFn, isReadOnlyRefusal } from '../pgrpc'
 import type { Role } from '../types'
-import { EngineError, openEngine, wipeStorage, type SqlFile } from './engine'
+import { closeDb, EngineError, flushDb, openEngine, wipeStorage, type SqlFile } from './engine'
 import { blobBytes, folderPermission, pruneFolder, writeToFolder, type FolderHandle } from './files'
 import { memoryVault, openVault, recall, remember, type Vault } from './vault'
 
@@ -141,6 +141,8 @@ export class LocalShop implements Driver {
     const hold = this.hold
     try {
       const r = await callFn<T>(this.db, this.userId, fn, args, { readOnly: hold !== null })
+      // A sale whose ticket is printed must still be there after a power cut: the answer waits for the storage.
+      if (hold === null && await this.changes('public', fn)) await this.flush()
       if (fn === 'close_cash_session') void this.autoBackup('day_closed').catch(() => { /* reported in the backup's status line */ })
       return r
     } catch (e) {
@@ -149,12 +151,33 @@ export class LocalShop implements Driver {
     }
   }
 
-  local<T = any>(fn: string, args: Record<string, unknown> = {}, asUser: string | null = this.userId): Promise<T> {
-    return callFn<T>(this.db, asUser, fn, args, { schema: 'hri_local', role: null })
+  async local<T = any>(fn: string, args: Record<string, unknown> = {}, asUser: string | null = this.userId): Promise<T> {
+    const r = await callFn<T>(this.db, asUser, fn, args, { schema: 'hri_local', role: null })
+    if (await this.changes('hri_local', fn)) await this.flush()
+    return r
   }
 
   private async put(key: string, value: unknown): Promise<void> {
     await this.db.query('select hri_local.put($1, $2)', [key, JSON.stringify(value)])
+    await this.flush()
+  }
+
+  /** Waits until everything written so far is in the browser's storage (see engine.ts). */
+  flush(): Promise<void> { return this.db.closed ? Promise.resolve() : flushDb(this.db) }
+
+  /** Functions that only read (stable) answer at once; the others wait for the storage. Asked of Postgres once each. */
+  private volatility = new Map<string, boolean>()
+  private async changes(schema: string, fn: string): Promise<boolean> {
+    const key = `${schema}.${fn}`
+    let v = this.volatility.get(key)
+    if (v === undefined) {
+      const rows = (await this.db.query<{ v: string }>(
+        'select p.provolatile as v from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where n.nspname = $1 and p.proname = $2',
+        [schema, fn])).rows
+      v = rows.length === 0 || rows.some((r) => r.v === 'v')
+      this.volatility.set(key, v)
+    }
+    return v
   }
 
   /** Reads again what this installation knows about itself. */
@@ -273,6 +296,9 @@ export class LocalShop implements Driver {
     return Math.max(Number(recall('hri.clock')) || 0, Date.parse(this.summary?.clock?.at ?? '') || 0)
   }
 
+  /** The latest instant this program has seen (for the screen shown while the computer's clock is behind). */
+  get clockSeen(): number { return this.clockMark() }
+
   private async setClockMark(at: number): Promise<void> {
     remember('hri.clock', String(at))
     if (this.org) {
@@ -371,7 +397,7 @@ export class LocalShop implements Driver {
     // The keys this installation trusts stay its own: a backup file never brings keys in.
     const keep = [...this.pinned]
     await this.vault.set('safety:restore', { at: new Date().toISOString(), shop: this.summary?.shop?.name ?? null, archive: before })
-    await this.db.close()
+    await closeDb(this.db)
     let problem: string | null = null
     try {
       await this.reopen(archive)
@@ -381,10 +407,10 @@ export class LocalShop implements Driver {
       else await this.db.query(`select hri_local.forget('licence_keys')`)
     } catch (e) {
       problem = e instanceof EngineError && e.problem === 'newer_data' ? 'backup_newer' : 'backup_unusable'
-      if (e instanceof EngineError) await e.db.close().catch(() => { /* already gone */ })
+      if (e instanceof EngineError) await closeDb(e.db).catch(() => { /* already gone */ })
     }
     if (problem) {
-      if (!this.db.closed) await this.db.close().catch(() => { /* already gone */ })
+      await closeDb(this.db).catch(() => { /* already gone */ })
       await this.reopen(before)
       await this.adopt()
       throw new HriError(problem)
@@ -392,6 +418,7 @@ export class LocalShop implements Driver {
     this.userId = null
     await this.adopt()
     await this.db.query(`select hri.audit($1, 'backup.restored', 'organization', $1, $2)`, [this.org, JSON.stringify({ made_at: label.made_at, device: label.device })])
+    await this.flush()
     await this.backupDone(label.made_at, 'restored')
     return label
   }
@@ -481,13 +508,25 @@ export class LocalShop implements Driver {
     }
     this.timer = setInterval(() => { void tick().catch(() => { /* tried again at the next turn */ }) }, everyMs)
     void tick().catch(() => { /* tried again at the next turn */ })
+    // The page hidden (another window, the screen locked) or closed: whatever is still in memory goes to storage now.
+    if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+      const now = () => { void this.flush().catch(() => { /* nothing more can be done while the page goes */ }) }
+      const onHide = () => { if (document.visibilityState === 'hidden') now() }
+      document.addEventListener('visibilitychange', onHide)
+      window.addEventListener('pagehide', now)
+      window.addEventListener('beforeunload', now)
+      this.unlisten = () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', now); window.removeEventListener('beforeunload', now) }
+    }
   }
+  private unlisten: (() => void) | null = null
   private lastListTry = 0
 
   async close(): Promise<void> {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
-    if (!this.db.closed) await this.db.close()
+    this.unlisten?.()
+    this.unlisten = null
+    await closeDb(this.db)
   }
 }
 
