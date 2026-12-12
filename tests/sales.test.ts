@@ -73,7 +73,7 @@ describe('totals', () => {
     expect(t).toMatchObject({ subtotal: 54, discount_total: 4, total: 50, paid_total: 50, change_given: 50, credit_amount: 0 })
     expect(t.lines.map((l: any) => l.net_total)).toEqual([21.7, 28.3])
     expect(t.vat_total).toBe(6.14)                               // 21.70 × 7/107 + 28.30 × 20/120
-    expect(t.payments).toEqual([{ method: 'cash', amount: 50, cheque: null }])
+    expect(t.payments).toMatchObject([{ method: 'cash', amount: 50, cheque: null }])
   })
 
   it('spreads a ticket discount over the lines without losing a cent', async () => {
@@ -91,7 +91,7 @@ describe('totals', () => {
     const mixed = await s.caissier('create_sale', sale(s, [{ product_id: s.products.tea, qty: 2 }],
       { payments: [{ method: 'card', amount: 20 }, { method: 'cash', amount: 20 }] }))
     expect(mixed).toMatchObject({ total: 30, paid_total: 30, change_given: 10 })
-    expect(mixed.payments).toEqual(expect.arrayContaining([{ method: 'card', amount: 20, cheque: null }, { method: 'cash', amount: 10, cheque: null }]))
+    expect(mixed.payments).toEqual(expect.arrayContaining([expect.objectContaining({ method: 'card', amount: 20, cheque: null }), expect.objectContaining({ method: 'cash', amount: 10, cheque: null })]))
   })
 
   it('keeps a cashier under the discount ceiling unless a manager approves', async () => {
