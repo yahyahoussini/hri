@@ -20,13 +20,13 @@ const actions = [
   'backup.received', 'backup.shop_linked', 'backup.handed_back', 'backup.opened', 'backup.removed',
   'key.made', 'key.replaced', 'key.resealed', 'settings.changed', 'export.made', 'stoplist.published', 'demo.loaded', 'demo.removed',
   'offer.saved', 'offer.removed', 'settings.messages', 'message.sent', 'activation.asked',
-  'link.made', 'link.asked', 'link.approved', 'link.refused', 'link.revoked', 'shop.options', 'pay.asked', 'pay.received', 'pay.refused', 'pay.cancelled',
+  'link.made', 'link.asked', 'link.approved', 'link.refused', 'link.revoked', 'shop.options', 'pay.asked', 'pay.received', 'pay.refused', 'pay.cancelled', 'pay.card_forgotten', 'report.sent_again',
 ]
 
 /** Prefix → the codes that can follow it on screen. */
 export const FAMILIES: Record<string, string[]> = {
   'bo.act.': actions,
-  'bo.family.': ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message', 'activation', 'link', 'shop', 'pay'],
+  'bo.family.': ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message', 'activation', 'link', 'shop', 'pay', 'report'],
   'bo.state.': ['trial', 'trial_ended', 'active', 'grace', 'ended', 'stopped', 'lost'],
   'bo.kind.': ['trial', 'monthly', 'yearly', 'lifetime'],
   'bo.part.': ['credit', 'stock', 'purchases', 'charges', 'staff', 'reports', 'backup'],
@@ -60,5 +60,6 @@ export const FAMILIES: Record<string, string[]> = {
   'bo.watch.req_': ['new_device', 'again'],
   'bo.watch.pay_st_': ['open', 'paid', 'cancelled', 'expired', 'failed'],
   'bo.watch.pay_by_': ['shop', 'seller', 'auto'],
-  'bo.watch.opt_': ['watch', 'watch_hint', 'report_mail', 'report_mail_hint', 'auto_pay', 'auto_pay_hint'],
+  'bo.watch.opt_': ['watch', 'watch_hint', 'report_mail', 'report_mail_hint', 'report_whatsapp', 'report_whatsapp_hint', 'pay_online', 'pay_online_hint', 'auto_pay', 'auto_pay_hint'],
+  'bo.watch.wa_from_': ['seller', 'shop', 'file'],
 }

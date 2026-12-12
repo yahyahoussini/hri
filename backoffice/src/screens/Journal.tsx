@@ -5,7 +5,7 @@ import { useI18n } from '../../../src/lib/i18n'
 import { Button, Card, Empty, PageHead, Refused, Spinner, useLoad } from '../../../src/ui/kit'
 import { useBo, type Row } from '../ui/bits'
 
-export const FAMILIES = ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message', 'activation', 'link', 'shop', 'pay'] as const
+export const FAMILIES = ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message', 'activation', 'link', 'shop', 'pay', 'report'] as const
 
 const REASONS = ['new', 'renew', 'change', 'move']
 

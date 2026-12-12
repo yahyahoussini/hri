@@ -3,10 +3,11 @@
 // seller's server; in a browser-only back office it explains that, and nothing else.
 // What comes from a shop is totals only: never its customers' names, never a ticket's lines.
 import { useEffect, useState } from 'react'
-import { Activity, Banknote, Check, Eye, Link2Off, Send, X } from 'lucide-react'
+import { Activity, Banknote, Check, Eye, Link2Off, Mail, MessageCircle, Send, X } from 'lucide-react'
+import { HriError } from '../../../src/lib/api'
 import { useI18n } from '../../../src/lib/i18n'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, TableBox, Toggle, useAction, useLoad } from '../../../src/ui/kit'
-import { isRemote, serverFacts, type ServerFacts } from '../lib/store'
+import { isRemote, sendReportAgain, serverFacts, type ServerFacts } from '../lib/store'
 import { ConfirmBox, Line, METHODS, SectionTitle, StateBadge, useBo, type Row } from '../ui/bits'
 
 const num = (v: unknown): number => (typeof v === 'number' ? v : /^-?\d+(\.\d+)?$/.test(String(v ?? '')) ? Number(v) : 0)
@@ -24,13 +25,14 @@ function LinkState({ link }: { link: Row | null | undefined }) {
 
 const PAY_TONE: Record<string, 'ok' | 'warn' | 'bad' | 'brand' | 'neutral'> = { open: 'warn', paid: 'ok', cancelled: 'neutral', expired: 'neutral', failed: 'bad' }
 
-/** What the server does by itself, in three plain lines. */
+/** What the server does by itself, in four plain lines. */
 function ServerCard({ facts }: { facts: ServerFacts }) {
   const { t } = useI18n()
   const signs = facts.signs ? t('bo.watch.srv_signs_yes')
     : facts.key_problem === 'wrong_passphrase' ? t('bo.watch.srv_signs_wrong')
     : facts.key_problem === 'no_key' ? t('bo.watch.srv_signs_no_key') : t('bo.watch.srv_signs_no_passphrase')
-  const pay = !facts.pay ? t('bo.watch.srv_pay_none') : facts.pay_trial ? t('bo.watch.srv_pay_trial') : t('bo.watch.srv_pay_real', { name: facts.pay })
+  const pay = facts.pay ? (facts.pay_trial ? t('bo.watch.srv_pay_trial') : t('bo.watch.srv_pay_real', { name: facts.pay }))
+    : facts.pay_wanted ? t('bo.watch.srv_pay_wanted', { name: facts.pay_wanted.toUpperCase() }) : t('bo.watch.srv_pay_none')
   return (
     <Card className="p-4">
       <SectionTitle>{t('bo.watch.srv_title')}</SectionTitle>
@@ -38,13 +40,19 @@ function ServerCard({ facts }: { facts: ServerFacts }) {
         <li className={facts.signs ? '' : 'font-semibold text-warn'}>{signs}</li>
         <li className={facts.pay && !facts.pay_trial ? '' : 'font-semibold text-warn'}>{pay}</li>
         <li>{facts.mail ? t('bo.watch.srv_mail_yes') : t('bo.watch.srv_mail_no')}</li>
+        <li>{facts.whatsapp ? t('bo.watch.srv_wa_yes') : t('bo.watch.srv_wa_no')}</li>
       </ul>
     </Card>
   )
 }
 
-/** One shop closely: its totals now, its last days, its reports, its computers, its payments. */
-function ShopWatch({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+type Opt = 'watch' | 'report_mail' | 'report_whatsapp' | 'pay_online' | 'auto_pay'
+
+/**
+ * One shop closely: its totals now, its last days, its reports, its computers, its payments, and what the
+ * server does for this client alone: how it pays, and where its reports go.
+ */
+export function ShopWatch({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const { t, money, date } = useI18n()
   const s = useBo()
   const act = useAction()
@@ -55,11 +63,20 @@ function ShopWatch({ id, onClose, onChanged }: { id: string; onClose: () => void
   const [periods, setPeriods] = useState(1)
   const [mark, setMark] = useState<Row | null>(null)
   const [method, setMethod] = useState<string>('cash')
+  const [number, setNumber] = useState<string | null>(null)   // the WhatsApp number being typed, or null when the field is closed
+  const [forget, setForget] = useState(false)
   const d = load.data
   const changed = () => { load.reload(); onChanged() }
 
-  const option = (key: 'watch' | 'auto_pay' | 'report_mail', on: boolean) =>
+  const option = (key: Opt, on: boolean) =>
     act.run(async () => { await s.api('bo_shop_options', { p_client: id, p_options: { [key]: on } }); changed() }, t('bo.watch.opt_saved'))
+  const saveNumber = (v: string) =>
+    act.run(async () => { await s.api('bo_shop_options', { p_client: id, p_options: { wa_number: v.trim() } }); setNumber(null); changed() }, t('bo.watch.opt_saved'))
+  const again = (r: Row, channel: 'email' | 'whatsapp') => act.run(async () => {
+    const a = await sendReportAgain(String(r.id), channel)
+    load.reload()
+    if (!a.sent) throw new HriError('bo_send_failed', { error: a.error ?? '' })
+  }, t('bo.watch.again_sent'))
   const read = (r: Row) => act.run(async () => setReport(await s.api<Row>('bo_shop_report', { p_id: r.id })))
   const f: Row | null = d?.now?.figures ?? null
   const open: Row | undefined = (d?.pays ?? []).find((p: Row) => p.status === 'open')
@@ -120,8 +137,17 @@ function ShopWatch({ id, onClose, onChanged }: { id: string; onClose: () => void
                     <span className="min-w-0 flex-1 font-semibold text-ink">{r.title || r.period}</span>
                     <span className="text-[12.5px] text-mute">
                       {r.mailed_at ? t('bo.watch.mailed_to', { to: r.mail_to ?? '' }) : r.mail_error ? t('bo.watch.mail_failed', { error: r.mail_error }) : t('bo.watch.not_mailed')}
+                      {r.wa_at ? <> · {t('bo.watch.wa_sent_to')} <span dir="ltr">+{r.wa_to}</span></> : r.wa_error ? <> · {t('bo.watch.wa_failed', { error: r.wa_error })}</> : null}
                     </span>
-                    <Button size="sm" variant="ghost" icon={<Eye className="h-4 w-4" />} onClick={() => read(r)}>{t('bo.watch.read')}</Button>
+                    <span className="flex flex-wrap gap-1">
+                      <Button size="sm" variant="ghost" icon={<Eye className="h-4 w-4" />} onClick={() => read(r)}>{t('bo.watch.read')}</Button>
+                      {s.can('clients.write') && (
+                        <>
+                          <Button size="sm" variant="ghost" busy={act.busy} icon={<Mail className="h-4 w-4" />} onClick={() => again(r, 'email')}>{t('bo.watch.again_email')}</Button>
+                          <Button size="sm" variant="ghost" busy={act.busy} icon={<MessageCircle className="h-4 w-4" />} onClick={() => again(r, 'whatsapp')}>{t('bo.watch.again_whatsapp')}</Button>
+                        </>
+                      )}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -133,7 +159,13 @@ function ShopWatch({ id, onClose, onChanged }: { id: string; onClose: () => void
               <SectionTitle right={s.can('payments') && !open && (
                 <Button size="sm" variant="ghost" icon={<Send className="h-4 w-4" />} onClick={() => setAsk(true)}>{t('bo.watch.pay_ask')}</Button>
               )}>{t('bo.watch.pay_title')}</SectionTitle>
-              {d.saved_card && <p className="mb-2 text-[13px] font-semibold text-ok">{t('bo.watch.saved_card')}</p>}
+              {!d.pay_online && <div className="mb-2"><Note tone="brand">{t('bo.watch.pay_by_hand_note')}</Note></div>}
+              {d.saved_card && (
+                <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p className="text-[13px] font-semibold text-ok">{t('bo.watch.saved_card')}</p>
+                  {s.can('contract') && <Button size="sm" variant="ghost" onClick={() => setForget(true)}>{t('bo.watch.card_forget')}</Button>}
+                </div>
+              )}
               {d.pays.length === 0 ? <p className="text-[13.5px] text-mute">{t('bo.watch.pay_none')}</p> : (
                 <ul className="divide-y divide-line">
                   {d.pays.map((p: Row) => (
@@ -177,12 +209,38 @@ function ShopWatch({ id, onClose, onChanged }: { id: string; onClose: () => void
             <section>
               <SectionTitle>{t('bo.watch.opt_title')}</SectionTitle>
               <div className="space-y-3">
-                {([['watch', d.watch, true], ['report_mail', d.report_mail, true], ['auto_pay', d.auto_pay, s.can('contract')]] as const).map(([key, on, may]) => (
+                {([
+                  ['watch', d.watch, true], ['report_mail', d.report_mail, true], ['report_whatsapp', d.report_whatsapp, true],
+                  ['pay_online', d.pay_online, s.can('contract')], ['auto_pay', d.auto_pay, s.can('contract')],
+                ] as Array<[Opt, unknown, boolean]>).map(([key, on, may]) => (
                   <div key={key} className="flex items-start gap-3">
                     <Toggle on={!!on} disabled={!may || act.busy} label={t(`bo.watch.opt_${key}`)} onChange={(v) => option(key, v)} />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="text-[14px] font-bold text-ink">{t(`bo.watch.opt_${key}`)}</div>
                       <div className="text-[12.5px] text-mute">{t(`bo.watch.opt_${key}_hint`)}</div>
+                      {key === 'report_whatsapp' && (
+                        <div className="mt-2 rounded-btn bg-panel px-3 py-2.5 text-[13px]">
+                          {d.wa?.number
+                            ? <p className="text-body">{t('bo.watch.wa_number_is')} <span className="num font-bold text-ink" dir="ltr">+{d.wa.number}</span> · {t(`bo.watch.wa_from_${d.wa.from}`)}</p>
+                            : <p className="font-semibold text-warn">{t('bo.watch.wa_number_none')}</p>}
+                          {number === null ? (
+                            <div className="mt-2 flex flex-wrap gap-1">
+                              <Button size="sm" variant="soft" onClick={() => setNumber(d.wa_number ? `+${d.wa_number}` : '')}>{t('bo.watch.wa_set')}</Button>
+                              {d.wa_number && <Button size="sm" variant="ghost" busy={act.busy} onClick={() => saveNumber('')}>{t('bo.watch.wa_clear')}</Button>}
+                            </div>
+                          ) : (
+                            <div className="mt-2 space-y-2">
+                              <Field label={t('bo.watch.wa_field')} hint={t('bo.watch.wa_field_hint')}>
+                                <input className="input num" dir="ltr" inputMode="tel" autoComplete="off" placeholder="+212 6 00 00 00 00" value={number} onChange={(e) => setNumber(e.target.value)} />
+                              </Field>
+                              <div className="flex flex-wrap gap-1">
+                                <Button size="sm" busy={act.busy} disabled={number.replace(/\D/g, '').length < 8} onClick={() => saveNumber(number)}>{t('bo.common.save')}</Button>
+                                <Button size="sm" variant="ghost" onClick={() => setNumber(null)}>{t('bo.common.cancel')}</Button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -196,6 +254,10 @@ function ShopWatch({ id, onClose, onChanged }: { id: string; onClose: () => void
         <Modal title={report.title || report.period} sub={date(report.received_at, true)} onClose={() => setReport(null)}>
           <pre className="whitespace-pre-wrap break-words font-sans text-[14px] leading-relaxed text-ink">{report.body}</pre>
         </Modal>
+      )}
+      {forget && (
+        <ConfirmBox danger title={t('bo.watch.card_forget')} text={t('bo.watch.card_forget_text')} okLabel={t('bo.watch.card_forget')} onClose={() => setForget(false)}
+          onOk={async () => { await s.api('bo_pay_forget_card', { p_client: id }); changed() }} />
       )}
       {cut && (
         <ConfirmBox danger title={t('bo.watch.link_revoke')} text={t('bo.watch.link_revoke_text')} okLabel={t('bo.watch.link_revoke')} onClose={() => setCut(null)}

@@ -50,6 +50,11 @@ export const LINK: Record<string, Row> = {
     'التقارير الموجهة إلى بريدك الإلكتروني تمر عبر خادمه الذي يحتفظ بنسخة منها. دون عنوان في الإعدادات › التقارير لا يُرسل أي تقرير.',
     'The reports for your e-mail address go through their server, which keeps a copy. With no address in Settings › Reports, no report leaves.',
   ],
+  'link.gets_reports_wa': [
+    'Le vendeur envoie aussi vos rapports par WhatsApp, depuis son propre compte : son serveur lit donc le rapport et votre numéro.',
+    'يرسل البائع تقاريرك أيضا عبر واتساب من حسابه الخاص: لذلك يقرأ خادمه التقرير ورقمك.',
+    'The seller also sends your reports by WhatsApp, from their own account: so their server reads the report and your number.',
+  ],
   'link.gets_backup': [
     'Les sauvegardes automatiques, scellées par votre phrase secrète : le vendeur les garde sans pouvoir les lire.',
     'النسخ الاحتياطية التلقائية مختومة بعبارتك السرية: يحفظها البائع دون أن يستطيع قراءتها.',

@@ -66,6 +66,7 @@ export function SellerLink({ shop }: { shop: LocalShop }) {
             <li>{t('link.gets_basic')}</li>
             <li>{f.watch ? t('link.gets_watch') : t('link.gets_no_watch')}</li>
             {f.reports && <li>{t('link.gets_reports')}</li>}
+            {f.reports_wa && <li>{t('link.gets_reports_wa')}</li>}
             {f.backup && <li>{t('link.gets_backup')}</li>}
           </ul>
         </div>

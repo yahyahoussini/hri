@@ -46,6 +46,22 @@ export interface PayProvider {
 
 export const SANDBOX = 'sandbox'
 
+/**
+ * Companies the seller may name in HRI_PAY before their connection exists. The server then starts, says so on the
+ * supervision page, and every payment stays by hand.
+ *
+ * NAPS (naps.ma) is the seller's choice. It publishes no instructions for developers: its integration kit comes
+ * with the merchant account, which is the seller's to open. With the kit in hand, the connection is one file
+ * beside this one (pay_naps.ts) that gives the four things of PayProvider:
+ *   start     opens a payment with the kit's call and answers NAPS's reference and the address of its payment page;
+ *   readHook  reads NAPS's call back and REFUSES one that does not carry the signature the kit describes;
+ *   hookAnswer what NAPS expects as an answer to its call;
+ *   charge    debits a card kept at an earlier payment, if the contract with NAPS includes recurring payments.
+ * The merchant number and the key that signs go in the server's settings file, next to HRI_PAY_SECRET, and
+ * nowhere else. Nothing here guesses an address or a format of NAPS: a guessed one could lose a payment.
+ */
+export const PAY_WAITING: readonly string[] = ['naps']
+
 /** The trial company. `secret` signs its calls, the way a real company's key does. */
 export function sandboxPay(secret: string, publicUrl: string): PayProvider & { sign(id: string, amount: number): Promise<string> } {
   const sign = (id: string, amount: number) => hmacHex(secret, `${id}|${amount.toFixed(2)}`)

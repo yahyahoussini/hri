@@ -37,7 +37,7 @@ async function remoteCall<T>(fn: string, args: Record<string, unknown>): Promise
 }
 
 /** Refusals only the server gives (the database never raises them). Each has its sentence in the dictionary. */
-export const SERVER_REFUSALS = ['bo_setup_code_wrong', 'bo_too_many', 'bo_server_error', 'bo_bad_request', 'bo_too_big'] as const
+export const SERVER_REFUSALS = ['bo_setup_code_wrong', 'bo_too_many', 'bo_server_error', 'bo_bad_request', 'bo_too_big', 'bo_not_connected'] as const
 
 /** Ends the session on the server (nothing to do when the database is in this browser). */
 export async function signOut(): Promise<void> {
@@ -45,8 +45,15 @@ export async function signOut(): Promise<void> {
   try { await ask('api/out', { method: 'POST', headers: { 'x-hri-bo': '1' } }) } catch { /* the session ends by itself */ }
 }
 
-/** What the server can do by itself: sign codes, take payments online, mail reports. Null in a browser-only back office. */
-export interface ServerFacts { server: true; signs: boolean; key_problem: string | null; pay: string | null; pay_trial: boolean; mail: boolean; admin_ips: number; public_url: string }
+/**
+ * What the server can do by itself: sign codes, take payments online, mail reports, send them by WhatsApp.
+ * `pay_wanted` names a payment company that is chosen but whose connection is not installed yet.
+ * Null in a browser-only back office.
+ */
+export interface ServerFacts {
+  server: true; signs: boolean; key_problem: string | null; pay: string | null; pay_trial: boolean; pay_wanted?: string | null
+  mail: boolean; whatsapp?: boolean; admin_ips: number; public_url: string
+}
 export async function serverFacts(): Promise<ServerFacts | null> {
   if (!isRemote()) return null
   try {
@@ -56,6 +63,21 @@ export async function serverFacts(): Promise<ServerFacts | null> {
   } catch {
     return null
   }
+}
+
+/** Sends a report the server keeps once more, by e-mail or by WhatsApp. The server says whether it left, and to whom. */
+export async function sendReportAgain(id: string, channel: 'email' | 'whatsapp'): Promise<{ sent: boolean; to: string; error: string | null }> {
+  let res: Response
+  try {
+    res = await ask('api/report-send', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hri-bo': '1' }, body: JSON.stringify({ id, channel }) })
+  } catch {
+    throw new HriError('bo_server_unreachable')
+  }
+  let body: any = null
+  try { body = await res.json() } catch { /* not an answer of ours */ }
+  if (body && typeof body === 'object' && body.r && typeof body.r === 'object') return { sent: body.r.sent === true, to: String(body.r.to ?? ''), error: body.r.error ?? null }
+  if (body?.error?.code) throw new HriError(String(body.error.code), body.error.detail ?? {})
+  throw new HriError('bo_server_unreachable')
 }
 
 /** The day as the back office sees it (tests fix it). */

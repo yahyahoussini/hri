@@ -1,6 +1,6 @@
 // The report as plain text, as a spreadsheet file, and the links that send it.
 import { describe, expect, it } from 'vitest'
-import { change, csvName, monthLabel, movement, timeKey, headlineLines, kindOf, mailLink, periodTitle, reportCsv, reportText, waDigits, waLink, type Figures } from '../src/screens/reports/text'
+import { change, csvName, monthLabel, movement, timeKey, headlineLines, kindOf, mailLink, periodTitle, reportBrief, reportCsv, reportText, waDigits, waLink, type Figures } from '../src/screens/reports/text'
 
 const head = { sales_total: 130, tickets: 3, avg_ticket: 43.33, discounts: 6, returns_total: 16, net_sales: 114, credit_given: 20, credit_collected: 5, purchases: 60, charges: 125, salaries: 100 }
 const fig = (profit: boolean): Figures => ({
@@ -54,6 +54,18 @@ describe('the report as text', () => {
     expect(txt).toContain('Meilleures ventes : Thé vert 200 g, Sucre; 1 kg')
     // Charges went from nothing to something: no percentage.
     expect(lines.find((l) => l.startsWith('Charges'))).toMatch(/125,00 DH$/)
+  })
+
+  it('puts the report on one line, for a message that takes no line break', () => {
+    const brief = reportBrief(fig(true), 'fr')
+    expect(brief).not.toMatch(/[\n\t\u00a0\u202f]| {2}/)
+    expect(brief.startsWith('Ventes 130,00 DH (+30 %) · Tickets 3 (−25 %) · Ticket moyen 43,33 DH (+73 %) · ')).toBe(true)
+    expect(brief).toContain('Résultat -103,00 DH')
+    expect(brief.length).toBeLessThanOrEqual(600)
+    expect(reportBrief(fig(true), 'ar')).toContain('درهم')
+    expect(reportBrief(fig(false), 'en')).not.toContain('Margin')
+    // cut after a whole figure, never in the middle of one
+    expect(reportBrief(fig(true), 'fr', 60)).toBe('Ventes 130,00 DH (+30 %) · Tickets 3 (−25 %)')
   })
 
   it('leaves the margin out when the figures do not hold it', () => {

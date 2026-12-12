@@ -245,7 +245,7 @@ describe('a shop, from its first link to its renewed code', () => {
 
   it('receives a kept report and mails it to the owner of the shop', async () => {
     const r = await shop(secret, 'report', { device, kind: 'day', period: '2027-03-05', title: 'Rapport du 5 mars 2027', body: 'Ventes : 1 400,00 DH\nTickets : 16', to: 'patron@hri.example' })
-    expect(r.json).toEqual({ kept: true, mailed: true, mail: true, already: false })
+    expect(r.json).toEqual({ kept: true, channel: 'email', mailed: true, mail: true, already: false, wa_sent: false, wa: false, wa_already: false })
     expect(mails).toHaveLength(1)
     expect(mails[0]).toMatchObject({ to: 'patron@hri.example', subject: 'Épicerie Atlas · Rapport du 5 mars 2027' })
     expect(mails[0].text).toContain('Ventes : 1 400,00 DH')

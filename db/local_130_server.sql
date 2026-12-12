@@ -4,8 +4,9 @@
 -- so every statement must bear repeating.
 --
 -- Facts kept in hri_local.meta by this file:
---   server_link  what the last visits to the seller's server told: {server, state, shop_name, watch, reports,
---                backup, contract, pay, last_ok, last_try, problem}
+--   server_link     what the last visits to the seller's server told: {server, state, shop_name, watch, reports,
+--                   reports_wa, backup, contract, pay, last_ok, last_try, problem}
+--   reports_handed  the reports the seller's server sent by WhatsApp for an owner who typed no number: [report id]
 --
 -- The secret this computer shows the server is NOT kept here: it stays in the program's own store on this
 -- computer (see src/lib/local/serverLink.ts), so that no backup file carries it.
@@ -73,20 +74,31 @@ language sql stable as $$
    order by m.created_at limit 1
 $$;
 
--- Keeps the reports that are due (the same step the screens take every few minutes) and answers the ones
--- waiting to go to the owner's e-mail address, with their figures. Reports for WhatsApp stay for the screen:
--- only a person can send those.
-create or replace function hri_local.reports_to_mail(p_org uuid) returns jsonb
+-- Keeps the reports that are due (the same step the screens take every few minutes) and answers the ones to hand
+-- to the seller's server, with their figures. Each line says by which road ("channel"):
+--   email     it waits for the owner's e-mail address;
+--   whatsapp  it waits for the owner's WhatsApp number, and the seller's server sends such messages itself (p_wa).
+--             Without that, a WhatsApp report stays for the screen, where a person sends it in one tap;
+--   server    the owner typed no WhatsApp number, and the seller sends this shop's reports by WhatsApp from his
+--             side (p_wa), to the number he holds for it. Handed once (see report_handed).
+-- By WhatsApp only the reports whose period ended in the last two days go, and only those with something in
+-- them: switching it on never sends a month of old ones, and a shop that reopens after a week sends one, not seven.
+drop function if exists hri_local.reports_to_mail(uuid);
+create or replace function hri_local.reports_to_mail(p_org uuid, p_wa boolean default false) returns jsonb
 language plpgsql as $$
 declare
-  v_o     hri.organizations;
-  v_owner uuid := hri_local.owner_of(p_org);
-  v_r     jsonb;
-  v_round integer := 0;
+  v_o      hri.organizations;
+  v_owner  uuid := hri_local.owner_of(p_org);
+  v_r      jsonb;
+  v_round  integer := 0;
+  v_wa     boolean := coalesce(p_wa, false);
+  v_handed jsonb := coalesce(hri_local.get('reports_handed'), '[]'::jsonb);
+  v_since  date;
 begin
   select * into v_o from hri.organizations where id = p_org;
   if not found or v_owner is null then return jsonb_build_object('lines', '[]'::jsonb); end if;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_owner)::text, true);
+  v_since := (now() at time zone v_o.timezone)::date - 2;
   loop
     v_r := public.close_due_reports(p_org);
     v_round := v_round + 1;
@@ -96,14 +108,48 @@ begin
     'shop', v_o.name,
     'lang', v_o.default_lang,
     'lines', coalesce((
-      select jsonb_agg(to_jsonb(x) order by x.period_end desc, x.kind) from (
-        select ob.id as outbox_id, ob.send_to as "to", ob.tries, a.kind, a.period_start, a.period_end,
-               hri.report_seen(a.figures, true, true) as figures
-          from hri.report_outbox ob
-          join hri.report_archive a on a.id = ob.report_id
-         where ob.org_id = p_org and ob.channel = 'email' and ob.status in ('pending', 'failed') and ob.tries < 5
-         order by a.period_end desc
-         limit 6) x), '[]'::jsonb));
+      select jsonb_agg(to_jsonb(x) order by x.period_end desc, x.kind, x.channel) from (
+        (select ob.id as outbox_id, a.id as report_id, ob.channel, ob.send_to as "to", ob.tries, a.kind, a.period_start, a.period_end,
+                hri.report_seen(a.figures, true, true) as figures
+           from hri.report_outbox ob
+           join hri.report_archive a on a.id = ob.report_id
+          where ob.org_id = p_org and ob.status in ('pending', 'failed') and ob.tries < 5
+            and (ob.channel = 'email' or (ob.channel = 'whatsapp' and v_wa and a.period_end >= v_since))
+          order by a.period_end desc
+          limit 8)
+        union all
+        (select null::uuid, a.id, 'server', null::text, 0, a.kind, a.period_start, a.period_end,
+                hri.report_seen(a.figures, true, true)
+           from hri.report_archive a
+          where v_wa and a.org_id = p_org and a.final and a.period_end >= v_since
+            and (coalesce((a.figures #>> '{headline,tickets}')::numeric, 0) > 0 or coalesce((a.figures #>> '{headline,charges}')::numeric, 0) > 0
+              or coalesce((a.figures #>> '{headline,purchases}')::numeric, 0) > 0 or coalesce((a.figures #>> '{headline,credit_collected}')::numeric, 0) > 0)
+            and coalesce((select rs.send from hri.report_settings rs where rs.org_id = p_org and rs.kind = a.kind), true)
+            and not exists (select 1 from hri.report_outbox ob where ob.report_id = a.id and ob.channel = 'whatsapp')
+            and not (v_handed ? a.id::text)
+          order by a.period_end desc
+          limit 4)) x), '[]'::jsonb));
+end $$;
+
+-- The seller's server sent a report the owner had no line for: it is not handed again. The last sixty are remembered.
+create or replace function hri_local.report_handed(p_org uuid, p_report uuid) returns jsonb
+language plpgsql as $$
+declare
+  v_list jsonb := coalesce(hri_local.get('reports_handed'), '[]'::jsonb);
+  v_n    integer;
+begin
+  if not exists (select 1 from hri.report_archive a where a.id = p_report and a.org_id = p_org) then
+    return jsonb_build_object('ok', false);
+  end if;
+  if not (v_list ? p_report::text) then
+    v_list := v_list || to_jsonb(p_report::text);
+    v_n := jsonb_array_length(v_list);
+    if v_n > 60 then
+      v_list := (select jsonb_agg(t.e order by t.n) from jsonb_array_elements(v_list) with ordinality t(e, n) where t.n > v_n - 60);
+    end if;
+    perform hri_local.put('reports_handed', v_list);
+  end if;
+  return jsonb_build_object('ok', true);
 end $$;
 
 -- The seller's server said what became of a report it was handed.

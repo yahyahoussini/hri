@@ -16,6 +16,7 @@ import { downloads } from '../backoffice/src/lib/share'
 import { KEY_FILE_NAME } from '../backoffice/src/lib/signing'
 import { call, migrate } from '../backoffice/src/lib/store'
 import { createApp, type App as ServerApp } from '../server/app'
+import type { WaMessage } from '../server/whatsapp'
 
 if (!globalThis.crypto?.subtle) Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true })
 
@@ -30,6 +31,7 @@ let app: ServerApp
 let pg: PGlite
 let jar = ''
 const seen: string[] = []
+const waSent: WaMessage[] = []
 /** What stands for the network between the page and its server: same origin, the page's cookie, the seller's address. */
 const network = async (path: string, init: RequestInit): Promise<Response> => {
   seen.push(path)
@@ -88,7 +90,9 @@ beforeAll(async () => {
   pg = new PGlite()
   await pg.waitReady
   await migrate(pg)
-  app = createApp({ pg, settings: { publicUrl: URL0, setupCode: SETUP, adminIps: [HOME], signingPassphrase: SIGN_PASS } })
+  // A server where NAPS is chosen but not connected yet, with the seller's WhatsApp account set and no e-mail account.
+  app = createApp({ pg, payWanted: 'naps', whatsapp: { name: 'essai', send: async (m) => { waSent.push(m); return { id: 'wamid.1' } } },
+    settings: { publicUrl: URL0, setupCode: SETUP, adminIps: [HOME], signingPassphrase: SIGN_PASS } })
 }, 240_000)
 afterAll(() => { console.error = realError; cleanup() })
 
@@ -170,7 +174,8 @@ describe('the back office on the seller’s server', () => {
     await open('watch')
     expect(main().textContent).toContain(tx('bo.watch.srv_title'))
     expect(main().textContent).toContain(tx('bo.watch.srv_signs_yes'))
-    expect(main().textContent).toContain(tx('bo.watch.srv_pay_none'))
+    expect(main().textContent).toContain(tx('bo.watch.srv_pay_wanted', { name: 'NAPS' }))
+    expect(main().textContent).toContain(tx('bo.watch.srv_wa_yes'))
     expect(main().textContent).toContain(tx('bo.watch.srv_mail_no'))
     expect(main().textContent).toContain(tx('bo.watch.none'))
     check('supervision, empty')
@@ -267,6 +272,73 @@ describe('the back office on the seller’s server', () => {
     await settle()
   }, 180_000)
 
+  it('sets for this client alone how it pays and where its reports go', async () => {
+    // the owner typed a WhatsApp number in the shop: nothing leaves while the seller has not switched it on
+    const handed = await shop(secret, 'report', { device, kind: 'day', period: '2027-01-14', title: 'Rapport du 14/01/2027',
+      body: 'Épicerie Atlas · Rapport du 14/01/2027\nVentes : 1 820,50 DH\nTickets : 23\n— HRI', brief: 'Ventes 1 820,50 DH · Tickets 23', channel: 'whatsapp', to: '06 11 22 33 44' })
+    expect(handed).toMatchObject({ kept: true, wa: false, wa_sent: false })
+    expect(waSent).toHaveLength(0)
+    await reopenWatch()
+    const row = () => [...main().querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('Épicerie Atlas')) as HTMLElement
+    fireEvent.click(button(tx('bo.watch.see'), row()))
+    await settle()
+    expect(topDialog().textContent).toContain(tx('bo.watch.opt_pay_online'))
+    expect(topDialog().textContent).toContain(tx('bo.watch.wa_number_is'))
+    expect(topDialog().textContent).toContain('+212611223344')
+    expect(topDialog().textContent).toContain(tx('bo.watch.wa_from_shop'))
+    fireEvent.click(within(topDialog()).getByRole('switch', { name: tx('bo.watch.opt_report_whatsapp') }))
+    await waitFor(async () => expect((await pg.query<{ on: boolean }>(`select report_whatsapp as on from platform.clients where id = $1`, [client])).rows[0].on).toBe(true), { timeout: 30_000 })
+    await settle()
+
+    // the seller prefers another number for this client
+    fireEvent.click(button(tx('bo.watch.wa_set'), topDialog()))
+    const box = within(topDialog()).getByPlaceholderText('+212 6 00 00 00 00')
+    typeInto(box, '12')
+    expect((button(tx('bo.common.save'), topDialog()) as HTMLButtonElement).disabled).toBe(true)
+    typeInto(box, '06 99 88 77 66')
+    fireEvent.click(button(tx('bo.common.save'), topDialog()))
+    await waitFor(() => expect(topDialog().textContent).toContain('+212699887766'), { timeout: 30_000 })
+    expect(topDialog().textContent).toContain(tx('bo.watch.wa_from_seller'))
+    await settle()
+
+    // a report the server keeps goes again in one click, to that number
+    fireEvent.click(button(tx('bo.watch.again_whatsapp'), topDialog()))
+    await waitFor(() => expect(waSent).toHaveLength(1), { timeout: 30_000 })
+    expect(waSent[0]).toEqual({ to: '212699887766', lang: 'fr', shop: 'Épicerie Atlas', title: 'Rapport du 14/01/2027', brief: 'Ventes 1 820,50 DH · Tickets 23' })
+    await waitFor(() => expect(topDialog().textContent).toContain(tx('bo.watch.wa_sent_to')), { timeout: 30_000 })
+    expect(document.body.textContent).toContain(tx('bo.watch.again_sent'))
+    await settle()
+    // by e-mail, this server has no account: it says so plainly
+    fireEvent.click(button(tx('bo.watch.again_email'), topDialog()))
+    await waitFor(() => expect(document.body.textContent).toContain(tx('err.bo_not_connected')), { timeout: 30_000 })
+    await settle()
+
+    // this client pays by hand from now on
+    fireEvent.click(within(topDialog()).getByRole('switch', { name: tx('bo.watch.opt_pay_online') }))
+    await waitFor(() => expect(topDialog().textContent).toContain(tx('bo.watch.pay_by_hand_note')), { timeout: 30_000 })
+    await settle()
+    expect((await pg.query(`select report_whatsapp, pay_online, wa_number from platform.clients where id = $1`, [client])).rows[0])
+      .toEqual({ report_whatsapp: true, pay_online: false, wa_number: '212699887766' })
+    for (const l of ['ar', 'en', 'fr'] as const) {
+      await setLang(l)
+      expect(topDialog().textContent).toContain(tx('bo.watch.opt_report_whatsapp_hint'))
+      check(`one shop's options in ${l}`)
+    }
+    fireEvent.click(within(topDialog()).getByLabelText('×'))
+    await settle()
+
+    // the same window opens from the client's own file
+    fireEvent.click(within(row()).getByRole('button', { name: 'Épicerie Atlas' }))
+    await settle()
+    fireEvent.click(button(tx('bo.watch.open_file'), main()))
+    await settle()
+    expect(topDialog().textContent).toContain(tx('bo.watch.opt_title'))
+    expect(topDialog().textContent).toContain('+212699887766')
+    check('the shop window from the client file')
+    fireEvent.click(within(topDialog()).getByLabelText('×'))
+    await settle()
+  }, 180_000)
+
   it('stops watching a client at one switch, and cuts a link', async () => {
     await reopenWatch()
     const row = () => [...main().querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('Épicerie Atlas')) as HTMLElement
@@ -297,7 +369,7 @@ describe('the back office on the seller’s server', () => {
 
   it('writes all of it in the journal, and ends the session on the server when the page is locked', async () => {
     await open('journal')
-    for (const a of ['link.asked', 'link.approved', 'pay.asked', 'pay.received', 'shop.options', 'link.revoked']) expect(main().textContent).toContain(tx(`bo.act.${a}`))
+    for (const a of ['link.asked', 'link.approved', 'pay.asked', 'pay.received', 'shop.options', 'report.sent_again', 'link.revoked']) expect(main().textContent).toContain(tx(`bo.act.${a}`))
     check('journal')
     fireEvent.click(within(document.querySelector('aside') as HTMLElement).getByRole('button', { name: tx('bo.nav.lock') }))
     await waitFor(() => expect(seen).toContain('api/out'), { timeout: 30_000 })

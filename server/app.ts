@@ -16,6 +16,7 @@ import { callOn } from '../backoffice/src/lib/store'
 import { randomHex, sameText, sha256Hex, srvCall } from './db'
 import type { Mailer } from './mail'
 import { SANDBOX, type PayEvent, type PayProvider, type PayStart } from './pay'
+import { briefOf, type WaSender } from './whatsapp'
 
 export interface ServerSettings {
   /** The address the world reaches this server at (https://office.example.ma): payment links are built on it. */
@@ -38,7 +39,11 @@ export interface Deps {
   pg: PGlite
   settings?: Partial<ServerSettings>
   pay?: PayProvider | null
+  /** A payment company the settings name but whose connection is not installed yet (shown to the seller, nothing more). */
+  payWanted?: string | null
   mailer?: Mailer | null
+  /** Sends the reports by WhatsApp, on the seller's own account at Meta. */
+  whatsapp?: WaSender | null
   now?: () => number
   /** The back office's built pages. */
   files?: (path: string) => Promise<StaticFile | null>
@@ -112,6 +117,7 @@ export function createApp(deps: Deps): App {
   const log = deps.log ?? (() => undefined)
   const pay = deps.pay ?? null
   const mailer = deps.mailer ?? null
+  const wa = deps.whatsapp ?? null
   const secure = /^https:/i.test(s.publicUrl)
   const base = s.publicUrl.replace(/\/+$/, '')
 
@@ -282,7 +288,35 @@ export function createApp(deps: Deps): App {
   async function facts(): Promise<Record<string, unknown>> {
     await key()
     return { server: true, signs: !!opened, key_problem: opened ? null : keyProblem, pay: pay?.name ?? null, pay_trial: pay?.name === SANDBOX,
-      mail: !!mailer, admin_ips: s.adminIps.length, public_url: base }
+      pay_wanted: pay ? null : deps.payWanted ?? null, mail: !!mailer, whatsapp: !!wa, admin_ips: s.adminIps.length, public_url: base }
+  }
+
+  // ── a report on its two roads ───────────────────────────────────────────────────────────
+
+  interface ReportOut { id: string; to: string | null; wa_to?: string | null; shop_name: string; lang: string; title: string | null; body: string; brief: string | null }
+
+  /** Mails a kept report and writes down what became of it. Answers the refusal, or null when it went. */
+  async function mailReport(r: ReportOut, to: string): Promise<string | null> {
+    let error: string | null = null
+    try {
+      await mailer!.send({ to, subject: `${r.shop_name} · ${r.title ?? 'Rapport'}`.slice(0, 200), text: `${r.body}\n\n—\nEnvoyé automatiquement par HRI.` })
+    } catch (e: any) {
+      error = String(e?.message ?? e).slice(0, 300)
+    }
+    await srvCall(pg, 'srv_report_mailed', { p_id: r.id, p_to: to, p_error: error })
+    return error
+  }
+
+  /** The same by WhatsApp: the seller's template, its three blanks filled. */
+  async function waReport(r: ReportOut, to: string): Promise<string | null> {
+    let error: string | null = null
+    try {
+      await wa!.send({ to, lang: r.lang, shop: r.shop_name, title: r.title ?? 'Rapport', brief: r.brief || briefOf(r.body) })
+    } catch (e: any) {
+      error = String(e?.message ?? e).slice(0, 300)
+    }
+    await srvCall(pg, 'srv_report_whatsapped', { p_id: r.id, p_to: to, p_error: error })
+    return error
   }
 
   // ── the back office ─────────────────────────────────────────────────────────────────────
@@ -338,6 +372,27 @@ export function createApp(deps: Deps): App {
     if (path === '/api/server' && req.method === 'GET') {
       if (!sessionOf(req)) return refusal(401, 'bo_not_signed_in')
       return json(200, { r: await facts() })
+    }
+    if (path === '/api/report-send' && req.method === 'POST') {
+      // The seller sends a kept report again, on the road he picks. The account is the session's, never the page's.
+      if (!ownPage(req)) return refusal(403, 'bo_not_allowed')
+      const sess = sessionOf(req)
+      if (!sess) return refusal(401, 'bo_not_signed_in')
+      if (!under(`resend:${ip}`, 30, 60_000)) return refusal(429, 'bo_too_many')
+      let body: any
+      try { body = JSON.parse((await req.text()).slice(0, 2000)) } catch { return refusal(400, 'bo_bad_request') }
+      const id = String(body?.id ?? ''), channel = String(body?.channel ?? '')
+      if (!/^[0-9a-f-]{36}$/i.test(id) || (channel !== 'email' && channel !== 'whatsapp')) return refusal(400, 'bo_bad_request')
+      if (channel === 'email' ? !mailer : !wa) return refusal(400, 'bo_not_connected', { channel })
+      try {
+        const r = await srvCall<ReportOut & { to: string }>(pg, 'srv_report_again', { p_actor: sess.account, p_id: id, p_channel: channel })
+        const error = channel === 'email' ? await mailReport(r, r.to) : await waReport(r, r.to)
+        return json(200, { r: { sent: !error, to: r.to, error } })
+      } catch (e: any) {
+        if (e instanceof HriError) return refusal(e.code === 'bo_not_signed_in' ? 401 : 400, e.code, e.detail)
+        log(`sending a report again failed: ${e?.message ?? e}`)
+        return refusal(500, 'bo_server_error')
+      }
     }
     if (path === '/api/export' && req.method === 'GET') {
       // The whole database, for the owner's safety copy: his page seals it with a passphrase before it is saved.
@@ -413,28 +468,24 @@ export function createApp(deps: Deps): App {
       }
       if (path === '/shop/v1/checkin') return shopJson(200, await srvCall(pg, 'srv_checkin', { p_token_hash: hash, p_info: body }))
       if (path === '/shop/v1/report') {
-        const r = await srvCall<{ id: string; mail: boolean; already: boolean; to: string | null; shop_name: string; title: string | null; body: string }>(pg, 'srv_report', { p_token_hash: hash, p_report: body })
-        let mailed = false
-        if (r.mail && r.to && mailer) {
-          try {
-            await mailer.send({ to: r.to, subject: `${r.shop_name} · ${r.title ?? 'Rapport'}`.slice(0, 200), text: `${r.body}\n\n—\nEnvoyé automatiquement par HRI.` })
-            await srvCall(pg, 'srv_report_mailed', { p_id: r.id, p_to: r.to, p_error: null })
-            mailed = true
-          } catch (e: any) {
-            await srvCall(pg, 'srv_report_mailed', { p_id: r.id, p_to: r.to, p_error: String(e?.message ?? e).slice(0, 300) })
-          }
-        }
-        return shopJson(200, { kept: true, mailed, mail: !!mailer && r.mail, already: r.already })
+        const r = await srvCall<ReportOut & { channel: string; mail: boolean; already: boolean; wa: boolean; wa_already: boolean }>(pg, 'srv_report', { p_token_hash: hash, p_report: body })
+        const mailed = r.mail && !!r.to && !!mailer ? (await mailReport(r, r.to)) === null : false
+        const waSent = r.wa && !!r.wa_to && !!wa ? (await waReport(r, r.wa_to)) === null : false
+        // The shop learns what became of its report, never where it went.
+        return shopJson(200, { kept: true, channel: r.channel, mailed, mail: !!mailer && r.mail, already: r.already,
+          wa_sent: waSent, wa: !!wa && r.wa, wa_already: r.wa_already })
       }
       if (path === '/shop/v1/pay') {
         let line = await srvCall<any>(pg, 'srv_pay_open', { p_token_hash: hash, p_device: String(body.device ?? ''), p_periods: Number(body.periods ?? 1) })
-        if (pay && !line.url) {
+        // A client the seller collects by hand gets no payment page: the request waits, and he clicks "Paid".
+        const online = !!pay && line.online !== false
+        if (pay && online && !line.url) {
           const st = await pay.start(startOf(line))
           await srvCall(pg, 'srv_pay_started', { p_id: line.id, p_provider: pay.name, p_ref: st.ref, p_url: st.url })
           line = { ...line, url: st.url, provider: pay.name }
         }
         return shopJson(200, { id: line.id, amount: line.amount, currency: line.currency, periods: line.periods, from: line.from, until: line.until,
-          url: line.url ?? null, online: !!pay })
+          url: online ? line.url ?? null : null, online })
       }
       return shopJson(404, { error: { code: 'srv_bad_request' } })
     } catch (e) {

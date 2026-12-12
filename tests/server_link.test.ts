@@ -14,6 +14,7 @@ import { ROUNDS, SALT, hashOf, setDay } from '../backoffice/testing/helpers'
 import { createApp, type App } from '../server/app'
 import { sandboxPay } from '../server/pay'
 import type { Mail } from '../server/mail'
+import type { WaMessage } from '../server/whatsapp'
 import { refused, sql, uuid } from './helpers'
 
 const URL0 = 'https://office.example.ma'
@@ -37,6 +38,7 @@ let jar = ''
 let down = false
 const calls: string[] = []
 const mails: Mail[] = []
+const whats: WaMessage[] = []
 const pay = sandboxPay('secret-de-test-assez-long', URL0)
 
 /** The seller at his own address, in his back office. */
@@ -71,6 +73,7 @@ beforeAll(async () => {
   app = createApp({
     pg, pay, now: () => Date.now(),
     mailer: { send: async (m) => { mails.push(m) } },
+    whatsapp: { name: 'essai', send: async (m) => { whats.push(m); return { id: 'wamid.1' } } },
     settings: { publicUrl: URL0, setupCode: SETUP, adminIps: [HOME], signingPassphrase: PASS },
     files: async () => null,
   })
@@ -206,6 +209,54 @@ describe('a shop and the seller\'s server', () => {
     await link().visit()
     expect(mails).toHaveLength(n)
     expect((await bo('bo_shop_watch', { p_client: client })).reports.some((x: any) => x.kind === 'day')).toBe(true)
+  })
+
+  it('hands the same report for WhatsApp once the seller switches it on for this client', async () => {
+    // off for this client: nothing left by WhatsApp, and the shop was not asked for anything more
+    expect(link().facts.reports_wa).toBe(false)
+    expect(whats).toHaveLength(0)
+    await bo('bo_shop_options', { p_client: client, p_options: { report_whatsapp: true, wa_number: '06 11 22 33 44' } })
+    const f = await link().visit()
+    expect(f.reports_wa).toBe(true)
+    // the owner typed no WhatsApp number in the shop: the day's report goes to the number the seller holds
+    const n = whats.length
+    expect(n).toBeGreaterThanOrEqual(1)
+    expect(whats.every((w) => w.to === '212611223344' && w.shop === 'Hri Al Baraka' && w.lang === 'fr')).toBe(true)
+    expect(whats[0].brief).toMatch(/^Ventes \S.* · Tickets \d+/)
+    expect(whats[0].brief).not.toMatch(/[\n\t]/)
+    // handed once: the next visits send nothing more, and the shop remembers which ones went
+    await link().visit()
+    expect(whats).toHaveLength(n)
+    const handed = await sql<{ value: string[] }>(shop.db, `select value from hri_local.meta where key = 'reports_handed'`)
+    expect(handed[0].value).toHaveLength(n)
+    expect(await sql(shop.db, `select 1 from hri.report_outbox where org_id = $1 and channel = 'whatsapp'`, [shop.org])).toHaveLength(0)
+  })
+
+  it('sends by WhatsApp to the number the owner typed in the shop, and marks the report sent there', async () => {
+    await shop.rpc('update_org_settings', { p_org: shop.org, p_settings: { report_whatsapp: '0622334455' } })
+    await bo('bo_shop_options', { p_client: client, p_options: { wa_number: '' } })
+    const year = await shop.rpc<{ id: string }>('archive_report', { p_org: shop.org, p_kind: 'year', p_day: TODAY })
+    await sql(shop.db, `select hri.queue_report($1, $2, 'year')`, [shop.org, year.id])
+    const before = whats.length
+    await link().visit()
+    const line = await sql<{ status: string }>(shop.db, `select status from hri.report_outbox where report_id = $1 and channel = 'whatsapp'`, [year.id])
+    expect(line).toEqual([{ status: 'sent' }])
+    const mine = whats.slice(before)
+    expect(mine.every((w) => w.to === '212622334455')).toBe(true)
+    // (on the last day of a year, the year's report has already left with the day's)
+    if (TODAY.slice(5) !== '12-31') expect(mine).toHaveLength(1)
+    const kept = (await bo('bo_shop_watch', { p_client: client })).reports.find((x: any) => x.kind === 'year')
+    expect(kept.wa_at).toBeTruthy()
+    expect((await bo('bo_shop_watch', { p_client: client })).wa).toEqual({ number: '212622334455', from: 'shop' })
+    // switched off again, a new report stays in the shop for the owner's own tap
+    await bo('bo_shop_options', { p_client: client, p_options: { report_whatsapp: false } })
+    const month = await shop.rpc<{ id: string }>('archive_report', { p_org: shop.org, p_kind: 'month', p_day: TODAY })
+    await sql(shop.db, `select hri.queue_report($1, $2, 'month')`, [shop.org, month.id])
+    const count = whats.length
+    const off = await link().visit()
+    expect(off.reports_wa).toBe(false)
+    expect(whats).toHaveLength(count)
+    expect(await sql<{ status: string }>(shop.db, `select status from hri.report_outbox where report_id = $1 and channel = 'whatsapp'`, [month.id])).toEqual([{ status: 'pending' }])
   })
 
   it('files a sealed backup at the seller\'s, and never an open one', async () => {

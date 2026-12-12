@@ -54,6 +54,8 @@ Across the whole program: every text in French, Arabic and English with count fo
 - **Barcode scanners and scale labels.** Read as fast keyboard input. Never tried with a real scanner or a real scale's label.
 - **Card terminals.** Only the slip reference is typed. Nothing talks to the terminal.
 - **The online server.** A real shop program and the real server are run against each other in the tests: the link asked and accepted, the first code delivered, the day's totals, a payment through the stand-in and its renewal, a report mailed, a sealed backup stored, a licence stopped. It has never run on a real server with a domain and a certificate, with a real mail account or a real payment company. See [server.md](server.md).
+- **Reports by WhatsApp from the server, per client.** The seller switches it on for one client in the back office, chooses the number, sees each report's state and sends it again. The shop program hands the fresh reports to the server, which sends an approved template through Meta's WhatsApp Cloud API. Tested against a stand-in for Meta's service only: the real thing needs the seller's WhatsApp Business account, its token and an approved template (`server_per_client`, `server_link`, `bo_remote_ui`).
+- **How each client pays, set per client.** Card payment allowed or by hand only, automatic renewal, the saved card forgotten, each from the client's window in the back office. Tested through the stand-in payment company (`server_per_client`, `bo_remote_ui`).
 - **Printed layouts.** Tickets, receipts, statements, invoices, the collecting list and the Z report have not been checked on paper, nor Arabic on a thermal printer.
 - **Power cuts on a real disk.** Measured with a stand-in for the browser's storage: about 20 to 50 ms more per sale. Each sale rewrites about 17 MB in the engine's storage. Real disk time on an old computer is not measured.
 - **The browser's storage over months.** Size, speed, and whether a browser clears it, are not known. The program asks the browser to keep its storage.
@@ -69,8 +71,7 @@ The live demonstration was opened in a real browser on 12 December and starts co
 
 - **Several computers sharing one shop's data.** One database per computer, one browser tab at a time.
 - **A live view on the owner's phone.**
-- **A real payment company's adapter.** The online server ([server.md](server.md)) has the whole payment path and a stand-in that charges nothing; charging cards needs the seller's merchant account and one adapter file.
-- **Unattended sending by WhatsApp.** The online server mails the reports by itself; WhatsApp still needs a press.
+- **The connection to NAPS, the payment company chosen.** The online server ([server.md](server.md)) has the whole payment path, the per-client switches and a stand-in that charges nothing. NAPS publishes no developer instructions; the connection is one file to write from the integration kit that comes with the seller's merchant account. Until then `HRI_PAY=naps` shows as chosen and payments are recorded by hand.
 - **A desktop installer** (Windows), and code signing.
 - **A TVA switch** for shops not subject to TVA.
 - **Camera scanning** of barcodes.

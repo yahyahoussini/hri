@@ -1,15 +1,16 @@
 // One client's file: the shop and its owner, the contract and the parts taken, the computers,
 // what was asked and paid, the codes made, the backups received, and what was done.
 import { useState } from 'react'
-import { ArrowLeft, KeyRound, Pencil, Plus, Printer, RefreshCw, Zap } from 'lucide-react'
+import { Activity, ArrowLeft, KeyRound, Pencil, Plus, Printer, RefreshCw, Zap } from 'lucide-react'
 import { newId } from '../../../src/lib/api'
 import { useI18n } from '../../../src/lib/i18n'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Spinner, Stat, Toggle, useAction, useLoad } from '../../../src/ui/kit'
-import { boToday } from '../lib/store'
+import { boToday, isRemote } from '../lib/store'
 import {
   ConfirmBox, ContractLine, KINDS, LicenceBadge, Line, METHODS, PARTS, SectionTitle, StateBadge, Tabs, TodoBadge, useBo, type Row,
 } from '../ui/bits'
 import { BackupImport, BackupList } from './Backups'
+import { ShopWatch } from './Watch'
 import { CodeSheet, licenceWords, MakeCode, StopBox } from './Licences'
 import { JournalLines } from './Journal'
 import { ActivateBox } from './Activate'
@@ -359,6 +360,7 @@ export function ClientFile({ id }: { id: string }) {
   const [removingDevice, setRemovingDevice] = useState<Row | null>(null)
   const [renewing, setRenewing] = useState<Row | null>(null)
   const [receipt, setReceipt] = useState<string | null>(null)
+  const [watching, setWatching] = useState(false)
 
   if (q.error) return <Refused error={q.error} />
   if (!q.data) return <Spinner />
@@ -388,6 +390,7 @@ export function ClientFile({ id }: { id: string }) {
           {s.can('licences.sign') && !c.lost_on && <Button variant="secondary" icon={<KeyRound className="h-4 w-4" />} onClick={() => setBox('make')}>{t('bo.code.make')}</Button>}
           {s.can('contract') && sub && !c.lost_on && <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} onClick={() => setBox('renew')}>{t('bo.renew.title')}</Button>}
           {s.can('payments') && <Button variant="secondary" onClick={() => setBox('payment')}>{t('bo.money.record')}</Button>}
+          {isRemote() && <Button variant="secondary" icon={<Activity className="h-4 w-4" />} onClick={() => setWatching(true)}>{t('bo.watch.open_file')}</Button>}
         </>} />
 
       {c.licence_status === 'outdated' && s.can('licences') && <div className="mb-3"><Note tone="warn">{t(s.can('licences.sign') ? 'bo.client.outdated' : 'bo.client.outdated_ask')}</Note></div>}
@@ -556,6 +559,7 @@ export function ClientFile({ id }: { id: string }) {
       {box === 'make' && <MakeCode client={c} devices={devices} onClose={close} onMade={(l) => { setBox(null); q.reload(); setCode(l) }} />}
       {box === 'activate' && <ActivateBox client={c} onClose={close} onDone={q.reload} />}
       {box === 'import' && <BackupImport client={c} onClose={close} onDone={saved} />}
+      {watching && <ShopWatch id={c.id} onClose={() => setWatching(false)} onChanged={q.reload} />}
       {box === 'consent_off' && <ConfirmBox title={t('bo.consent.withdraw')} text={t('bo.consent.withdraw_text')} okLabel={t('bo.consent.withdraw')} danger onClose={close}
         onOk={async () => { await s.api('bo_client_consent', { p_client: c.id, p_on: null, p_how: null }); q.reload() }} />}
       {box === 'lost' && <ConfirmBox title={t('bo.client.lost')} text={t('bo.client.lost_text')} reason okLabel={t('bo.client.lost')} danger onClose={close}

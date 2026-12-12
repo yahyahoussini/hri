@@ -165,6 +165,18 @@ export function headlineLines(lang: Lang, f: Figures): Array<[string, string, st
   return out
 }
 
+/** The report on one line, for a message that takes no line break: its figures in the report's own order, as many as fit. */
+export function reportBrief(f: Figures, lang: Lang, max = 600): string {
+  let out = ''
+  for (const [label, value, moved] of headlineLines(lang, f)) {
+    const item = `${label} ${value}${moved ? ` (${moved})` : ''}`.replace(/\s+/g, ' ').trim()
+    const next = out ? `${out} · ${item}` : item
+    if (next.length > max) break
+    out = next
+  }
+  return out
+}
+
 /** The report as a short text, the figures in one column (wrap it in ``` for WhatsApp's fixed-width letters). */
 export function reportText(f: Figures, o: { lang: Lang; shop: string; kind: Kind; mono?: boolean }): string {
   const t = tr(o.lang)

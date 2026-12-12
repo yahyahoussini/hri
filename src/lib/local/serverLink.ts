@@ -7,7 +7,7 @@
 //   - a payment the seller asks for (or the owner starts) can be made online, when the seller offers that;
 //   - when the seller's contract says so and the settings screen shows it: the day's totals for the seller's
 //     follow-up (totals only, never a customer's, a product's or a person's name), the reports for the owner's
-//     own e-mail address, and the sealed backups.
+//     own e-mail address or WhatsApp number, and the sealed backups.
 //
 // This computer proves who it is with a secret it made itself: 64 random characters kept in the program's own
 // store on this computer, outside the database, so no backup file carries it. The seller's server only ever
@@ -16,7 +16,7 @@
 // must carry the seller's signature, exactly as when they come from a file.
 import { HriError } from '../api'
 import type { Lang } from '../types'
-import { periodTitle, reportText, type Figures } from '../../screens/reports/text'
+import { periodTitle, reportBrief, reportText, type Figures } from '../../screens/reports/text'
 import type { LocalShop } from './shop'
 
 export type LinkState = 'new' | 'no_ref' | 'waiting' | 'linked' | 'refused'
@@ -38,6 +38,8 @@ export interface LinkFacts {
   shop_name: string | null
   /** What the seller's contract includes for this shop, as the last visit told. */
   watch: boolean; reports: boolean; backup: boolean
+  /** The seller's server sends this shop's reports by WhatsApp itself: the ones waiting for WhatsApp are handed to it too. */
+  reports_wa: boolean
   contract: Contract | null
   pay: PayAsk | null
   last_ok: string | null
@@ -46,7 +48,7 @@ export interface LinkFacts {
 }
 
 const blank = (server: string): LinkFacts => ({
-  server, state: 'new', shop_name: null, watch: false, reports: false, backup: false, contract: null, pay: null,
+  server, state: 'new', shop_name: null, watch: false, reports: false, reports_wa: false, backup: false, contract: null, pay: null,
   last_ok: null, last_try: null, problem: null,
 })
 
@@ -63,7 +65,9 @@ function newSecret(): string {
 }
 
 interface ReportLine {
-  outbox_id: string; to: string; tries: number; kind: 'day' | 'week' | 'month' | 'year'
+  /** The line waiting in the shop, or null for a report the owner has no line for (channel "server"). */
+  outbox_id: string | null; report_id?: string; channel?: 'email' | 'whatsapp' | 'server'
+  to: string | null; tries: number; kind: 'day' | 'week' | 'month' | 'year'
   period_start: string; period_end: string; figures: Figures
 }
 
@@ -149,7 +153,7 @@ export class ServerLink {
       f = await this.checkin(f, secret, f.watch)
       // The seller follows this shop and this visit carried no totals yet: they go now, not in five minutes.
       if (f.state === 'linked' && f.watch && !this.sentFigures) f = await this.checkin(f, secret, true)
-      if (f.state === 'linked' && f.problem === null && f.reports) await this.sendReports(secret).catch(() => { /* tried again at the next visit */ })
+      if (f.state === 'linked' && f.problem === null && f.reports) await this.sendReports(secret, f.reports_wa).catch(() => { /* tried again at the next visit */ })
     } catch {
       f = { ...f, problem: 'unreachable' }
     }
@@ -179,7 +183,7 @@ export class ServerLink {
     if (r.status === 401) {
       // The seller no longer knows this secret: the link is gone. One greeting tells whether he cut it or only lost it.
       this.sentFigures = false
-      return await this.hello({ ...f, state: 'new', pay: null, watch: false, reports: false, backup: false }, secret)
+      return await this.hello({ ...f, state: 'new', pay: null, watch: false, reports: false, reports_wa: false, backup: false }, secret)
     }
     const a = r.json
     if (r.status !== 200 || !a || typeof a !== 'object') return { ...f, problem: 'answer' }
@@ -189,7 +193,7 @@ export class ServerLink {
     const next: LinkFacts = {
       ...f, state: 'linked', problem: null, last_ok: f.last_try,
       shop_name: str(a.shop_name) ?? f.shop_name,
-      watch: a.watch === true, reports: a.reports === true, backup: a.backup === true,
+      watch: a.watch === true, reports: a.reports === true, reports_wa: a.reports_wa === true, backup: a.backup === true,
       contract: c ? { kind: str(c.kind, 20) ?? '', paid_until: day(c.paid_until), state: str(c.state, 20) ?? '', price: amountOf(c.price), currency: str(c.currency, 8) ?? 'MAD', can_pay: c.can_pay === true } : null,
       pay: p ? { id: str(p.id, 60)!, amount: amountOf(p.amount), currency: str(p.currency, 8) ?? 'MAD', periods: Math.max(1, Math.trunc(amountOf(p.periods)) || 1), from: day(p.from), until: day(p.until), url: this.payUrl(p.url) } : null,
     }
@@ -208,25 +212,40 @@ export class ServerLink {
     } catch { return null }
   }
 
-  /** Hands the reports waiting for the owner's e-mail address to the seller's server, which mails them. */
-  private async sendReports(secret: string): Promise<void> {
+  /**
+   * Hands the waiting reports to the seller's server: the ones for the owner's e-mail address, which it mails, and,
+   * when it sends WhatsApp messages itself (`wa`), the ones for WhatsApp. The server says what became of each.
+   */
+  private async sendReports(secret: string, wa: boolean): Promise<void> {
     const shop = this.shop
     if (shop.hold) return
-    const r = await shop.local<{ shop?: string; lang?: Lang; lines: ReportLine[] }>('reports_to_mail', { p_org: shop.org }, null)
+    const r = await shop.local<{ shop?: string; lang?: Lang; lines: ReportLine[] }>('reports_to_mail', { p_org: shop.org, p_wa: wa }, null)
     const lang: Lang = r.lang === 'ar' || r.lang === 'en' ? r.lang : 'fr'
     for (const line of r.lines ?? []) {
-      if (shop.now() - (this.handed.get(line.outbox_id) ?? 0) < 6 * HOUR) continue
+      const channel = line.channel ?? 'email'
+      const key = line.outbox_id ?? `report:${line.report_id}`
+      if (shop.now() - (this.handed.get(key) ?? 0) < 6 * HOUR) continue
       const a = await this.post('report', {
         device: shop.device, kind: line.kind, period: line.period_start,
         title: periodTitle(lang, line.kind, line.period_start, line.period_end),
         body: reportText(line.figures, { lang, shop: r.shop ?? '', kind: line.kind }).slice(0, 20_000),
-        to: line.to,
+        brief: reportBrief(line.figures, lang),
+        channel, to: line.to ?? '',
       }, secret)
       if (a.status !== 200 || !a.json) return
-      this.handed.set(line.outbox_id, shop.now())
-      if (a.json.mailed === true || a.json.already === true) await shop.local('report_mailed', { p_org: shop.org, p_outbox: line.outbox_id, p_ok: true }, null)
-      else if (a.json.mail === true) await shop.local('report_mailed', { p_org: shop.org, p_outbox: line.outbox_id, p_ok: false, p_error: 'server' }, null)
-      // Otherwise the server keeps the report but does not mail for this shop: the line stays for the screen's own button.
+      this.handed.set(key, shop.now())
+      const mark = (ok: boolean) => shop.local('report_mailed', { p_org: shop.org, p_outbox: line.outbox_id, p_ok: ok, ...(ok ? {} : { p_error: 'server' }) }, null)
+      if (channel === 'email') {
+        if (a.json.mailed === true || a.json.already === true) await mark(true)
+        else if (a.json.mail === true) await mark(false)
+        // Otherwise the server keeps the report but does not mail for this shop: the line stays for the screen's own button.
+      } else if (channel === 'whatsapp') {
+        if (a.json.wa_sent === true || a.json.wa_already === true) await mark(true)
+        else if (a.json.wa === true) await mark(false)
+        // Otherwise the seller does not send WhatsApp for this shop (or not yet): the owner still sends it in one tap.
+      } else if (line.report_id && (a.json.wa_sent === true || a.json.wa_already === true)) {
+        await shop.local('report_handed', { p_org: shop.org, p_report: line.report_id }, null)
+      }
     }
   }
 

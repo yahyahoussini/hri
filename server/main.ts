@@ -16,7 +16,8 @@ import { openBytes, type Sealed } from '../src/lib/strongbox'
 import { migrate } from '../backoffice/src/lib/store'
 import { createApp, type ServerSettings, type StaticFile } from './app'
 import { smtpMailer, type Mailer } from './mail'
-import { sandboxPay, type PayProvider } from './pay'
+import { PAY_WAITING, sandboxPay, type PayProvider } from './pay'
+import { metaWhatsApp, readLangs, type WaSender } from './whatsapp'
 
 const env = (name: string): string => (process.env[name] ?? '').trim()
 const say = (line: string) => console.log(`${new Date().toISOString()} ${line}`)
@@ -56,15 +57,34 @@ function settings(): { s: Partial<ServerSettings>; warnings: string[] } {
   return { s: { publicUrl, adminIps, setupCode, signingPassphrase, trustProxy: env('HRI_TRUST_PROXY') === '1' }, warnings }
 }
 
-function payProvider(publicUrl: string): PayProvider | null {
+/** The payment company of the settings. `wanted` names one that is chosen but whose connection is not installed yet. */
+function payProvider(publicUrl: string): { pay: PayProvider | null; wanted: string | null } {
   const name = env('HRI_PAY').toLowerCase()
-  if (!name || name === 'none') return null
+  if (!name || name === 'none') return { pay: null, wanted: null }
   if (name === 'sandbox') {
     const secret = env('HRI_PAY_SECRET')
     if (secret.length < 16) stop('HRI_PAY=sandbox needs HRI_PAY_SECRET (16 characters or more).')
-    return sandboxPay(secret, publicUrl)
+    return { pay: sandboxPay(secret, publicUrl), wanted: null }
   }
-  return stop(`HRI_PAY: "${name}" is not a payment method this server knows (none, sandbox).`)
+  // Chosen, and its merchant account is the seller's to open; its connection is written from the kit the company
+  // hands over with that account (see server/pay.ts). Until then the server runs and payments stay by hand.
+  if (PAY_WAITING.includes(name)) return { pay: null, wanted: name }
+  return stop(`HRI_PAY: "${name}" is not a payment method this server knows (none, sandbox, ${PAY_WAITING.join(', ')}).`)
+}
+
+/** The seller's WhatsApp Business account at Meta, when its two values are in the settings. */
+function whatsapp(): WaSender | null {
+  const token = (process.env.HRI_WA_TOKEN ?? '').trim()
+  const phoneId = env('HRI_WA_PHONE_ID')
+  if (!token && !phoneId) return null
+  if (token.length < 20 || !/^\d{5,25}$/.test(phoneId)) stop('WhatsApp: HRI_WA_TOKEN and HRI_WA_PHONE_ID go together. The second is the "phone number ID" Meta shows beside your sending number: digits only, not the number itself.')
+  const template = env('HRI_WA_TEMPLATE') || 'hri_rapport'
+  if (!/^[a-z0-9_]{1,512}$/.test(template)) stop('HRI_WA_TEMPLATE: a template name at Meta is lowercase letters, digits and underscores.')
+  const langs = readLangs(env('HRI_WA_LANGS') || 'fr')
+  if (!langs) stop('HRI_WA_LANGS: write the languages your template exists in, the first one for clients of another language: fr,ar or fr,ar,en:en_US.')
+  const version = env('HRI_WA_API_VERSION') || 'v26.0'
+  if (!/^v\d{1,3}\.\d{1,2}$/.test(version)) stop('HRI_WA_API_VERSION must look like v26.0.')
+  return metaWhatsApp({ token, phoneId, template, langs: langs!.langs, first: langs!.first, version })
 }
 
 async function mailer(): Promise<Mailer | null> {
@@ -177,10 +197,11 @@ async function main() {
   const { s, warnings } = settings()
   await mkdir(DATA, { recursive: true, mode: 0o700 })
   takeLock()
-  const pay = payProvider(s.publicUrl!)
+  const { pay, wanted: payWanted } = payProvider(s.publicUrl!)
   const mail = await mailer()
+  const wa = whatsapp()
   const pg = await openDb()
-  const app = createApp({ pg, settings: s, pay, mailer: mail, files: publicFile, log: say })
+  const app = createApp({ pg, settings: s, pay, payWanted, mailer: mail, whatsapp: wa, files: publicFile, log: say })
 
   const base = s.publicUrl!.replace(/\/+$/, '')
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
@@ -253,7 +274,7 @@ async function main() {
   say(`HRI server listening on ${HOST}:${PORT}, reached as ${base}`)
   say(`data in ${DATA}; back office pages in ${PUBLIC}${existsSync(join(PUBLIC, 'index.html')) ? '' : ' (MISSING: no index.html there)'}`)
   say(`back office addresses: ${s.adminIps!.length ? s.adminIps!.join(', ') : 'ANY'}${s.trustProxy ? ' (read from X-Forwarded-For)' : ''}`)
-  say(`signs codes by itself: ${f.signs ? 'yes' : `no (${f.key_problem ?? 'unknown'})`}; online payment: ${pay ? pay.name : 'none'}; mails reports: ${mail ? 'yes' : 'no'}`)
+  say(`signs codes by itself: ${f.signs ? 'yes' : `no (${f.key_problem ?? 'unknown'})`}; online payment: ${pay ? pay.name : payWanted ? `none (${payWanted} is chosen, its connection is not installed)` : 'none'}; mails reports: ${mail ? 'yes' : 'no'}; sends reports by WhatsApp: ${wa ? 'yes' : 'no'}`)
   if (!s.setupCode) say('no HRI_SETUP_CODE: the first account cannot be created until one is set.')
   for (const w of warnings) say(`WARNING: ${w}`)
   void round()
