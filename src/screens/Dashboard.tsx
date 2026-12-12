@@ -1,23 +1,28 @@
 // Tableau de bord: the day at a glance for the owner and the gérant.
 // Profit is the owner's alone; the database leaves it out for everyone else.
+// "À faire aujourd'hui" lists what waits for the reader, each line opening its screen.
 import { useState } from 'react'
-import { ArrowRight, Landmark, Lock, PackageX, Store } from 'lucide-react'
+import { ArrowRight, ClipboardList, Landmark, Lock, PackageX, Store } from 'lucide-react'
 import { rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
+import { NAV } from '../ui/Shell'
 import { Badge, Card, PageHead, Refused, Spinner, Stat, WindowCard, cx, useLoad } from '../ui/kit'
+
+interface Todo { code: string; count: number; amount: number | null; screen: string }
 
 export default function Dashboard() {
   const { t, money, qty, nm, time, lang } = useI18n()
   const s = useSession()
   const sum = useLoad(() => rpc('dashboard_summary', { p_org: s.org, p_days: 7 }), [s.org])
+  const todo = useLoad(() => rpc<Todo[]>('todo_today', { p_org: s.org }), [s.org])
   const d = sum.data
   if (sum.error) return <Card><Refused error={sum.error} /></Card>
   if (!d) return <Spinner />
   const today = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-MA' : lang === 'en' ? 'en-GB' : 'fr-MA', { weekday: 'long', day: 'numeric', month: 'long', numberingSystem: 'latn' }).format(new Date())
   const methods = Object.entries((d.today_by_method ?? {}) as Record<string, number>).filter(([, v]) => Number(v) > 0)
   const paidSum = methods.reduce((n, [, v]) => n + Number(v), 0) + Number(d.today.credit_given)
-  const go = (id: string) => { window.location.hash = id }
+  const go = (id: string) => s.go(id)
   return (
     <div>
       <PageHead kicker={today} title={t('dash.hello', { name: s.name.split(' ')[0] })} sub={t('dash.sub', { shop: s.m.org_name })} />
@@ -30,6 +35,8 @@ export default function Dashboard() {
           ? <Stat label={t('dash.profit_today')} value={money(d.today_profit)} sub={t('dash.profit_sub')} />
           : <Stat locked label={t('dash.profit_today')} value={<span className="inline-flex items-center gap-2 text-[16px]"><Lock className="h-4 w-4" />{t('dash.owner_only')}</span>} sub={t('dash.profit_locked_sub')} />}
       </div>
+
+      {todo.data && <TodoList items={todo.data} />}
 
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
         <WindowCard title={t('dash.week')} right={<span className="num text-[12.5px] font-bold text-body">{money((d.days as any[]).reduce((n, x) => n + Number(x.total), 0))}</span>}>
@@ -93,6 +100,39 @@ export default function Dashboard() {
         </Card>
       </div>
     </div>
+  )
+}
+
+/** What waits for the reader today; a line opens its screen when the reader may open it. */
+function TodoList({ items }: { items: Todo[] }) {
+  const { t, money } = useI18n()
+  const s = useSession()
+  const may = (screen: string) => NAV.some((n) => n.id === screen && s.can(n.perm))
+  return (
+    <WindowCard className="mb-4" title={t('todo.title')} right={<ClipboardList className="h-4 w-4 text-brand" />}>
+      {items.length === 0 ? <p className="px-4 py-4 text-[13.5px] text-body">{t('todo.none')}</p> : (
+        <ul className="divide-y divide-line">
+          {items.map((x) => {
+            const body = (
+              <>
+                <span className="num flex h-8 min-w-8 shrink-0 items-center justify-center rounded-[8px] bg-brand-tint px-2 text-[13px] font-extrabold text-brand">{x.count}</span>
+                <span className="min-w-0 flex-1 text-[14px] font-bold text-ink">{t(`todo.${x.code}`)}</span>
+                {x.amount != null && <span className="num whitespace-nowrap text-[14px] font-extrabold text-ink">{money(x.amount)}</span>}
+              </>
+            )
+            return (
+              <li key={x.code}>
+                {may(x.screen) ? (
+                  <button type="button" onClick={() => s.go(x.screen)} className="flex w-full items-center gap-3 px-4 py-2.5 text-start hover:bg-panel/60">
+                    {body}<ArrowRight className="h-4 w-4 shrink-0 text-brand rtl:rotate-180" />
+                  </button>
+                ) : <div className="flex items-center gap-3 px-4 py-2.5">{body}</div>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </WindowCard>
   )
 }
 
