@@ -194,3 +194,30 @@ describe('browser safety rules', () => {
     }
   })
 })
+
+// ───────────────────────── A build that is hard to read ─────────────────────────
+describe('the hard-to-read build', () => {
+  const total = (dir: string) => js(dir).reduce((n, f) => n + statSync(f).size, 0)
+
+  it('is on by default, off with HRI_HARDEN=0, and costs little in size', async () => {
+    const plainDir = mkdtempSync(join(tmpdir(), 'hri-plain-'))
+    const before = process.env.HRI_HARDEN
+    process.env.HRI_HARDEN = '0'
+    try { await buildInto('vite.config.ts', plainDir) } finally { if (before === undefined) delete process.env.HRI_HARDEN; else process.env.HRI_HARDEN = before }
+    try {
+      const hard = js(shopDir).map(read).join('\n'), plain = js(plainDir).map(read).join('\n')
+      // A text of the licence reader: readable in the plain build, gone from the default one.
+      expect(plain).toContain('id or client missing')
+      expect(hard).not.toContain('id or client missing')
+      expect(hard).not.toContain('HRI1S')
+      // Both carry the hygiene of item 1.
+      expect(plain).not.toMatch(/\bconsole\s*\./)
+      expect(plain).not.toContain('__HRI_CONFIG__')
+      const a = total(plainDir), b = total(shopDir)
+      expect(b).toBeGreaterThan(a)
+      expect(b / a).toBeLessThan(1.05)
+    } finally {
+      rmSync(plainDir, { recursive: true, force: true })
+    }
+  }, 600_000)
+})

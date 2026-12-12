@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { hygiene, productionMinify, stripCspInDev } from './build/hygiene'
+import { hardenBuild } from './build/obfuscate'
 
 /**
  * Fills the two marks of the hand-written service worker (public/sw.js) once the build is written:
@@ -52,7 +53,7 @@ export function licenceKeys(value = process.env.HRI_LICENCE_KEYS ?? ''): Plugin 
 
 export default defineConfig({
   base: './',
-  plugins: [react(), serviceWorkerFiles(), licenceKeys(), hygiene(), stripCspInDev()],
+  plugins: [react(), serviceWorkerFiles(), licenceKeys(), hardenBuild(), hygiene(), stripCspInDev()],
   // PGlite ships its own WebAssembly files; Vite must leave the package as it is.
   optimizeDeps: { exclude: ['@electric-sql/pglite'] },
   // No source maps, no console output, no debugger in what goes to shops (see build/hygiene.ts).
