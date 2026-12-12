@@ -1,0 +1,258 @@
+# Hosting HRI
+
+This guide is for someone who hosts static web sites but did not write HRI. It covers the two programs, the first client, backups, and what still needs a server.
+
+Both programs are plain static files: an `index.html`, scripts, styles, fonts and the database engine's `.wasm` and `.data` files. They need no server code, no database server and no build on the host. Any static host works (nginx, Apache, Netlify, Cloudflare Pages, an object store with a CDN), as long as it serves HTTPS.
+
+Two addresses are used below:
+
+- **your shop address**: where the shop program lives, for example a sub-domain of your own site. Every shop opens this address.
+- **your back-office address**: where your back office lives. Only you and your team open it.
+
+## Before you start
+
+- Node 22 or newer on the computer that builds.
+- `npm install` once in the repository.
+- Both builds run the type check first. A build that fails the type check writes nothing.
+
+## Why HTTPS is required
+
+The shop program will not work properly over plain HTTP:
+
+- The service worker, which lets the program start with no internet, is registered only on a secure page (`src/lib/local/sw.ts` checks `window.isSecureContext`).
+- Licence codes, sealed backups and the back office's key box use the browser's WebCrypto (`crypto.subtle`), which browsers give only to secure pages. Without it a licence code cannot be checked.
+- WebUSB, Web Serial (printers) and the folder picker (automatic backups) are also given only to secure pages.
+
+`http://localhost` counts as secure, which is why `npm run dev` works without it.
+
+## Keep the two programs on separate addresses
+
+Put the shop program and the back office on two different origins (two different host names), not in two folders of one site.
+
+- The shop program's service worker takes charge of every page under its folder. A back office placed in a sub-folder of the shop program would be answered by the shop program's worker.
+- Each program keeps its data in its browser's storage, which is shared by everything on one origin. Separate origins keep the back office's data and signing-key box away from any page of the shop program.
+
+---
+
+## (a) The shop program
+
+### 1. Build
+
+```bash
+npm run build
+```
+
+This writes `dist/`. The build also fills two marks in `dist/sw.js`: an id for this build, and the list of files to keep for working offline (see `vite.config.ts`).
+
+### 2. Fill `hri-config.json`
+
+`dist/hri-config.json` is a copy of `public/hri-config.json`. The program reads it at every start (`src/lib/config.ts`). Replace it with the one your back office makes (see part (b), step 3). It looks like this:
+
+```json
+{
+  "mode": "local",
+  "licencePublicKeys": ["<your public key, as the back office gives it>"],
+  "trialDays": 14,
+  "seller": { "name": "<your name or company>", "phone": "<phone>", "whatsapp": "<WhatsApp number>", "email": "<e-mail>" }
+}
+```
+
+| Field | What it does |
+|---|---|
+| `mode` | `local` for real shops. `demo` shows the made-up shop. `cloud` is described in part (e). Anything else counts as `local`. |
+| `licencePublicKeys` | The public keys whose codes the program accepts. Several are allowed. If the list is empty or missing, the program trusts only the public demonstration key and shows a warning on Réglages › Licence. Never leave it empty for real shops. |
+| `trialDays` | Length of the trial given at a shop's first start. Whole number from 1 to 90; anything else gives 14. |
+| `seller` | Your contact details, shown on Réglages › Licence (phone, WhatsApp link, e-mail). Empty fields are not shown. |
+
+Optional fields the program also reads:
+
+| Field | What it does |
+|---|---|
+| `supabaseUrl`, `supabaseAnonKey` | For `cloud` mode only. |
+| `backupUrl` | An `https://` address where sealed automatic backups are also sent (part (e)). Leave it out: nothing receives them yet. |
+
+If the file cannot be fetched (no internet), the program uses the copy it remembered at its last start. If the file is missing on the server or is not valid JSON, the program uses the defaults: `local` mode and the demonstration key. So a broken upload of this file makes every shop that starts with internet trust only the demonstration key until you fix it. Check the file after each upload.
+
+**If you ever replace your signing key**, keep the old public key in `licencePublicKeys` next to the new one. A shop re-checks its saved code against this list at every start; a code signed with a key that is no longer listed stops the shop from writing (it can still read) until it gets a new code. The back office's download names only the current key, so add the old one by hand.
+
+### 3. Upload
+
+Upload the **contents** of `dist/` to your shop address, so that `index.html`, `sw.js`, `hri-config.json` and `manifest.webmanifest` sit at its top. The program uses relative paths, so it also works in a sub-folder.
+
+Check the host's file types:
+
+- `.wasm` should be served as `application/wasm`.
+- `.webmanifest` as `application/manifest+json`.
+- `.data` (the database engine's file) as `application/octet-stream`.
+
+### 4. Caching rules on the web server
+
+Three files must always be fetched fresh: `hri-config.json`, `hri-licences.txt` and `sw.js`. `index.html` and `manifest.webmanifest` should be too.
+
+- The program already fetches `hri-config.json` and `hri-licences.txt` with `cache: 'no-store'`, and the service worker never keeps them. But a CDN or proxy between the shop and your server can still hand out an old copy. A stopped licence would then stay running, and new settings would not arrive.
+- `sw.js` decides when shops get a new version. If it is cached for long, updates reach the shops late.
+- The files under `assets/` carry a fingerprint in their names. They can be cached for a long time.
+
+nginx:
+
+```nginx
+location = /sw.js              { add_header Cache-Control "no-cache, no-store, must-revalidate"; }
+location = /hri-config.json    { add_header Cache-Control "no-cache, no-store, must-revalidate"; }
+location = /hri-licences.txt   { add_header Cache-Control "no-cache, no-store, must-revalidate"; }
+location = /index.html         { add_header Cache-Control "no-cache"; }
+location = /manifest.webmanifest { add_header Cache-Control "no-cache"; }
+location /assets/              { add_header Cache-Control "public, max-age=31536000, immutable"; }
+types { application/wasm wasm; application/manifest+json webmanifest; }
+```
+
+Apache (`.htaccess`, needs `mod_headers`):
+
+```apache
+<FilesMatch "^(sw\.js|hri-config\.json|hri-licences\.txt)$">
+  Header set Cache-Control "no-cache, no-store, must-revalidate"
+</FilesMatch>
+<FilesMatch "^(index\.html|manifest\.webmanifest)$">
+  Header set Cache-Control "no-cache"
+</FilesMatch>
+<If "%{REQUEST_URI} =~ m#^/assets/#">
+  Header set Cache-Control "public, max-age=31536000, immutable"
+</If>
+AddType application/wasm .wasm
+AddType application/manifest+json .webmanifest
+```
+
+Netlify or Cloudflare Pages (a file named `_headers` at the top of what you upload; put it in `public/` so every build carries it):
+
+```
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+/hri-config.json
+  Cache-Control: no-cache, no-store, must-revalidate
+/hri-licences.txt
+  Cache-Control: no-cache, no-store, must-revalidate
+/index.html
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+```
+
+Adjust the paths if the program lives in a sub-folder.
+
+### 5. How an update reaches the shops
+
+1. You build and upload a new `dist/`. Keep your own `hri-config.json` and `hri-licences.txt`: a fresh build carries the empty `hri-config.json` of the repository.
+2. A shop's browser looks for a new `sw.js` when the program is opened, and every 6 hours while it stays open (`src/lib/local/sw.ts`), when it has internet.
+3. The new version downloads in the background. The open program keeps the version it started with.
+4. A bar appears at the top of every screen: a new version is ready, with a button to reload. Nothing changes until someone presses it.
+5. On that press the new version takes over and the page reloads.
+
+A shop with no internet keeps its version until it has internet again.
+
+### 6. What happens to the shop's data on an update
+
+The data stays in the shop's browser. Uploading a new version does not touch it. On the first start of a new version (`src/lib/local/engine.ts`, `src/lib/local/shop.ts`):
+
+- The database records which schema files it has had. Only the new ones are applied, in order. The program's own local functions are applied again when their text changed.
+- Before applying them to a database that already has data, the program keeps a safety copy of the whole database beside it, in the browser's storage, outside the database. Only the copy from the latest upgrade is kept (and one from before the latest restore). The owner can download either as a backup file from Réglages › Sauvegarde › Copies de sécurité.
+- All new files are applied in one transaction. If one fails, nothing changes, and the program shows a screen with a button that saves the untouched data as a backup file.
+- If the database was written by a **newer** program than the one now served, the program refuses to open it and offers the same rescue button. So never put an older build back on your shop address after shops have opened a newer one.
+
+The program also asks the browser once to keep its storage from being cleared automatically (`navigator.storage.persist`). Browsers may still clear it, or a person may. That is what backups are for (part (d)).
+
+Only one tab per browser can hold the shop's database. A second tab shows a message instead of opening it.
+
+---
+
+## (b) The back office
+
+### 1. Build and upload
+
+```bash
+npm run build:backoffice
+```
+
+Upload the **contents** of `dist-backoffice/` to your back-office address, over HTTPS. Apply the same file types for `.wasm` and `.data` as above.
+
+The back office has no service worker. It needs its address to be reachable to open. Its data lives in the browser that opens it (IndexedDB), not on your server. **Use one computer and one browser profile for it.** Another browser, or another computer, starts an empty back office.
+
+The page asks search engines not to index it (`noindex`). You may also put your host's own password protection in front of it.
+
+### 2. First start
+
+The first time the address is opened, the back office asks for three things, in this order:
+
+1. **Your account**: your name, e-mail and a sign-in passphrase of at least 10 characters. You are its owner, with every right.
+2. **The signing key**. Three ways:
+   - *Make my key* (the one to use). Choose a signing passphrase of at least 10 characters. It can differ from the sign-in passphrase. It is asked each time you sign codes; once typed, the key stays open for 5 minutes.
+   - *Import my copy*: a sealed key file made earlier on another computer.
+   - *Try with the demonstration key*: public on purpose, only to look around. Codes made with it work only in a shop program that trusts the demonstration key. Never use it for a real client.
+3. **The settings file for the shops**: download `hri-config.json`. It holds your public key, the trial length and the seller details from your settings.
+
+Then go to the **Safety** page and download the **sealed copy of the key** (`hri-cle-de-signature.json`). Keep it on a USB stick and on another computer. It opens only with the signing passphrase. If the browser's data is lost and you have no copy, you can never again make a code that shops already set up will accept.
+
+Also on the Safety page: **export** the whole back office (clients, contracts, codes, payments, backups received, journal, the sealed key) as one sealed `.hribo` file, with a passphrase of your choice. Do this regularly and keep the file outside this computer. The same page restores such a file.
+
+### 3. `hri-config.json` for the shop program
+
+Download it from the first start or later from the Safety page. Upload it to your shop address, replacing the one from the build (part (a), step 2). Download it again whenever you change your contact details, the trial length or the key.
+
+### 4. Stopping a licence
+
+1. In the back office, stop the licence (Licences page).
+2. On the Licences page, sign the list of stopped licences (the signing passphrase is asked) and download it. It is always named `hri-licences.txt`.
+3. Upload it to your shop address, next to `index.html`, replacing the previous one.
+
+Each shop reads the list when it has internet: at start and about once a day while it stays open. A shop whose licence is on the list is suspended: the database functions refuse every write (sales, payments, stock), while reading still works. When a later list no longer names it, it works again. The list carries a number that only grows; a shop refuses a list older than the last one it saw.
+
+A shop that never goes online never sees the list. The list cannot reach it.
+
+---
+
+## (c) The first client, from A to Z
+
+1. **The shop opens your shop address** in Chrome or Edge on the computer it will use, with internet for this first visit. On the first start it types the shop's name, city, phone, the owner's name and the owner's PIN (4 to 6 digits). The trial starts, with every part on, for the days set in `hri-config.json`. The program can now be installed as an app from the browser's menu.
+2. **The shop gives you its computer's code**: Réglages › Licence shows it (eight letters and digits, like `ABCD-2345`). The owner reads it to you or sends it.
+3. **You create the client** in the back office (Clients): the shop's name and details, the contract (kind: lifetime, monthly or yearly; the price you agreed; the period), the parts, and the computer's code.
+4. **You make the code**: in the client's file, *Make a code*, check what it holds, type the signing passphrase, *Sign the code*.
+5. **You send it**: copy it, send it by WhatsApp or e-mail from the buttons, or save it as a file.
+6. **The shop types it in**: Réglages › Licence, paste the code (spaces and line breaks added by WhatsApp or e-mail are removed) or load the file, then apply. It is checked on the spot, with no internet. The dates, parts and number of tills follow at once.
+
+A code is refused if: it was not signed by a key in `hri-config.json`; it was made for another computer; it is older than the code in use; or its paid days and grace are all past.
+
+To renew: record the payment in the back office, make a new code, send it. The shop types it in the same box.
+
+If the owner forgets their PIN: the local program can set a new owner PIN when a valid licence code is applied with nobody signed in (`applyCode` in `src/lib/local/shop.ts`), but no screen offers this yet.
+
+---
+
+## (d) Backups
+
+### What the shop should do
+
+On Réglages › Sauvegarde (owner only):
+
+- **Back up now** makes one `.hribak` file of the whole shop. With a passphrase (at least 8 characters, typed twice) the data is sealed; only a label (shop name, date, a few counts) stays readable. Without one, anyone with the file can read it. Keep copies off the computer: a USB stick, the owner's phone.
+- **Automatic backups** (only when the licence has the *backup* part, and only in Chrome or Edge): the owner chooses a folder once. A copy is written there when a till day is closed, and once a day while the program is open. The newest 14 are kept. After the browser restarts it may ask the owner again to allow writing in the folder. A folder on the same disk does not protect against a dead disk; choose a USB drive or a synchronised folder.
+- **Restore** replaces everything on this computer with a backup file. The person must type the shop's name to confirm. The data in place is kept aside first and put back if the file cannot be used.
+
+A bar on every screen warns when no backup has been made for 3 days.
+
+### What the back office keeps
+
+The back office keeps the backup files that you import yourself (Backups page, or the client's file). Files arrive only by hand: the shop sends you its file and you import it. You can set how many are kept per client. You can hand a file back to a client. You can open one read-only to see that shop's figures, only once the client's agreement is recorded in their file; each opening is written in the journal. A sealed file needs the shop's passphrase.
+
+---
+
+## (e) What needs a server later, and is not built
+
+| Wanted | What exists | What is missing |
+|---|---|---|
+| Reports sent with nobody at the computer | Reports are made and kept in the shop program. Réglages › Rapports chooses which are sent; a person sends them with one press, as an e-mail or WhatsApp message prepared on their own device. | A server that sends e-mail or WhatsApp by itself. Nothing is sent when nobody presses. |
+| Backups arriving at the seller by themselves | The shop program can send each automatic backup, sealed, by HTTP `PUT` to `<backupUrl>/<licence id>/<file name>`, with headers `x-hri-licence` and `x-hri-device`, when `backupUrl` is set and a backup passphrase is saved. It never sends an unsealed file. | Anything that receives, stores or authenticates those uploads, and a way for the back office to fetch them. Leave `backupUrl` unset. |
+| Several tills on several computers sharing one database | In `local` mode each computer has its own database; the licence's number of tills is recorded but two computers do not share data. The `cloud` mode runs the same screens against Supabase: `supabase/migrations/` creates the schema `hri`, row-level security with no policies, and API functions in `public` that check the caller's shop and rights; sign-in is by e-mail and password. Sales carry an id made on the device, so a retried sale is saved once. | The `cloud` mode has not been run against a real Supabase project. It has no PIN sign-in on a shared till, no queue for working offline, no licence or backup screens of its own (Réglages › Licence says the licence is managed online, but nothing in the back office talks to Supabase), and no sync between a local database and the cloud. |
+| Licences activated or renewed online | Codes are typed by hand; the stopped list is a static file. | A licence server. |
+| A desktop installer | The program installs as an app from Chrome or Edge. | A signed Windows installer. |
+
+To try the `cloud` mode on a Supabase project kept for HRI alone: run the files of `supabase/migrations/` in order (never the files of `db/`), then put `"mode": "cloud"`, `"supabaseUrl"` and `"supabaseAnonKey"` in `hri-config.json`. The last migration takes every right away from the `anon` role on functions in `public`, so use a project that holds nothing else.
