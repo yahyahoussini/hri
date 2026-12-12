@@ -11,7 +11,7 @@ export const TILLX: Record<string, Row> = {
   'till.open_drawer': ['Ouvrir le tiroir', 'فتح درج الصندوق', 'Open the drawer'],
   'till.unknown_title': ['Code-barres inconnu', 'كود بار غير معروف', 'Unknown barcode'],
   'till.unknown_sub': ['Aucun produit ne porte ce code. Cherchez-le par son nom, ou demandez au gérant de l’ajouter.', 'لا توجد سلعة بهذا الكود. ابحث عنها بالاسم، أو اطلب من المسيّر إضافتها.', 'No product carries this code. Search for it by name, or ask the manager to add it.'],
-  'till.unknown_sub_manage': ['Aucun produit ne porte ce code. Vous pouvez créer le produit maintenant, avec ce code déjà rempli.', 'لا توجد سلعة بهذا الكود. يمكنك إنشاء السلعة الآن والكود مكتوب مسبقا.', 'No product carries this code. You can create the product now, with this code already filled in.'],
+  'till.unknown_sub_manage': ['Aucun produit ne porte ce code. Vendez-le maintenant en article divers, ou créez le produit ici avec ce code déjà rempli.', 'لا توجد سلعة بهذا الكود. بِعها الآن كسلعة متفرقة، أو أنشئ السلعة هنا والكود مكتوب مسبقا.', 'No product carries this code. Sell it now as a miscellaneous item, or create the product here with this code already filled in.'],
   'till.unknown_create': ['Créer le produit', 'إنشاء السلعة', 'Create the product'],
   'till.weight': ['Poids (kg)', 'الوزن (كغ)', 'Weight (kg)'],
   'till.weight_sub': ['Vendu au poids · {price} le kilo', 'يباع بالميزان · {price} للكيلو', 'Sold by weight · {price} a kilo'],
@@ -228,4 +228,52 @@ export const TILLX: Record<string, Row> = {
   'audit.invoice.issued': ['Facture établie', 'إصدار فاتورة', 'Invoice issued'],
   'audit.drawer.opened': ['Tiroir ouvert sans vente', 'فتح الدرج بدون بيع', 'Drawer opened with no sale'],
   'audit.org.identity_changed': ['Identifiants légaux modifiés', 'تعديل المعرفات القانونية', 'Legal identifiers changed'],
+
+  // ── The ticket in progress, kept on this computer ──
+  'till.expense': ['Dépense', 'مصروف', 'Expense'],
+  'till.expense_sub': ['Une petite dépense payée avec l’argent du tiroir. Elle part dans les charges du magasin.', 'مصروف صغير يُدفع من نقود الدرج، ويُسجَّل ضمن مصاريف المحل.', 'A small expense paid from the drawer. It goes into the shop’s charges.'],
+  'till.expense_category': ['Pour quoi', 'لأي غرض', 'What for'],
+  'till.expense_ph': ['Ex. pain pour l’équipe, porteur, transport', 'مثال: خبز للفريق، حمّال، نقل', 'E.g. bread for the staff, a porter, transport'],
+  'till.cash_limit': ['Espèces : {limit} ou plus sur cette vente. Pour une entreprise, le code des impôts n’accepte pas autant en espèces : proposez un chèque ou un virement.', 'نقدًا: {limit} أو أكثر في هذا البيع. بالنسبة لشركة، لا تقبل مدونة الضرائب هذا المبلغ نقدًا: اقترح شيكًا أو تحويلًا.', 'Cash: {limit} or more on this sale. For a business, the tax code does not accept that much in cash: offer a cheque or a transfer.'],
+  'till.kept_title': ['Ticket non encaissé du {date} · lignes : {n}', 'تذكرة لم تُحصَّل بتاريخ {date} · عدد الأسطر: {n}', 'Ticket not rung up, from {date} · lines: {n}'],
+  'till.kept_take': ['Reprendre ce ticket', 'استرجاع هذه التذكرة', 'Take this ticket back'],
+  'till.kept_drop': ['Le jeter', 'تجاهلها', 'Throw it away'],
+  'till.add_note': ['+ Note sur le ticket', '+ ملاحظة على التذكرة', '+ Note on the ticket'],
+  'till.note_ph': ['Par exemple : livrer demain matin', 'مثلا: التسليم غدا صباحا', 'For example: deliver tomorrow morning'],
+  'till.qty': ['Quantité', 'الكمية', 'Quantity'],
+
+  // ── Article divers, unknown code ──
+  'till.misc': ['Divers', 'متفرقات', 'Misc.'],
+  'till.misc_badge': ['divers', 'متفرقة', 'misc.'],
+  'till.misc_title': ['Article divers', 'سلعة متفرقة', 'Miscellaneous item'],
+  'till.misc_sub': ['Un article pas encore enregistré : vendu sans toucher au stock, TVA {vat} %. Il reste noté pour être rangé plus tard.', 'سلعة غير مسجلة بعد: تُباع دون المساس بالمخزون، الضريبة {vat} %. تبقى مسجلة لترتيبها لاحقا.', 'An item not entered yet: sold without touching the stock, VAT {vat} %. It stays noted, to be tidied up later.'],
+  'till.misc_name': ['Ce que c’est', 'ما هي', 'What it is'],
+  'till.misc_name_hint': ['Facultatif. Par exemple : bougies.', 'اختياري. مثلا: شموع.', 'Optional. For example: candles.'],
+  'till.misc_price': ['Prix de vente', 'ثمن البيع', 'Selling price'],
+  'till.unknown_misc': ['Vendre en divers', 'بيعها كسلعة متفرقة', 'Sell as misc.'],
+  'till.unknown_sub_misc': ['Aucun produit ne porte ce code. Vendez-le maintenant en article divers : le gérant créera le produit plus tard.', 'لا توجد سلعة بهذا الكود. بِعها الآن كسلعة متفرقة، وسينشئ المسيّر السلعة لاحقا.', 'No product carries this code. Sell it now as a miscellaneous item: the manager will create the product later.'],
+  'till.quick_sub': ['Le produit est créé et ajouté au ticket. Les autres prix et les colisages se complètent plus tard dans Stock.', 'تُنشأ السلعة وتُضاف إلى التذكرة. الأثمنة الأخرى والتعبئات تُكمَّل لاحقا في المخزون.', 'The product is created and added to the ticket. Other prices and packs can be filled in later in Stock.'],
+  'till.quick_save': ['Créer et ajouter', 'إنشاء وإضافة', 'Create and add'],
+  'till.product_created': ['Produit créé et ajouté au ticket', 'تم إنشاء السلعة وإضافتها إلى التذكرة', 'Product created and added to the ticket'],
+  'z.misc': ['Articles divers : {n} lignes, {amount}', 'السلع المتفرقة: عدد الأسطر {n}، {amount}', 'Misc. items: {n} lines, {amount}'],
+  'z.misc.one': ['Articles divers : 1 ligne, {amount}', 'السلع المتفرقة: سطر واحد، {amount}', 'Misc. items: 1 line, {amount}'],
+  'z.misc.two': ['Articles divers : 2 lignes, {amount}', 'السلع المتفرقة: سطران، {amount}', 'Misc. items: 2 lines, {amount}'],
+  'z.misc.few': ['Articles divers : {n} lignes, {amount}', 'السلع المتفرقة: {n} أسطر، {amount}', 'Misc. items: {n} lines, {amount}'],
+  'z.misc_hint': ['À ranger : créez ces produits dans Stock.', 'للترتيب: أنشئ هذه السلع في المخزون.', 'To tidy up: create these products in Stock.'],
+  'perm.sales.misc_line': ['Vendre un article divers (hors stock)', 'بيع سلعة متفرقة (خارج المخزون)', 'Sell a miscellaneous item (outside stock)'],
+
+  // ── Fast quantities ──
+  'till.qty_typed': ['Quantité : Entrée pour la ligne choisie, * puis l’article pour l’ajouter', 'الكمية: Entrée للسطر المختار، * ثم السلعة لإضافتها', 'Quantity: Enter for the selected line, * then the article to add it'],
+  'till.qty_times': ['Le prochain article entre × {n} : scannez-le ou touchez-le', 'السلعة التالية تُضاف بكمية {n}: امسحها أو المسها', 'The next article goes in × {n}: scan it or tap it'],
+  'till.keys_hint': ['12* puis l’article : 12 d’un coup · un nombre puis Entrée : quantité de la ligne · ↑ ↓ · Suppr', '12* ثم السلعة: 12 دفعة واحدة · رقم ثم Entrée: كمية السطر · ↑ ↓ · Suppr', '12* then the article: 12 at once · a number then Enter: the line’s quantity · ↑ ↓ · Del'],
+  'till.line_level': ['Niveau de prix de la ligne', 'مستوى ثمن هذا السطر', 'Price level of the line'],
+
+  // ── Loose goods ──
+  'till.weight_amount': ['Ou pour un montant (DH)', 'أو بمبلغ (درهم)', 'Or for an amount (DH)'],
+  'till.weight_both': ['{kg} {unit} pour', '{kg} {unit} مقابل', '{kg} {unit} for'],
+  'till.scale_bad': ['Étiquette de balance : la quantité ne tombe pas juste pour « {product} ». Ajoutez-le à la main.', 'ملصق الميزان: الكمية غير مضبوطة لـ «{product}». أضفها يدويا.', 'Scale label: the quantity does not come out right for “{product}”. Add it by hand.'],
+
+  // ── A big catalogue ──
+  'till.tiles_shown': ['Produits affichés : {n} sur {total}. Cherchez par nom ou code.', 'المعروض: {n} من {total}. ابحث بالاسم أو الكود.', 'Products shown: {n} of {total}. Search by name or code.'],
+  'till.tiles_more': ['Afficher plus', 'عرض المزيد', 'Show more'],
 }

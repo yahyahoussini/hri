@@ -76,14 +76,14 @@ describe('the till, with a scanner and its extras', () => {
     expect(problems).toEqual([])
   })
 
-  it('says so when a code is unknown, and a cashier cannot create the product', async () => {
+  it('says so when a code is unknown, and a cashier cannot create the product (but may sell it as "divers")', async () => {
     scan('6119999999990')
     await sleep(30)
     const d = topDialog()
     expect(d.textContent).toContain(tx('till.unknown_title'))
-    expect(d.textContent).toContain(tx('till.unknown_sub'))
+    expect(d.textContent).toContain(tx('till.unknown_sub_misc'))
     expect(within(d).queryByRole('button', { name: tx('till.unknown_create') })).toBeNull()
-    fireEvent.click(within(d).getByRole('button', { name: tx('common.back') }))
+    fireEvent.click(within(d).getByRole('button', { name: tx('common.cancel') }))
     await sleep(20)
     expect(ticketLines()).toHaveLength(0)
   })
@@ -220,13 +220,16 @@ describe('the till, with a scanner and its extras', () => {
     check('tickets, searched')
   })
 
-  it('offers someone who manages the catalogue to create the product of an unknown code', async () => {
+  it('offers someone who manages the catalogue to create the product of an unknown code, right at the till', async () => {
     await open('till')
     scan('6119999999990')
     await sleep(30)
     fireEvent.click(within(topDialog()).getByRole('button', { name: tx('till.unknown_create') }))
     await settle()
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(tx('nav.stock'))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(tx('nav.till'))
+    expect(within(topDialog()).getByDisplayValue('6119999999990')).toBeTruthy()
+    fireEvent.click(within(topDialog()).getByRole('button', { name: tx('common.cancel') }))
+    await settle()
     expect(problems).toEqual([])
   })
 })

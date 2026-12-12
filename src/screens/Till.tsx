@@ -13,22 +13,35 @@ import { useDevicePrefs } from '../lib/devices/prefs'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import { cleanCode, useScanner } from '../lib/scanner'
+import { readScaleLabel } from '../lib/barcode'
 import type { CatalogProduct, Level } from '../lib/types'
 import { useApproval } from '../ui/Approval'
 import { TicketView } from '../ui/Ticket'
 import { Badge, Button, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, WindowCard, cx, useAction, useLoad, useToast } from '../ui/kit'
-import { PrintCopy } from './charges/shared'
+import { CATEGORIES, Chips, PrintCopy } from './charges/shared'
 import { TicketModal } from './Tickets'
 import { HeldList, HoldDialog, WeightDialog } from './till/Dialogs'
 import { deviceSentence, usePaperWords } from './till/deviceText'
 import { useKeys } from './till/keys'
 import { Keycap, PayModal, amountText, type Part } from './till/PayModal'
+import { draftKey, readDraft, writeDraft, type Draft, type DraftLine } from './till/draft'
+import { MiscDialog, QuickProduct, UnknownCode, type Misc } from './till/Misc'
+import { parseQty, parseTimes, useQtyKeys } from './till/qtyKeys'
 
 type Pack = CatalogProduct['packagings'][number]
 /** The till's product: `cost` (purchase cost per base unit) comes only to those allowed to see costs. */
 type TillProduct = CatalogProduct & { cost?: number | null }
-interface Line { key: string; product: TillProduct; pack: Pack | null; qty: number; price: number | null }
+/** A line of the ticket: a product (or one of its packs), or an article "divers" (misc, no product, no stock). */
+interface Line { key: string; product: TillProduct | null; pack: Pack | null; qty: number; price: number | null; level?: Level | null; misc?: Misc | null }
+const byWeight = (l: Line) => !!l.product?.sold_by_weight && !l.pack
+const lineKey = (p: CatalogProduct, pack: Pack | null, level: Level | null) => p.id + (pack?.id ?? '') + (level ? `@${level}` : '')
+/** A line as create_sale and hold_ticket take it. */
+const saleLine = (l: Line) => l.misc
+  ? { misc: { name: l.misc.name, price: l.misc.price, vat_rate: l.misc.vat, code: l.misc.code ?? null }, qty: l.qty }
+  : { product_id: l.product!.id, packaging_id: l.pack?.id ?? null, qty: l.qty, unit_price: l.price ?? undefined, price_level: l.level ?? undefined }
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+/** Tiles drawn at once; the search narrows, "more" adds a page. */
+export const TILE_PAGE = 48
 
 export default function Till() {
   const { t } = useI18n()
@@ -69,7 +82,7 @@ function OpenTill() {
 
 // ───────── Selling ─────────
 function Selling() {
-  const { t, money, qty, nm, time, lang } = useI18n()
+  const { t, money, qty, nm, time, date, lang } = useI18n()
   const s = useSession()
   const reg = s.register!
   const approve = useApproval()
@@ -81,31 +94,40 @@ function Selling() {
   const held = useLoad(() => rpc('list_held_tickets', { p_org: s.org, p_register: reg.id }), [s.org, reg.id])
   const [search, setSearch] = useState('')
   const [family, setFamily] = useState<string | null>(null)
+  // Only a page of tiles is drawn (search first, more on demand): thousands of tiles would slow an old PC.
+  const [pages, setPages] = useState(1)
+  useEffect(() => { setPages(1) }, [search, family])
   const [lines, setLines] = useState<Line[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [customer, setCustomer] = useState<any | null>(null)
   const [discount, setDiscount] = useState('')
+  const [note, setNote] = useState('')
+  const [noteOpen, setNoteOpen] = useState(false)
   const [modal, setModal] = useState<null | 'pay' | 'customer' | 'close' | 'cash' | 'hold' | 'held' | 'return'>(null)
   const [weighing, setWeighing] = useState<{ product: CatalogProduct; price: number } | null>(null)
   const [unknown, setUnknown] = useState<string | null>(null)
+  const [miscFor, setMiscFor] = useState<{ code: string | null } | null>(null)
+  const [creating, setCreating] = useState<string | null>(null)
   const [receipt, setReceipt] = useState<any | null>(null)
   const [paper, setPaper] = useState<{ id: string; mode: 'invoice' | 'return' } | null>(null)
   const saleId = useRef(newId())
   const holdId = useRef(newId())
   const ticketRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const paperIds = useRef<string[]>([])           // the products of a ticket opened for goods back: read again after
 
   const level: Level = customer?.price_level ?? 'detail'
-  const listPrice = (l: Line) => (l.pack ? l.pack.prices[level] : l.product.prices[level])
+  const levelOf = (l: Line): Level => l.level ?? level
+  const listPrice = (l: Line) => (l.misc ? l.misc.price : l.pack ? l.pack.prices[levelOf(l)] : l.product!.prices[levelOf(l)])
   const priceOf = (l: Line) => l.price ?? listPrice(l)
   const subtotal = r2(lines.reduce((sum, l) => sum + r2(l.qty * priceOf(l)), 0))
   const disc = Math.min(Math.max(Number(discount) || 0, 0), subtotal)
   const total = r2(subtotal - disc)
-  const count = lines.reduce((n, l) => n + (l.product.sold_by_weight && !l.pack ? 1 : l.qty), 0)
+  const count = lines.reduce((n, l) => n + (byWeight(l) ? 1 : l.qty), 0)
   // The purchase cost of one line's unit (a pack costs its units), known only to those allowed to see costs.
   const seeCost = s.can('cost.view')
   const costOf = (l: Line): number | null => {
-    const c = l.product.cost
+    const c = l.product?.cost
     return seeCost && c != null && Number(c) > 0 ? r2(Number(c) * (l.pack?.units ?? 1)) : null
   }
   // A discount above the cashier's ceiling: the back end will ask a manager's code; say so now, not at the end.
@@ -113,7 +135,83 @@ function Selling() {
   const discNeedsCode = !s.can('sales.discount') && disc > 0 && subtotal > 0 && (disc * 100) / subtotal > maxPct + 1e-9
   const heldRows: any[] = held.data ?? []
 
-  const products: TillProduct[] = catalog.data?.products ?? []
+  // The catalogue is read once; after a sale or a new product only the products that changed are read again
+  // and replaced in place (pos_catalog_items), so a shop of thousands of products stays instant.
+  const [products, setProducts] = useState<TillProduct[]>([])
+  useEffect(() => { if (catalog.data) setProducts(catalog.data.products ?? []) }, [catalog.data])
+  const refresh = async (ids: string[]): Promise<TillProduct[]> => {
+    const want = [...new Set(ids)].slice(0, 200)
+    if (!want.length) return []
+    const r = await rpc('pos_catalog_items', { p_org: s.org, p_register: reg.id, p_ids: want })
+    const fresh: TillProduct[] = r.products ?? []
+    const gone = new Set<string>(r.gone ?? [])
+    setProducts((cur) => {
+      const byId = new Map(fresh.map((p) => [p.id, p]))
+      const next = cur.filter((p) => !gone.has(p.id)).map((p) => byId.get(p.id) ?? p)
+      for (const p of fresh) if (!cur.some((c) => c.id === p.id)) next.push(p)
+      return next.sort((a, b) => a.name.localeCompare(b.name))
+    })
+    return fresh
+  }
+
+  // ── The ticket in progress, kept in this browser for this person on this till (see till/draft.ts) ──
+  const sessionId = reg.open_session!.id
+  const key = draftKey(s.org, s.ctx.user_id, reg.id)
+  const ready = useRef(false)                    // nothing is written before the kept ticket has been read back
+  const [offer, setOffer] = useState<Draft | null>(null)
+  const linesFrom = (list: DraftLine[], all = products): { lines: Line[]; missing: number } => {
+    const out: Line[] = []
+    let missing = 0
+    for (const x of list) {
+      const q = Number(x.qty)
+      if (x.misc && Number(x.misc.price) > 0 && q > 0) {
+        out.push({ key: `misc:${newId()}`, product: null, pack: null, qty: q, price: null, misc: { ...x.misc, price: Number(x.misc.price), vat: Number(x.misc.vat ?? s.m.settings.default_vat_rate) } })
+        continue
+      }
+      const p = all.find((pp) => pp.id === x.product_id)
+      const pack = p && x.packaging_id ? p.packagings.find((k) => k.id === x.packaging_id) ?? null : null
+      if (!p || (x.packaging_id && !pack) || !(q > 0)) { missing++; continue }
+      out.push({ key: lineKey(p, pack, x.level ?? null), product: p, pack, qty: q, price: x.price == null ? null : Number(x.price), level: x.level ?? null })
+    }
+    return { lines: out, missing }
+  }
+  const toDraft = (l: Line): DraftLine => ({ product_id: l.product?.id ?? null, packaging_id: l.pack?.id ?? null, qty: l.qty, price: l.price, level: l.level ?? null, misc: l.misc ?? null })
+  const restore = (d: Draft, all = products) => {
+    const r = linesFrom(d.lines, all)
+    setLines(r.lines)
+    setSelected(r.lines.length ? r.lines[r.lines.length - 1].key : null)
+    setCustomer(d.customer ?? null)
+    setDiscount(d.discount ?? '')
+    setNote(d.note ?? '')
+    if (d.note) setNoteOpen(true)
+    if (r.missing > 0) toast(t('held.missing', { n: r.missing }), 'bad')
+    // The customer's debt may have changed meanwhile (a payment taken in Clients): read it again.
+    if (d.customer?.id) {
+      rpc('list_customers', { p_org: s.org, p_search: d.customer.name }).then((all: any[]) => {
+        const fresh = all.find((c) => c.id === d.customer!.id)
+        if (fresh) setCustomer((cur: any) => (cur?.id === fresh.id ? fresh : cur))
+      }).catch(() => {})
+    }
+  }
+  useEffect(() => {
+    if (ready.current || !catalog.data) return
+    ready.current = true
+    const old = readDraft(key + ':old')
+    const d = readDraft(key)
+    if (d && d.session === sessionId) restore(d, catalog.data.products ?? [])
+    else if (d) { writeDraft(key + ':old', d); writeDraft(key, null); setOffer(d) }
+    if (old && !(d && d.session !== sessionId)) setOffer(old)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog.data])
+  useEffect(() => {
+    if (!ready.current) return
+    writeDraft(key, {
+      v: 1, session: sessionId, saved_at: new Date().toISOString(), customer, discount, note,
+      lines: lines.map(toDraft),
+    })
+  }, [key, sessionId, lines, customer, discount, note])
+  const takeOffer = () => { if (offer && lines.length === 0) { restore(offer); writeDraft(key + ':old', null); setOffer(null) } }
+  const dropOffer = () => { writeDraft(key + ':old', null); setOffer(null) }
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
     return products.filter((p) => (!family || p.family_id === family) && (!q || p.name.toLowerCase().includes(q) || (p.name_ar ?? '').includes(q)
@@ -121,7 +219,7 @@ function Selling() {
   }, [products, search, family])
 
   const addQty = (product: CatalogProduct, pack: Pack | null, amount: number) => {
-    const key = product.id + (pack?.id ?? '')
+    const key = lineKey(product, pack, null)
     setLines((cur) => {
       const found = cur.find((l) => l.key === key)
       if (found) return cur.map((l) => l.key === key ? { ...l, qty: r2(l.qty + amount) } : l)
@@ -129,13 +227,39 @@ function Selling() {
     })
     setSelected(key)
   }
-  // A loose product sold by weight asks for the kilos; everything else goes in one at a time.
+  const addMisc = (m: Misc, amount: number) => {
+    const key = `misc:${newId()}`
+    setLines((cur) => [...cur, { key, product: null, pack: null, qty: amount, price: null, misc: m }])
+    setSelected(key)
+  }
+  const canMisc = s.can('sales.misc_line')
+  // A price level for one line (gros on the cartons of a walk-in): for those who set price levels, or who may
+  // change a price; the back end decides again at the sale.
+  const canLevel = s.can('customers.manage') || s.can('sales.price_override')
+  const setLineLevel = (k: string, lvl: Level) => {
+    setLines((cur) => {
+      const l = cur.find((x) => x.key === k)
+      if (!l || !l.product) return cur
+      const own = lvl === level ? null : lvl
+      const nk = lineKey(l.product, l.pack, own)
+      const twin = cur.find((x) => x.key === nk && x.key !== k)
+      if (twin) return cur.filter((x) => x.key !== k).map((x) => x.key === nk ? { ...x, qty: r2(x.qty + l.qty) } : x)
+      return cur.map((x) => x.key === k ? { ...x, key: nk, level: own } : x)
+    })
+    setSelected(lineKey(lines.find((x) => x.key === k)!.product!, lines.find((x) => x.key === k)!.pack, lvl === level ? null : lvl))
+  }
+  // A loose product sold by weight asks for the kilos; everything else goes in one at a time,
+  // or as many as were typed before it ("12*").
   const add = (product: CatalogProduct, pack: Pack | null = null) => {
-    if (product.sold_by_weight && !pack) setWeighing({ product, price: product.prices[level] })
+    const times = timesRef.current
+    if (times !== null) {
+      qk.setTimes(null)
+      addQty(product, pack, product.sold_by_weight && !pack ? times : Math.max(1, Math.floor(times)))
+    } else if (product.sold_by_weight && !pack) setWeighing({ product, price: product.prices[level] })
     else addQty(product, pack, 1)
   }
   const setQty = (key: string, value: number) => setLines((cur) => value <= 0 ? cur.filter((l) => l.key !== key) : cur.map((l) => l.key === key ? { ...l, qty: value } : l))
-  const clear = () => { setLines([]); setSelected(null); setCustomer(null); setDiscount(''); saleId.current = newId() }
+  const clear = () => { setLines([]); setSelected(null); setCustomer(null); setDiscount(''); setNote(''); setNoteOpen(false); saleId.current = newId() }
 
   const byCode = (code: string): { product: CatalogProduct; pack: Pack | null } | null => {
     for (const p of products) {
@@ -146,16 +270,35 @@ function Selling() {
     const sku = products.find((p) => (p.sku ?? '').toLowerCase() === code.toLowerCase())
     return sku ? { product: sku, pack: null } : null
   }
+  // A label printed by the shop's scale (20…29, item code, value, check digit), read when no product carries the
+  // code itself. Per-product rule, as the scale is set up: a product sold by weight reads the value as grams;
+  // a product sold by the piece reads it as a price in centimes, which must make a whole number of pieces.
+  const byScale = (code: string): boolean => {
+    const label = readScaleLabel(code, 'weight')
+    if (!label) return false
+    const plain = String(Number(label.item))
+    const p = products.find((x) => [x.sku ?? '', ...x.barcodes].some((c) => c === label.item || c === plain))
+    if (!p) return false
+    if (p.sold_by_weight) { addQty(p, null, Math.round(label.grams!) / 1000); return true }
+    const amount = readScaleLabel(code, 'price')!.price!
+    const unit = p.prices[level]
+    const n = unit > 0 ? amount / unit : 0
+    if (Math.round(n) >= 1 && Math.abs(n - Math.round(n)) < 1e-6) addQty(p, null, Math.round(n))
+    else toast(t('till.scale_bad', { product: nm(p) }), 'bad')
+    return true
+  }
   // A scan anywhere on the till: a product's code adds it, a pack's code adds the pack, anything else is said.
   const onScan = (raw: string) => {
+    qk.scanned()                                           // the scan's digits were not a quantity
     const code = cleanCode(raw)
     if (!code || !catalog.data) return
     if (receipt) setReceipt(null)                          // the next customer's first article closes the last ticket
     const hit = byCode(code)
     if (hit) { add(hit.product, hit.pack); return }
+    if (byScale(code)) return
     setUnknown(code)
   }
-  const anyDialog = modal !== null || weighing !== null || unknown !== null || paper !== null
+  const anyDialog = modal !== null || weighing !== null || unknown !== null || paper !== null || miscFor !== null || creating !== null
   useScanner(onScan, { enabled: !anyDialog })
 
   // Enter in the search box: an exact code, or the one product the search leaves.
@@ -164,7 +307,11 @@ function Selling() {
     if (!code) return
     const hit = byCode(cleanCode(code))
     if (hit) { add(hit.product, hit.pack); setSearch(''); return }
+    // A number alone, with a line in hand: its quantity.
+    const n = parseQty(code)
+    if (n !== null && setSelectedQty(n)) { setSearch(''); return }
     if (shown.length === 1) { add(shown[0]); setSearch(''); return }
+    if (byScale(cleanCode(code))) { setSearch(''); return }
     if (/^\d{6,}$/.test(code)) { setUnknown(code); setSearch('') }
   }
 
@@ -172,8 +319,37 @@ function Selling() {
     const l = lines.find((x) => x.key === selected) ?? lines[lines.length - 1]
     if (!l) return
     setSelected(l.key)
-    setQty(l.key, r2(l.qty + sign * (l.product.sold_by_weight && !l.pack ? 0.5 : 1)))
+    setQty(l.key, r2(l.qty + sign * (byWeight(l) ? 0.5 : 1)))
   }
+  // Fast quantities (see till/qtyKeys.ts): 12* then an article, a number then Enter, arrows, Delete.
+  const setSelectedQty = (n: number): boolean => {
+    const l = lines.find((x) => x.key === selected)
+    if (!l) return false
+    setQty(l.key, byWeight(l) || l.misc ? Math.round(n * 1000) / 1000 : Math.max(1, Math.floor(n)))
+    return true
+  }
+  const qk = useQtyKeys({
+    enabled: !receipt && !anyDialog,
+    onSetQty: setSelectedQty,
+    onMove: (step) => {
+      if (!lines.length) return
+      const i = lines.findIndex((x) => x.key === selected)
+      const next = i < 0 ? lines.length - 1 : Math.min(Math.max(i + step, 0), lines.length - 1)
+      setSelected(lines[next].key)
+    },
+    onDelete: () => {
+      const i = lines.findIndex((x) => x.key === selected)
+      if (i < 0) return
+      const rest = lines.filter((_, n) => n !== i)
+      setQty(lines[i].key, 0)
+      setSelected(rest.length ? rest[Math.min(i, rest.length - 1)].key : null)      // the next line comes in hand
+    },
+  })
+  const timesRef = useRef<number | null>(null)
+  timesRef.current = qk.times
+  useEffect(() => {
+    if (selected) document.querySelector<HTMLElement>(`[data-line="${selected}"]`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [selected])
   useKeys({
     F2: () => searchRef.current?.focus(),
     F4: () => setModal('customer'),
@@ -201,20 +377,21 @@ function Selling() {
   const pay = (payments: Part[]) => run(async () => {
     const sale = await approve((approvalId) => rpc('create_sale', { p_org: s.org, p_sale: {
       client_uuid: saleId.current, register_id: reg.id, customer_id: customer?.id ?? null,
-      lines: lines.map((l) => ({ product_id: l.product.id, packaging_id: l.pack?.id ?? null, qty: l.qty, unit_price: l.price ?? undefined })),
-      discount: disc, payments, approval_id: approvalId,
+      lines: lines.map(saleLine),
+      discount: disc, payments, approval_id: approvalId, note: note.trim() || null,
     } }))
     setModal(null)
     setReceipt(sale)
+    const sold = lines.flatMap((l) => (l.product ? [l.product.id] : []))
     clear()
-    catalog.reload()
+    refresh(sold).catch(() => {})
     afterSale(sale)
   })
 
   const hold = (label: string) => run(async () => {
     await rpc('hold_ticket', { p_org: s.org, p_ticket: {
       client_uuid: holdId.current, register_id: reg.id, label, customer_id: customer?.id ?? null, discount: disc, total,
-      lines: lines.map((l) => ({ product_id: l.product.id, packaging_id: l.pack?.id ?? null, qty: l.qty, unit_price: l.price })),
+      lines: lines.map((l) => ({ ...saleLine(l), unit_price: l.misc ? null : l.price })),
     } })
     holdId.current = newId()
     setModal(null)
@@ -225,14 +402,10 @@ function Selling() {
 
   const take = async (id: string) => {
     const r = await rpc('take_held_ticket', { p_org: s.org, p_id: id })
-    const next: Line[] = []
-    let missing = 0
-    for (const x of r.lines ?? []) {
-      const p = products.find((pp) => pp.id === x.product_id)
-      const pack = p && x.packaging_id ? p.packagings.find((k) => k.id === x.packaging_id) ?? null : null
-      if (!p || (x.packaging_id && !pack)) { missing++; continue }
-      next.push({ key: p.id + (pack?.id ?? ''), product: p, pack, qty: Number(x.qty), price: x.unit_price == null ? null : Number(x.unit_price) })
-    }
+    const { lines: next, missing } = linesFrom((r.lines ?? []).map((x: any): DraftLine => ({
+      product_id: x.product_id, packaging_id: x.packaging_id, qty: Number(x.qty), price: x.unit_price, level: x.price_level ?? null,
+      misc: x.misc ? { name: x.misc.name, price: Number(x.misc.price), vat: Number(x.misc.vat_rate ?? s.m.settings.default_vat_rate), code: x.misc.code ?? null } : null,
+    })))
     setLines(next)
     setSelected(next.length ? next[next.length - 1].key : null)
     setCustomer(r.customer ?? null)
@@ -272,22 +445,29 @@ function Selling() {
         <div className="min-w-0">
           <div className="relative">
             <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
-            <input ref={searchRef} className="input ps-9 pe-16" placeholder={t('till.search')} value={search} data-keys="pass" onChange={(e) => setSearch(e.target.value)}
+            <input ref={searchRef} className="input ps-9 pe-16" placeholder={t('till.search')} value={search} data-keys="pass"
+              onChange={(e) => { const n = parseTimes(e.target.value); if (n !== null) { qk.setTimes(n); setSearch('') } else setSearch(e.target.value) }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.defaultPrevented) onSearchEnter() }} />
             <span className="pointer-events-none absolute end-3 top-1/2 flex -translate-y-1/2 items-center text-mute"><ScanBarcode className="h-4 w-4" /><Keycap k="F2" /></span>
           </div>
           <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
+            {canMisc && (
+              <button type="button" onClick={() => setMiscFor({ code: null })}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-brand px-3.5 py-1.5 text-[13px] font-bold text-brand hover:bg-brand-tint">
+                <Plus className="h-3.5 w-3.5" />{t('till.misc')}
+              </button>
+            )}
             <FamilyChip active={!family} onClick={() => setFamily(null)}>{t('common.all')}</FamilyChip>
             {families.map((f) => <FamilyChip key={f.id} active={family === f.id} onClick={() => setFamily(f.id)}>{nm(f)}</FamilyChip>)}
           </div>
           {catalog.loading && !catalog.data ? <Spinner /> : shown.length === 0 ? <Empty icon={<Search className="h-5 w-5" />} title={t('till.nothing_found')} /> : (
             <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-              {shown.map((p) => {
+              {shown.slice(0, pages * TILE_PAGE).map((p) => {
                 const out = p.stock !== null && p.stock <= 0
                 const low = p.stock !== null && p.stock > 0 && p.stock <= p.min_stock
                 return (
                   <div key={p.id} className="group flex flex-col rounded-card border border-line bg-white p-3 text-start shadow-card transition hover:border-brand">
-                    <button type="button" className="flex-1 text-start" onClick={() => add(p)}>
+                    <button type="button" data-tile="" className="flex-1 text-start" onClick={(e) => { add(p); e.currentTarget.blur() }}>
                       <div className="line-clamp-2 min-h-[38px] text-[14px] font-bold leading-snug text-ink">{nm(p)}</div>
                       <div className="num mt-1.5 text-[18px] font-extrabold tracking-tight text-brand">{money(p.prices[level], false)}
                         <span className="ms-1 text-[11px] font-bold text-mute">{lang === 'ar' ? 'درهم' : 'DH'}{p.sold_by_weight ? ` / ${t('unit.kg')}` : ''}</span>
@@ -305,6 +485,12 @@ function Selling() {
                   </div>
                 )
               })}
+            </div>
+          )}
+          {shown.length > pages * TILE_PAGE && (
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-[13px] text-body">
+              <span>{t('till.tiles_shown', { n: pages * TILE_PAGE, total: shown.length })}</span>
+              <Button variant="soft" size="sm" onClick={() => setPages((n) => n + 1)}>{t('till.tiles_more')}</Button>
             </div>
           )}
         </div>
@@ -326,17 +512,46 @@ function Selling() {
               <Keycap k="F4" />
             </button>
 
+            {offer && (
+              <div className="border-b border-line bg-warn-tint/50 px-4 py-3">
+                <div className="text-[13.5px] font-bold text-ink">{t('till.kept_title', { date: date(offer.saved_at, true), n: offer.lines.length })}</div>
+                {lines.length > 0 && <div className="mt-0.5 text-[12.5px] text-body">{t('held.finish_first')}</div>}
+                <div className="mt-2 flex flex-wrap justify-end gap-2">
+                  <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={dropOffer}>{t('till.kept_drop')}</Button>
+                  <Button size="sm" disabled={lines.length > 0} icon={<RotateCcw className="h-4 w-4" />} onClick={takeOffer}>{t('till.kept_take')}</Button>
+                </div>
+              </div>
+            )}
+            {(qk.times !== null || qk.typed !== '') && (
+              <div data-testid="qty-keys" className="flex items-center gap-2 border-b border-line bg-brand-tint/60 px-4 py-2 text-[13.5px] font-bold text-brand">
+                <span className="num rounded-btn bg-brand px-2 py-0.5 text-[16px] font-extrabold text-white" dir="ltr">{qk.typed !== '' ? qk.typed : `× ${qty(qk.times!)}`}</span>
+                <span className="min-w-0 flex-1 truncate">{qk.typed !== '' ? t('till.qty_typed') : t('till.qty_times', { n: qty(qk.times!) })}</span>
+                {qk.times !== null && qk.typed === '' && <button type="button" onClick={() => qk.setTimes(null)} className="rounded-btn p-1 hover:bg-white/60" aria-label={t('common.cancel')}><X className="h-4 w-4" /></button>}
+              </div>
+            )}
             {lines.length === 0 ? <Empty icon={<ShoppingCart className="h-5 w-5" />} title={t('till.ticket_empty')} sub={t('till.ticket_empty_sub')} /> : (
               <ul className="max-h-[46vh] divide-y divide-line overflow-y-auto">
                 {lines.map((l) => {
-                  const weight = l.product.sold_by_weight && !l.pack
+                  const weight = byWeight(l)
                   const step = weight ? 0.5 : 1
                   return (
-                    <li key={l.key} className={cx('px-4 py-2.5', l.key === selected && 'bg-brand-tint/40')} onClick={() => setSelected(l.key)}>
+                    <li key={l.key} data-line={l.key} aria-selected={l.key === selected} className={cx('px-4 py-2.5', l.key === selected && 'bg-brand-tint/40 shadow-[inset_3px_0_0_var(--tw-shadow-color)] shadow-brand')} onClick={() => setSelected(l.key)}>
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-[14px] font-bold text-ink">{nm(l.product)}{l.pack ? ` · ${nm(l.pack)}` : ''}</div>
-                          <PriceEdit value={priceOf(l)} list={listPrice(l)} onChange={(v) => setLines((cur) => cur.map((x) => x.key === l.key ? { ...x, price: v } : x))} />
+                          <div className="truncate text-[14px] font-bold text-ink">
+                            {l.misc ? l.misc.name : `${nm(l.product!)}${l.pack ? ` · ${nm(l.pack)}` : ''}`}
+                            {l.misc && <span className="ms-1.5 rounded-full bg-warn-tint px-1.5 py-px text-[10.5px] font-bold text-warn">{t('till.misc_badge')}</span>}
+                          </div>
+                          {l.misc ? <div className="num mt-0.5 text-[12.5px] text-body">{money(l.misc.price, false)}</div>
+                            : <div className="flex flex-wrap items-center gap-2">
+                                <PriceEdit value={priceOf(l)} list={listPrice(l)} onChange={(v) => setLines((cur) => cur.map((x) => x.key === l.key ? { ...x, price: v } : x))} />
+                                {canLevel ? (
+                                  <select aria-label={t('till.line_level')} value={levelOf(l)} onClick={(e) => e.stopPropagation()} onChange={(e) => setLineLevel(l.key, e.target.value as Level)}
+                                    className={cx('mt-0.5 h-7 rounded-[7px] border px-1.5 text-[12px] font-bold outline-none', l.level ? 'border-brand bg-brand-tint text-brand' : 'border-line bg-white text-body')}>
+                                    {(['detail', 'demi_gros', 'gros'] as Level[]).map((v) => <option key={v} value={v}>{t(`level.${v}`)}</option>)}
+                                  </select>
+                                ) : l.level ? <span className="mt-0.5"><Badge tone="brand">{t(`level.${l.level}`)}</Badge></span> : null}
+                              </div>}
                           {(() => { const c = costOf(l); return c !== null && priceOf(l) < c && (
                             <div className="mt-1"><Badge tone="bad">{t('till.below_cost', { cost: money(c) })}</Badge></div>
                           ) })()}
@@ -344,10 +559,10 @@ function Selling() {
                         <div className="num text-[15px] font-extrabold text-ink">{money(r2(l.qty * priceOf(l)), false)}</div>
                       </div>
                       <div className="mt-1.5 flex items-center gap-2" dir="ltr">
-                        <button type="button" onClick={() => setQty(l.key, r2(l.qty - step))} className="flex h-8 w-8 items-center justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Minus className="h-4 w-4" /></button>
-                        <input className="num h-8 w-16 rounded-btn border border-line text-center text-[14px] font-bold outline-none focus:border-brand" inputMode="decimal" value={String(l.qty)}
-                          onChange={(e) => { const v = Number(e.target.value.replace(',', '.')); if (!Number.isNaN(v)) setQty(l.key, weight ? v : Math.floor(v)) }} />
-                        <button type="button" onClick={() => setQty(l.key, r2(l.qty + step))} className="flex h-8 w-8 items-center justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Plus className="h-4 w-4" /></button>
+                        <button type="button" onClick={() => setQty(l.key, r2(l.qty - step))} className="flex h-10 w-10 items-center justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Minus className="h-4 w-4" /></button>
+                        <input data-qty="" aria-label={t('till.qty')} className="num h-10 w-20 rounded-btn border border-line text-center text-[17px] font-extrabold outline-none focus:border-brand" inputMode="decimal" value={String(l.qty)}
+                          onChange={(e) => { const v = Number(e.target.value.replace(',', '.')); if (!Number.isNaN(v)) setQty(l.key, weight || l.misc ? Math.round(v * 1000) / 1000 : Math.floor(v)) }} />
+                        <button type="button" onClick={() => setQty(l.key, r2(l.qty + step))} className="flex h-10 w-10 items-center justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Plus className="h-4 w-4" /></button>
                         {weight && <span className="text-[12px] font-bold text-mute">{t('unit.kg')}</span>}
                         <button type="button" onClick={() => setQty(l.key, 0)} className="ms-auto rounded-btn p-1.5 text-mute hover:bg-bad-tint hover:text-bad" aria-label={t('common.remove')}><X className="h-4 w-4" /></button>
                       </div>
@@ -356,6 +571,7 @@ function Selling() {
                 })}
               </ul>
             )}
+            {lines.length > 1 && <div className="hidden px-4 pb-2 pt-1 text-[11.5px] text-mute lg:block">{t('till.keys_hint')}</div>}
 
             <div className="space-y-2 border-t border-line bg-panel/50 px-4 py-3">
               <div className="flex items-center justify-between gap-3 text-[13.5px] text-body">
@@ -366,6 +582,11 @@ function Selling() {
                   <span className="text-[12px] font-bold text-mute">{lang === 'ar' ? 'درهم' : 'DH'}</span>
                 </span>
               </div>
+              {noteOpen ? (
+                <input className="input h-9 text-[13.5px]" maxLength={200} placeholder={t('till.note_ph')} aria-label={t('common.note')} value={note} onChange={(e) => setNote(e.target.value)} />
+              ) : (
+                <button type="button" onClick={() => setNoteOpen(true)} className="text-[12.5px] font-bold text-body underline decoration-dotted underline-offset-2 hover:text-brand">{t('till.add_note')}</button>
+              )}
               {discNeedsCode && <Note tone="warn">{t('till.discount_needs_code', { max: maxPct })}</Note>}
               <div className="flex items-baseline justify-between">
                 <span className="text-[14px] font-bold text-ink">{t('ticket.total')}</span>
@@ -401,26 +622,33 @@ function Selling() {
         </div>
       )}
 
-      {modal === 'customer' && <CustomerPicker onClose={() => setModal(null)} onPick={(c) => { setCustomer(c); setLines((cur) => cur.map((l) => ({ ...l, price: null }))); setModal(null) }} />}
+      {modal === 'customer' && <CustomerPicker onClose={() => setModal(null)} onPick={(c) => { setCustomer(c); setModal(null) }} />}
       {modal === 'pay' && <PayModal total={total} customer={customer} busy={busy} refRequired={prefs.cardRefRequired} onClose={() => setModal(null)} onPay={pay} />}
       {modal === 'hold' && <HoldDialog suggestion={customer?.name ?? ''} lines={lines.length} total={total} busy={busy} onClose={() => setModal(null)} onHold={hold} />}
       {modal === 'held' && <HeldList registerId={reg.id} canTake={lines.length === 0} onClose={() => setModal(null)} onTake={take} onChanged={held.reload} />}
-      {modal === 'return' && <FindTicket onClose={() => setModal(null)} onPick={(id) => { setModal(null); setPaper({ id, mode: 'return' }) }} />}
+      {modal === 'return' && <FindTicket onClose={() => setModal(null)} onPick={(id) => {
+        setModal(null)
+        setPaper({ id, mode: 'return' })
+        rpc('get_sale', { p_org: s.org, p_sale_id: id }).then((sale: any) => { paperIds.current = (sale.lines ?? []).flatMap((l: any) => (l.product_id ? [l.product_id] : [])) }).catch(() => {})
+      }} />}
       {modal === 'close' && <CloseTill onClose={() => setModal(null)} />}
       {modal === 'cash' && <CashMove onClose={() => setModal(null)} />}
       {weighing && <WeightDialog product={weighing.product} price={weighing.price} onClose={() => setWeighing(null)} onOk={(kg) => { addQty(weighing.product, null, kg); setWeighing(null) }} />}
       {unknown && (
-        <Modal title={t('till.unknown_title')} sub={<span className="num" dir="ltr">{unknown}</span>} onClose={() => { setUnknown(null); searchRef.current?.focus() }}
-          footer={<>
-            <Button variant="ghost" onClick={() => { setUnknown(null); searchRef.current?.focus() }}>{t('common.back')}</Button>
-            {s.can('catalog.manage') && s.has('stock') && (
-              <Button arrow onClick={() => { sessionStorage.setItem('hri.scan.new', unknown); s.go('stock') }}>{t('till.unknown_create')}</Button>
-            )}
-          </>}>
-          <Note tone="warn">{s.can('catalog.manage') ? t('till.unknown_sub_manage') : t('till.unknown_sub')}</Note>
-        </Modal>
+        <UnknownCode code={unknown} onClose={() => { setUnknown(null); searchRef.current?.focus() }}
+          onMisc={() => { setMiscFor({ code: unknown }); setUnknown(null) }}
+          onCreate={() => { setCreating(unknown); setUnknown(null) }} />
       )}
-      {paper && <TicketModal id={paper.id} initial={paper.mode} onClose={() => { setPaper(null); catalog.reload() }} />}
+      {miscFor && <MiscDialog code={miscFor.code} onClose={() => setMiscFor(null)} onOk={(m, q) => { addMisc(m, q); setMiscFor(null) }} />}
+      {creating !== null && (
+        <QuickProduct code={creating} families={families} warehouse={reg.warehouse_id} onClose={() => setCreating(null)}
+          onDone={async (id) => {
+            setCreating(null)
+            const [p] = await refresh([id]).catch(() => [] as TillProduct[])
+            if (p) add(p)
+          }} />
+      )}
+      {paper && <TicketModal id={paper.id} initial={paper.mode} onClose={() => { const ids = paperIds.current; paperIds.current = []; setPaper(null); refresh(ids).catch(() => {}) }} />}
       {receipt && !paper && (
         <Modal title={t('till.sold', { code: receipt.ticket_code })} sub={receipt.credit_amount > 0 ? t('till.sold_credit', { amount: money(receipt.credit_amount) }) : receipt.change_given > 0 ? t('till.sold_change', { amount: money(receipt.change_given) }) : undefined}
           onClose={() => setReceipt(null)}
@@ -553,26 +781,49 @@ function CashMove({ onClose }: { onClose: () => void }) {
   const s = useSession()
   const approve = useApproval()
   const { busy, run } = useAction()
-  const [kind, setKind] = useState<'cash_out' | 'cash_in'>('cash_out')
+  const [kind, setKind] = useState<'cash_out' | 'cash_in' | 'expense'>('cash_out')
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
+  const [category, setCategory] = useState<(typeof TILL_CATEGORIES)[number]>('supplies')
+  // One id for this expense, so a retry after the manager's code never pays it twice.
+  const [clientId] = useState(newId)
+  const withCharges = s.has('charges')
+  const expense = kind === 'expense'
+  const minNote = expense ? 3 : 2
   return (
-    <Modal title={t('till.cash_move')} sub={t('till.cash_move_sub')} onClose={onClose}
+    <Modal title={t('till.cash_move')} sub={expense ? t('till.expense_sub') : t('till.cash_move_sub')} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button busy={busy} disabled={!(Number(amount) > 0) || note.trim().length < 2} onClick={() => run(async () => {
-          await approve((approvalId) => rpc('cash_in_out', { p_org: s.org, p_session: s.register!.open_session!.id, p_kind: kind, p_amount: Number(amount), p_note: note, p_approval_id: approvalId }))
+        <Button busy={busy} disabled={!(Number(amount) > 0) || note.trim().length < minNote} onClick={() => run(async () => {
+          const session = s.register!.open_session!.id
+          if (expense) {
+            await approve((approvalId) => rpc('till_expense', { p_org: s.org, p_session: session, p_expense: { category, amount: Number(amount), note: note.trim(), client_uuid: clientId }, p_approval_id: approvalId }))
+          } else {
+            await approve((approvalId) => rpc('cash_in_out', { p_org: s.org, p_session: session, p_kind: kind, p_amount: Number(amount), p_note: note, p_approval_id: approvalId }))
+          }
           onClose()
         }, t('common.saved'))}>{t('common.save')}</Button>
       </>}>
       <div className="space-y-3">
-        <Seg value={kind} onChange={setKind} options={[{ value: 'cash_out', label: t('till.cash_out') }, { value: 'cash_in', label: t('till.cash_in') }]} />
-        <Field label={t('common.amount')}><input className="input num text-[20px] font-bold" dir="ltr" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.'))} /></Field>
-        <Field label={t('common.reason')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('till.cash_reason_ph')} /></Field>
+        <Seg value={kind} onChange={setKind} options={[
+          { value: 'cash_out', label: t('till.cash_out') },
+          { value: 'cash_in', label: t('till.cash_in') },
+          ...(withCharges ? [{ value: 'expense' as const, label: t('till.expense') }] : []),
+        ]} />
+        {expense && (
+          <Field label={t('till.expense_category')}>
+            <Chips value={category} onChange={setCategory} options={TILL_CATEGORIES.map((c) => ({ value: c, label: t(`expense.${c}`) }))} />
+          </Field>
+        )}
+        <Field label={t('common.amount')}><input className="input num text-[20px] font-bold" dir="ltr" inputMode="decimal" autoFocus aria-label={t('common.amount')} value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.'))} /></Field>
+        <Field label={t('common.reason')}><input className="input" aria-label={t('common.reason')} value={note} onChange={(e) => setNote(e.target.value)} placeholder={expense ? t('till.expense_ph') : t('till.cash_reason_ph')} /></Field>
       </div>
     </Modal>
   )
 }
+
+/** What a caissier may pay from the drawer: every charge category but salaries. */
+const TILL_CATEGORIES = CATEGORIES.filter((c) => c !== 'salary')
 
 // ───────── Closing the till: count the drawer, get the Z report ─────────
 function CloseTill({ onClose }: { onClose: () => void }) {
@@ -581,6 +832,7 @@ function CloseTill({ onClose }: { onClose: () => void }) {
   const { busy, run } = useAction()
   const sessionId = s.register!.open_session!.id
   const summary = useLoad(() => rpc('cash_session_summary', { p_org: s.org, p_session: sessionId }), [sessionId])
+  const misc = useLoad(() => rpc('till_misc_summary', { p_org: s.org, p_session: sessionId }), [sessionId])
   const [counted, setCounted] = useState('')
   const [note, setNote] = useState('')
   const [z, setZ] = useState<any | null>(null)
@@ -591,8 +843,8 @@ function CloseTill({ onClose }: { onClose: () => void }) {
           <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>{t('common.print')}</Button>
           <Button arrow onClick={async () => { onClose(); await s.reload() }}>{t('common.done')}</Button>
         </>}>
-        <ZReport z={z} />
-        <PrintCopy><ZReport z={z} /></PrintCopy>
+        <ZReport z={z} misc={misc.data} />
+        <PrintCopy><ZReport z={z} misc={misc.data} /></PrintCopy>
       </Modal>
     )
   }
@@ -613,6 +865,7 @@ function CloseTill({ onClose }: { onClose: () => void }) {
             <Mini k={t('z.credit_given')} v={money(d.credit_given)} />
             <Mini k={t('z.debt_payments')} v={money(d.debt_payments)} />
           </div>
+          {Number(misc.data?.lines) > 0 && <MiscNote misc={misc.data} />}
           {d.expected_cash !== undefined
             ? <Note tone="brand">{t('z.expected_now', { amount: money(d.expected_cash) })}</Note>
             : <Note tone="brand">{t('z.blind')}</Note>}
@@ -628,8 +881,14 @@ function Mini({ k, v }: { k: string; v: string }) {
   return <div className="rounded-btn border border-line px-3 py-2"><div className="text-[11px] font-bold uppercase tracking-wider text-mute">{k}</div><div className="num text-[16px] font-extrabold text-ink">{v}</div></div>
 }
 
+/** The day's articles "divers": how many lines and their total, to be tidied up in Stock. */
+function MiscNote({ misc }: { misc: any }) {
+  const { t, money } = useI18n()
+  return <Note tone="warn">{t('z.misc', { n: Number(misc.lines), amount: money(Number(misc.total)) })} · {t('z.misc_hint')}</Note>
+}
+
 /** The Z report: what the till did between opening and closing. */
-export function ZReport({ z }: { z: any }) {
+export function ZReport({ z, misc }: { z: any; misc?: { lines: number; total: number } | null }) {
   const { t, money, date } = useI18n()
   const rows: Array<[string, string, boolean?]> = [
     [t('z.opening_float'), money(z.opening_float)],
@@ -661,6 +920,7 @@ export function ZReport({ z }: { z: any }) {
         )}
       </dl>
       <div className="mt-2 text-[12px] text-body">{t('z.tickets')} : {z.tickets}{z.voided > 0 ? ` · ${t('z.voided')} : ${z.voided}` : ''}</div>
+      {misc && Number(misc.lines) > 0 && <div className="mt-1 text-[12px] font-bold text-warn">{t('z.misc', { n: Number(misc.lines), amount: money(Number(misc.total)) })}</div>}
     </div>
   )
 }

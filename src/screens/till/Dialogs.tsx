@@ -13,12 +13,18 @@ import { Keycap } from './PayModal'
 
 const r3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000
 
-/** A product sold by weight: how many kilos are on the scale? */
+/**
+ * A product sold by weight: how many kilos are on the scale? Or, the customer's way, how much money's worth
+ * ("10 DH de lentilles"): the weight is worked out to the gram and both are shown.
+ */
 export function WeightDialog({ product, price, onClose, onOk }: { product: CatalogProduct; price: number; onClose: () => void; onOk: (kg: number) => void }) {
-  const { t, money, nm } = useI18n()
+  const { t, money, nm, qty } = useI18n()
   const root = useRef<HTMLDivElement>(null)
   const [text, setText] = useState('')
-  const kg = r3(Number(text.replace(',', '.')) || 0)
+  const [amount, setAmount] = useState('')
+  const typed = (s: string) => Number(s.replace(',', '.').replace(/\s/g, '')) || 0
+  const byAmount = amount.trim() !== ''
+  const kg = byAmount ? (price > 0 ? r3(typed(amount) / price) : 0) : r3(typed(text))
   const ok = kg > 0 && kg <= 9999
   const confirm = () => { if (ok) onOk(kg) }
   useKeys({ Enter: confirm }, { inside: root })
@@ -29,14 +35,21 @@ export function WeightDialog({ product, price, onClose, onOk }: { product: Catal
         <Button arrow disabled={!ok} onClick={confirm}>{t('till.weight_add')}<Keycap k="↵" /></Button>
       </>}>
       <div ref={root} className="space-y-3">
-        <Field label={t('till.weight')}>
-          <span className="relative block">
-            <Scale className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
-            <input className="input num ps-9 text-[22px] font-extrabold" dir="ltr" inputMode="decimal" autoFocus placeholder="0,000" value={text} onChange={(e) => setText(e.target.value)} />
-          </span>
-        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t('till.weight')}>
+            <span className="relative block">
+              <Scale className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
+              <input className="input num ps-9 text-[22px] font-extrabold" dir="ltr" inputMode="decimal" autoFocus placeholder="0,000" aria-label={t('till.weight')}
+                value={byAmount ? (ok ? String(kg).replace('.', ',') : '') : text} onChange={(e) => { setAmount(''); setText(e.target.value) }} />
+            </span>
+          </Field>
+          <Field label={t('till.weight_amount')}>
+            <input className="input num text-[22px] font-extrabold" dir="ltr" inputMode="decimal" placeholder="0" aria-label={t('till.weight_amount')}
+              value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </Field>
+        </div>
         <div className="flex items-baseline justify-between rounded-btn border border-line px-3 py-2 text-[14px]">
-          <span className="text-body">{t('ticket.total')}</span>
+          <span className="text-body">{ok ? t('till.weight_both', { kg: qty(kg), unit: t('unit.kg') }) : t('ticket.total')}</span>
           <span className="num text-[18px] font-extrabold text-ink">{money(Math.round(kg * price * 100) / 100)}</span>
         </div>
       </div>

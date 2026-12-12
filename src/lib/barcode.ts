@@ -45,6 +45,33 @@ export function internalEan13(n: number, prefix = 20): string {
 /** True for a code of the shop's own (see internalEan13). */
 export const isInternalEan = (code: string) => validEan13(code) && code[0] === '2'
 
+// ───────────────────────── Shop scale labels ─────────────────────────
+
+/** The two usual layouts of a label printed by a shop scale: the 5 digits after the item code are a weight or a price. */
+export type ScaleFormat = 'weight' | 'price'
+export interface ScaleLabel {
+  /** 20…29 */
+  prefix: string
+  /** The 5-digit item code the scale was set up with (as printed, leading zeros kept). */
+  item: string
+  /** weight: the weight in grams. */
+  grams?: number
+  /** price: the price in dirhams (the label carries centimes). */
+  price?: number
+}
+
+/**
+ * Reads an EAN-13 printed by a shop scale: prefix 20…29, a 5-digit item code, a 5-digit weight in grams
+ * ('weight') or price in centimes ('price'), then the check digit. Null for anything else.
+ * 2 0 | 1 2 3 4 5 | 0 0 7 5 0 | c  → item 12345, 750 g (or 7,50 DH).
+ */
+export function readScaleLabel(code: string, format: ScaleFormat): ScaleLabel | null {
+  if (!validEan13(code) || code[0] !== '2') return null
+  const prefix = code.slice(0, 2), item = code.slice(2, 7), value = Number(code.slice(7, 12))
+  if (!(value > 0)) return null
+  return format === 'weight' ? { prefix, item, grams: value } : { prefix, item, price: value / 100 }
+}
+
 // ───────────────────────── EAN bars ─────────────────────────
 
 const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011']
