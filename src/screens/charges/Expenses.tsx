@@ -5,7 +5,7 @@ import { rpc } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Note, Refused, Spinner, Stat, cx, useAction, useLoad } from '../../ui/kit'
-import { localToday, shiftMonth } from './shared'
+import { EnterForm, localToday, shiftMonth } from './shared'
 
 type Period = 'month' | 'last' | 'custom'
 
@@ -101,19 +101,21 @@ function CancelExpense({ expense, onClose, onDone }: { expense: any; onClose: ()
   const s = useSession()
   const { busy, run } = useAction()
   const [reason, setReason] = useState('')
+  const ready = reason.trim().length >= 3
+  const save = () => run(async () => {
+    await rpc('cancel_expense', { p_org: s.org, p_expense: expense.id, p_reason: reason })
+    onDone()
+  }, t('charges.cancelled_ok'))
   return (
     <Modal title={t('charges.cancel_expense')} sub={`${t(`expense.${expense.category}`)} · ${money(expense.amount)} · ${date(expense.date)}`} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.back')}</Button>
-        <Button variant="danger" busy={busy} disabled={reason.trim().length < 3} onClick={() => run(async () => {
-          await rpc('cancel_expense', { p_org: s.org, p_expense: expense.id, p_reason: reason })
-          onDone()
-        }, t('charges.cancelled_ok'))}>{t('charges.cancel_confirm')}</Button>
+        <Button variant="danger" busy={busy} disabled={!ready} onClick={save}>{t('charges.cancel_confirm')}</Button>
       </>}>
-      <div className="space-y-4">
+      <EnterForm className="space-y-4" onEnter={ready && !busy ? save : null}>
         <Note tone="warn">{expense.from_till ? t('charges.cancel_note_till') : t('charges.cancel_note')}</Note>
         <Field label={t('common.reason')}><input className="input" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-      </div>
+      </EnterForm>
     </Modal>
   )
 }

@@ -5,7 +5,7 @@ import { newId, rpc } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import { Button, Field, Modal, Note, Refused, Seg, Spinner, Toggle, cx, useAction, useLoad } from '../../ui/kit'
-import { Chips, PayHow, amountOf, localToday, monthName, shiftMonth, usePayHow } from '../charges/shared'
+import { Chips, EnterForm, PayHow, amountOf, localToday, monthName, shiftMonth, usePayHow } from '../charges/shared'
 
 /** The lines of one employee's month, from the salary down to what is left to pay. */
 export function MonthLines({ m }: { m: any }) {
@@ -50,18 +50,19 @@ export function EmployeeForm({ employee, team, onClose, onDone }: { employee: an
   const value = amountOf(amount)
   const day = Number(payDay)
   const ok = name.trim().length >= 2 && value > 0 && !!start && Number.isInteger(day) && day >= 1 && day <= 31
+  const save = () => run(async () => {
+    await rpc('upsert_employee', { p_org: s.org, p_employee: {
+      id, name, phone: phone || null, job: job || null, start_date: start, pay_kind: kind, amount: value, pay_day: day,
+      user_id: user || null, left_on: gone ? leftOn : null, note: note || null } })
+    onDone()
+  }, t('common.saved'))
   return (
     <Modal title={employee.id ? t('staff.edit_employee') : t('staff.new_employee')} sub={t('staff.employee_form_sub')} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button busy={busy} disabled={!ok} onClick={() => run(async () => {
-          await rpc('upsert_employee', { p_org: s.org, p_employee: {
-            id, name, phone: phone || null, job: job || null, start_date: start, pay_kind: kind, amount: value, pay_day: day,
-            user_id: user || null, left_on: gone ? leftOn : null, note: note || null } })
-          onDone()
-        }, t('common.saved'))}>{t('common.save')}</Button>
+        <Button busy={busy} disabled={!ok} onClick={save}>{t('common.save')}</Button>
       </>}>
-      <div className="space-y-4">
+      <EnterForm className="space-y-4" onEnter={ok && !busy ? save : null}>
         <Field label={t('staff.name')}><input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('staff.job')}><input className="input" value={job} onChange={(e) => setJob(e.target.value)} /></Field>
@@ -90,7 +91,7 @@ export function EmployeeForm({ employee, team, onClose, onDone }: { employee: an
         )}
         <Field label={t('common.note')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="text-[12px] text-mute">{t('staff.no_id_numbers')}</div>
-      </div>
+      </EnterForm>
     </Modal>
   )
 }
@@ -123,20 +124,22 @@ export function EntryForm({ employee, current, first = 'advance', onClose, onDon
   const kinds: Kind[] = ['advance', 'bonus', 'deduction', employee.pay_kind === 'daily' ? 'days' : 'absence']
   const byDays = kind === 'absence' || kind === 'days'
   const value = amountOf(byDays ? days : amount)
+  const ready = value > 0 && months.length > 0
+  const save = () => run(async () => {
+    await rpc('staff_entry', { p_org: s.org, p_entry: {
+      client_uuid: id, employee_id: employee.id, kind, month, note: note || null,
+      ...(byDays ? { qty: value, unpaid } : { amount: value }),
+      ...(kind === 'advance' ? { ...how.sent, ...(how.fromTill ? {} : { date: day }) } : {}) } })
+    onDone()
+  }, t('common.saved'))
   return (
     <Modal title={t('staff.entry_title', { name: employee.name })} sub={t(`staff.kind_sub_${kind}`)} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button busy={busy} disabled={value <= 0 || months.length === 0} onClick={() => run(async () => {
-          await rpc('staff_entry', { p_org: s.org, p_entry: {
-            client_uuid: id, employee_id: employee.id, kind, month, note: note || null,
-            ...(byDays ? { qty: value, unpaid } : { amount: value }),
-            ...(kind === 'advance' ? { ...how.sent, ...(how.fromTill ? {} : { date: day }) } : {}) } })
-          onDone()
-        }, t('common.saved'))}>{t('common.save')}</Button>
+        <Button busy={busy} disabled={!ready} onClick={save}>{t('common.save')}</Button>
       </>}>
       {months.length === 0 ? <Note tone="brand">{t('staff.nothing_open')}</Note> : (
-        <div className="space-y-4">
+        <EnterForm className="space-y-4" onEnter={ready && !busy ? save : null}>
           <Chips value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: t(`staff.kind_${k}`) }))} />
           {byDays
             ? <Field label={t('staff.days')}><input className="input num text-[20px] font-bold" dir="ltr" inputMode="decimal" autoFocus value={days} onChange={(e) => setDays(e.target.value)} /></Field>
@@ -154,7 +157,7 @@ export function EntryForm({ employee, current, first = 'advance', onClose, onDon
               </Field>
             : <div className="text-[13px] text-body">{t('staff.counts_in')} : <span className="font-bold text-ink">{monthName(lang, month)}</span></div>}
           <Field label={t('common.note')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        </div>
+        </EnterForm>
       )}
     </Modal>
   )
@@ -171,19 +174,21 @@ export function PayForm({ employee, month, onClose, onDone }: { employee: any; m
   const st = useLoad(() => rpc('employee_statement', { p_org: s.org, p_employee: employee.id }), [s.org, employee.id])
   const m = ((st.data as any)?.months ?? []).find((x: any) => x.month === month)
   const rest = Number(m?.rest ?? 0)
+  const ready = !!m && !m.settled
+  const save = () => run(async () => {
+    const r = await rpc<any>('pay_salary', { p_org: s.org, p_payment: {
+      client_uuid: id, employee_id: employee.id, month, note: note || null,
+      ...how.sent, ...(how.fromTill ? {} : { date: day }) } })
+    onDone(Number(r.paid))
+  }, rest > 0 ? t('staff.paid_ok') : t('staff.closed_ok'))
   return (
     <Modal title={t('staff.pay_title', { name: employee.name })} sub={monthName(lang, month)} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button busy={busy} disabled={!m || m.settled} onClick={() => run(async () => {
-          const r = await rpc<any>('pay_salary', { p_org: s.org, p_payment: {
-            client_uuid: id, employee_id: employee.id, month, note: note || null,
-            ...how.sent, ...(how.fromTill ? {} : { date: day }) } })
-          onDone(Number(r.paid))
-        }, rest > 0 ? t('staff.paid_ok') : t('staff.closed_ok'))}>{rest > 0 ? t('staff.pay_rest', { amount: money(rest) }) : t('staff.close_month')}</Button>
+        <Button busy={busy} disabled={!ready} onClick={save}>{rest > 0 ? t('staff.pay_rest', { amount: money(rest) }) : t('staff.close_month')}</Button>
       </>}>
       {st.error ? <Refused error={st.error} /> : !st.data ? <Spinner /> : !m ? <Note tone="warn">{t('staff.nothing_open')}</Note> : (
-        <div className="space-y-4">
+        <EnterForm className="space-y-4" onEnter={ready && !busy ? save : null}>
           <MonthLines m={m} />
           {m.settled ? <Note tone="ok">{t('staff.already_settled')}</Note> : rest > 0 ? <>
             <PayHow how={how} />
@@ -193,7 +198,7 @@ export function PayForm({ employee, month, onClose, onDone }: { employee: any; m
           </> : (
             <Note tone="brand">{Number(m.carry_out) > 0 ? t('staff.nothing_to_pay_carry', { amount: money(m.carry_out) }) : t('staff.nothing_to_pay')}</Note>
           )}
-        </div>
+        </EnterForm>
       )}
     </Modal>
   )
@@ -204,16 +209,18 @@ export function UndoForm({ title, sub, note, onClose, send }: { title: string; s
   const { t } = useI18n()
   const { busy, run } = useAction()
   const [reason, setReason] = useState('')
+  const ready = reason.trim().length >= 3
+  const save = () => run(() => send(reason), t('staff.undone_ok'))
   return (
     <Modal title={title} sub={sub} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.back')}</Button>
-        <Button variant="danger" busy={busy} disabled={reason.trim().length < 3} onClick={() => run(() => send(reason), t('staff.undone_ok'))}>{t('staff.undo_confirm')}</Button>
+        <Button variant="danger" busy={busy} disabled={!ready} onClick={save}>{t('staff.undo_confirm')}</Button>
       </>}>
-      <div className={cx('space-y-4')}>
+      <EnterForm className="space-y-4" onEnter={ready && !busy ? save : null}>
         <Note tone="warn">{note}</Note>
         <Field label={t('common.reason')}><input className="input" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-      </div>
+      </EnterForm>
     </Modal>
   )
 }

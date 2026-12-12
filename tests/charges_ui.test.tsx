@@ -46,8 +46,13 @@ describe('charges, by clicking', () => {
     const tr = screen.getByText('R-881').closest('tr') as HTMLElement
     fireEvent.click(within(tr).getByRole('button', { name: tx('charges.cancel_expense') }))
     const c = topDialog()
+    // Enter does nothing while the reason is too short, then confirms like the button.
+    typeInto(field(c, 'common.reason'), 'No')
+    fireEvent.keyDown(field(c, 'common.reason'), { key: 'Enter' })
+    await settle()
+    expect(dialogs().length).toBe(1)
     typeInto(field(c, 'common.reason'), 'Saisie en double')
-    fireEvent.click(within(c).getByRole('button', { name: tx('charges.cancel_confirm') }))
+    fireEvent.keyDown(field(c, 'common.reason'), { key: 'Enter' })
     await closed()
     await settle()
     const after = await api('list_expenses', { p_org: org() })
@@ -91,7 +96,7 @@ describe('charges, by clicking', () => {
     fireEvent.change(field(d, 'charges.category'), { target: { value: 'maintenance' } })
     typeInto(field(d, 'charges.usual_amount'), '150')
     typeInto(field(d, 'charges.due_day'), '10')
-    fireEvent.click(within(d).getByRole('button', { name: tx('common.save') }))
+    fireEvent.keyDown(field(d, 'charges.due_day'), { key: 'Enter' })      // Enter in a field saves, as the button does
     await closed()
     await settle()
     const b = (await api('list_bills', { p_org: org() })).bills.find((x: any) => x.name === 'Abonnement balance')
