@@ -39,7 +39,7 @@ export function readyHead(kind: string, day: string, today: string, t: (k: strin
 }
 const localDay = (shift: number) => { const d = new Date(Date.now() + shift * 86400000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
 
-export function ReportsWatcher() {
+export function ReportsWatcher({ quiet = false }: { quiet?: boolean } = {}) {
   const { t, lang, date } = useI18n()
   const s = useSession()
   const on = s.can('reports.view') && s.has('reports')
@@ -78,7 +78,8 @@ export function ReportsWatcher() {
   }, [on, check])
 
   const r = waiting[0]
-  if (!on || !periods || !r || later) return null
+  // On the till the bar stays away: a customer is waiting, and the report waits on every other screen.
+  if (!on || !periods || !r || later || quiet) return null
   const shop = s.m.org_name
   const title = periodTitle(lang, r.kind, r.period_start, r.period_end)
   const wa = r.lines.find((l) => l.channel === 'whatsapp')

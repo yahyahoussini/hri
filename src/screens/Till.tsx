@@ -518,9 +518,9 @@ function Selling() {
               {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
           )}
-          <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Undo2 className="h-4 w-4" />} onClick={() => setModal('return')}>{t('till.return')}<Keycap k="F8" /></Button>
-          {drawerHere && <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Inbox className="h-4 w-4" />} busy={busy} onClick={openDrawer}>{t('till.open_drawer')}</Button>}
-          <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<ArrowDownLeft className="h-4 w-4" />} onClick={() => setModal('cash')}>{t('till.cash_move')}</Button>
+          <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Undo2 className="h-4 w-4" />} onClick={() => setModal('return')} title={t('till.return')}><span className="max-sm:sr-only">{t('till.return')}</span><Keycap k="F8" /></Button>
+          {drawerHere && <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Inbox className="h-4 w-4" />} busy={busy} onClick={openDrawer} title={t('till.open_drawer')}><span className="max-sm:sr-only">{t('till.open_drawer')}</span></Button>}
+          <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<ArrowDownLeft className="h-4 w-4" />} onClick={() => setModal('cash')} title={t('till.cash_move')}><span className="max-sm:sr-only">{t('till.cash_move')}</span></Button>
           <Button variant="secondary" size="sm" className="whitespace-nowrap" icon={<Lock className="h-4 w-4" />} onClick={() => setModal('close')}>{t('till.close')}</Button>
         </div>
       </div>
@@ -555,14 +555,14 @@ function Selling() {
           </div>
           <div data-testid="till-tiles" className="thin-scroll lg:-mx-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-1 lg:pb-2">
           {catalog.loading && !catalog.data ? <Spinner /> : shown.length === 0 ? <Empty icon={<Search className="h-5 w-5" />} title={t('till.nothing_found')} /> : (
-            <div className="mt-3 grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+            <div className="mt-3 grid grid-cols-2 gap-2 pt-1 sm:grid-cols-[repeat(auto-fill,minmax(148px,1fr))]">
               {shown.slice(0, pages * TILE_PAGE).map((p) => {
                 const out = p.stock !== null && p.stock <= 0
                 const low = p.stock !== null && p.stock > 0 && p.stock <= p.min_stock
                 const have = inTicket.get(p.id) ?? 0
                 return (
                   <div key={p.id} className={cx('group relative flex flex-col rounded-card border bg-white p-2.5 text-start shadow-card transition hover:border-brand', have > 0 ? 'border-brand' : 'border-line')}>
-                    <button type="button" data-tile="" className="flex-1 text-start" onClick={(e) => { add(p); e.currentTarget.blur() }}>
+                    <button type="button" data-tile="" className="flex flex-1 flex-col justify-between text-start" onClick={(e) => { add(p); e.currentTarget.blur() }}>
                       <div className={cx('line-clamp-2 min-h-[36px] text-[13.5px] font-bold leading-[18px]', out ? 'text-body' : 'text-ink')}>{nm(p)}</div>
                       <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                         <span className="num text-[17px] font-extrabold tracking-tight text-brand">{money(p.prices[level], false)}
@@ -640,7 +640,9 @@ function Selling() {
                 {lastSale && !receipt && (
                   <LastSale sale={lastSale} onSee={() => setReceipt(lastSale)} onPrint={() => printTicket(lastSale, words, prefs).catch(deviceFault)} />
                 )}
-                <Empty icon={<ShoppingCart className="h-5 w-5" />} title={t('till.ticket_empty')} sub={t('till.ticket_empty_sub')} />
+                {lastSale && !receipt
+                  ? <div className="px-6 pb-4 pt-1 text-center"><div className="text-[14px] font-bold text-ink">{t('till.ticket_empty')}</div><div className="mt-0.5 text-[13px] text-body">{t('till.ticket_empty_sub')}</div></div>
+                  : <Empty icon={<ShoppingCart className="h-5 w-5" />} title={t('till.ticket_empty')} sub={t('till.ticket_empty_sub')} />}
               </div>
             ) : (
               <ul ref={linesRef} data-testid="till-lines" className="thin-scroll relative max-h-[46vh] divide-y divide-line overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1">

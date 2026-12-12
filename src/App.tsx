@@ -263,7 +263,7 @@ export default function App() {
     <SessionContext.Provider value={session}>
       <ApprovalProvider>
         <Shell route={current?.id ?? route} go={go}>
-          <ReportsWatcher />
+          <ReportsWatcher quiet={current?.id === 'till'} />
           <DevicesWatcher />
           {Screen ? <Screen key={session.ctx.user_id} /> : (
             <Empty icon={<Lock className="h-5 w-5" />} title={t('shell.no_access')} sub={t('shell.no_access_sub')} />
