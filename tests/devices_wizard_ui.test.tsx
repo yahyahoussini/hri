@@ -114,4 +114,27 @@ describe('the guided set-up of the devices', () => {
     expect(document.querySelector('[data-hri-paper]')).toBeNull()        // the paper block is gone after printing
     check('devices › windows')
   })
+
+  it('sets width, accents, cut and drawer pin at once from the usual settings of a common printer', async () => {
+    const usual = within(wizard()).getByRole('combobox', { name: tx('devx.usual') }) as HTMLSelectElement
+    expect([...usual.options].map((o) => o.textContent)).toContain(tx('devx.usual_generic', { width: 58 }))
+    fireEvent.change(usual, { target: { value: 'xprinter_58' } })
+    await waitFor(() => expect(loadPrefs()).toMatchObject({ profile: 'xprinter_58', paper: 58, encoding: 'cp850', cutMode: 'none', drawerPin: 0 }))
+    usb.pick = printer
+    fireEvent.click(inWizard(tx('devx.connect')))
+    await waitFor(() => expect(loadPrefs().printer).toBe('usb'))
+    printer.sent = []
+    fireEvent.click(inWizard(tx('devx.print_test')))
+    await within(wizard()).findByText(tx('devx.test_came_out'))
+    expect(holds(printer.bytes(), [0x1b, 0x74, 2])).toBe(true)
+    expect(holds(printer.bytes(), [0x1d, 0x56])).toBe(false)               // no knife on this one: no cut sent
+    fireEvent.change(usual, { target: { value: 'epson_t88' } })
+    await waitFor(() => expect(loadPrefs()).toMatchObject({ paper: 80, encoding: 'cp858', cutMode: 'partial' }))
+    printer.sent = []
+    fireEvent.click(inWizard(tx('devx.print_test')))
+    await waitFor(() => expect(holds(printer.bytes(), [0x1b, 0x74, 19])).toBe(true))
+    expect(holds(printer.bytes(), [0x1d, 0x76, 0x30, 0x00, 576 / 8, 0])).toBe(true)
+    expect(holds(printer.bytes(), [0x1d, 0x56, 0x42])).toBe(true)
+    check('devices › usual settings')
+  })
 })

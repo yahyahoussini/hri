@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Barcode, Check, ChevronDown, CreditCard, Inbox, Monitor, Printer, Usb } from 'lucide-react'
 import { rpc } from '../../../lib/api'
 import { kickDrawer, printTestTicket } from '../../../lib/devices/print'
+import { PROFILES, profilePrefs } from '../../../lib/devices/profiles'
 import { loadPreset, loadSetup, saveSetup, useDevicePrefs, type DevicePrefs, type SetupState, type SetupStep } from '../../../lib/devices/prefs'
 import { chooseSerialPrinter, chooseUsbPrinter, deviceSupport, DeviceError } from '../../../lib/devices/transport'
 import { useI18n } from '../../../lib/i18n'
@@ -158,13 +159,22 @@ function PrinterStep({ prefs, put, preset, done }: { prefs: DevicePrefs; put: Pu
         <p className="mb-1.5 text-[13px] font-bold text-ink">{t('devx.paper_width')}</p>
         <div className="flex gap-2">
           {([80, 58] as const).map((w) => (
-            <button key={w} type="button" aria-pressed={prefs.paper === w} onClick={() => put({ paper: w })}
+            <button key={w} type="button" aria-pressed={prefs.paper === w} onClick={() => put(prefs.paper === w ? {} : { paper: w, profile: null })}
               className={cx('min-w-[96px] rounded-btn border-2 px-4 py-2.5 text-[15px] font-extrabold', prefs.paper === w ? 'border-brand bg-brand-tint text-brand' : 'border-line bg-white text-ink')}>
               <span dir="ltr">{w} mm</span>
             </button>
           ))}
         </div>
       </div>
+      <label className="block">
+        <span className="mb-1.5 block text-[13px] font-bold text-ink">{t('devx.usual')}</span>
+        <select className="input w-full sm:w-auto" aria-label={t('devx.usual')} value={prefs.profile ?? ''}
+          onChange={(e) => { const p = profilePrefs(e.target.value); if (p) put(p) }}>
+          <option value="" disabled>{t('devx.usual_pick')}</option>
+          {PROFILES.map((p) => <option key={p.id} value={p.id}>{p.name ?? t('devx.usual_generic', { width: p.paper })}</option>)}
+        </select>
+        <span className="mt-1 block text-[12.5px] text-body">{t('devx.usual_hint')}</span>
+      </label>
       <div className="flex flex-wrap items-center gap-2">
         {direct && (
           <Big icon={<Usb className="h-5 w-5" />} variant={preset === 'browser' ? 'secondary' : 'primary'} busy={busy === 'connect'}

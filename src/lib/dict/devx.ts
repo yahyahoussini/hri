@@ -22,6 +22,10 @@ export const DEVX: Record<string, Row> = {
 
   // ── 1. The printer ──
   'devx.paper_width': ['Largeur du papier', 'عرض الورق', 'Paper width'],
+  'devx.usual': ['Réglages habituels de mon imprimante', 'الإعدادات المعتادة لطابعتي', 'Usual settings of my printer'],
+  'devx.usual_pick': ['Choisir la marque et le modèle…', 'اختر العلامة والطراز…', 'Choose the make and model…'],
+  'devx.usual_generic': ['Autre imprimante {width} mm (générique)', 'طابعة أخرى {width} مم (عامة)', 'Other {width} mm printer (generic)'],
+  'devx.usual_hint': ['Largeur, accents, coupe et tiroir réglés d’un coup. Votre modèle n’est pas là ? Prenez « générique ».', 'العرض والحروف والقطع والدرج تُضبط مرة واحدة. طرازك غير موجود؟ اختر «عامة».', 'Width, accents, cut and drawer set at once. Your model is not there? Take “generic”.'],
   'devx.connect': ['Connecter l’imprimante', 'ربط الطابعة', 'Connect the printer'],
   'devx.use_windows': ['Utiliser l’imprimante de Windows', 'استعمال طابعة ويندوز', 'Use the Windows printer'],
   'devx.no_direct_browser': ['Ce navigateur ne peut pas parler directement à l’imprimante. Ouvrez HRI dans Chrome ou Edge, ou utilisez l’imprimante de Windows.', 'هذا المتصفح لا يستطيع التواصل مباشرة مع الطابعة. افتح HRI في Chrome أو Edge، أو استعمل طابعة ويندوز.', 'This browser cannot talk to the printer directly. Open HRI in Chrome or Edge, or use the Windows printer.'],

@@ -66,3 +66,16 @@ describe('the end of a ticket, the barcode', () => {
     expect(ean13Modules('6111000000015')).toBeNull()
   })
 })
+
+describe('the usual settings of common printers', () => {
+  it('covers Epson, Xprinter, Star and the generic 58 and 80 mm, each complete', async () => {
+    const { PROFILES, profilePrefs } = await import('../src/lib/devices/profiles')
+    expect(PROFILES.map((p) => p.id)).toEqual(['epson_t20', 'epson_t88', 'xprinter_58', 'xprinter_80', 'star_escpos', 'generic_58', 'generic_80'])
+    for (const p of PROFILES) {
+      expect([58, 80]).toContain(p.paper)
+      expect(encodeText('é', p.encoding)).toHaveLength(1)                        // French accents print in its table
+      expect(profilePrefs(p.id)).toMatchObject({ profile: p.id, paper: p.paper, encoding: p.encoding, cutMode: p.cut, drawerPin: p.pin })
+    }
+    expect(profilePrefs('nothing')).toBeNull()
+  })
+})
