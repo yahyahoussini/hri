@@ -509,14 +509,14 @@ describe('what to do today', () => {
     const db2 = await freshDb()
     const c = await makeShop(db2, { openTill: false })
     const codes = async (who = c.owner) => (await who('todo_today', { p_org: c.org })).map((x: any) => x.code)
-    expect(await codes()).toEqual(['stock_low'])                         // the two functions do not exist: nothing breaks
-    // Stand-ins for what the charges, staff and purchases parts will answer.
+    expect(await codes()).toEqual(['stock_low'])                         // nothing is due yet
+    // Fixed answers in place of the charges, staff and purchases parts, to check the lines one by one.
     await db2.exec(`
-      create function hri.charges_due_data(p_org uuid) returns jsonb language sql stable as $f$
+      create or replace function hri.charges_due_data(p_org uuid) returns jsonb language sql stable as $f$
         select jsonb_build_object('bills_overdue', jsonb_build_object('count', 2, 'amount', 450),
                                   'bills_week', jsonb_build_object('count', 0, 'amount', 0),
                                   'salaries_due', jsonb_build_object('count', 3, 'amount', 9000)) $f$;
-      create function hri.supplier_dues_data(p_org uuid) returns jsonb language sql stable as $f$
+      create or replace function hri.supplier_dues_data(p_org uuid) returns jsonb language sql stable as $f$
         select jsonb_build_object('overdue', jsonb_build_object('count', 1, 'amount', 1200.5),
                                   'week', jsonb_build_object('count', 2, 'amount', 800)) $f$;`)
     expect(await c.owner('todo_today', { p_org: c.org })).toEqual([

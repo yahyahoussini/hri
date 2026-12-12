@@ -18,6 +18,7 @@ import { SessionContext, type Session } from './lib/session'
 import type { Ctx } from './lib/types'
 import { ApprovalProvider } from './ui/Approval'
 import { NAV, Shell } from './ui/Shell'
+import { ReportsWatcher } from './screens/reports/Watcher'
 import { Empty } from './ui/kit'
 import { BootScreen, CloudSignIn, DemoSignIn, EngineTrouble, Onboarding, PinSignIn, TabTaken, Welcome } from './screens/SignIn'
 import { RestoreDialog } from './screens/settings/Backup'
@@ -227,6 +228,7 @@ export default function App() {
     <SessionContext.Provider value={session}>
       <ApprovalProvider>
         <Shell route={current?.id ?? route} go={go}>
+          <ReportsWatcher />
           {Screen ? <Screen key={session.ctx.user_id} /> : (
             <Empty icon={<Lock className="h-5 w-5" />} title={t('shell.no_access')} sub={t('shell.no_access_sub')} />
           )}

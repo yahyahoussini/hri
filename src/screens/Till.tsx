@@ -17,6 +17,7 @@ import type { CatalogProduct, Level } from '../lib/types'
 import { useApproval } from '../ui/Approval'
 import { TicketView } from '../ui/Ticket'
 import { Badge, Button, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, WindowCard, cx, useAction, useLoad, useToast } from '../ui/kit'
+import { PrintCopy } from './charges/shared'
 import { TicketModal } from './Tickets'
 import { HeldList, HoldDialog, WeightDialog } from './till/Dialogs'
 import { deviceSentence, usePaperWords } from './till/deviceText'
@@ -562,8 +563,12 @@ function CloseTill({ onClose }: { onClose: () => void }) {
   if (z) {
     return (
       <Modal title={t('z.title', { n: z.z_no })} sub={t('z.closed_sub')} onClose={async () => { onClose(); await s.reload() }}
-        footer={<Button arrow onClick={async () => { onClose(); await s.reload() }}>{t('common.done')}</Button>}>
+        footer={<>
+          <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>{t('common.print')}</Button>
+          <Button arrow onClick={async () => { onClose(); await s.reload() }}>{t('common.done')}</Button>
+        </>}>
         <ZReport z={z} />
+        <PrintCopy><ZReport z={z} /></PrintCopy>
       </Modal>
     )
   }
