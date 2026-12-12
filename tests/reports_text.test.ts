@@ -1,6 +1,6 @@
 // The report as plain text, as a spreadsheet file, and the links that send it.
 import { describe, expect, it } from 'vitest'
-import { change, csvName, headlineLines, kindOf, mailLink, periodTitle, reportCsv, reportText, waDigits, waLink, type Figures } from '../src/screens/reports/text'
+import { change, csvName, monthLabel, movement, timeKey, headlineLines, kindOf, mailLink, periodTitle, reportCsv, reportText, waDigits, waLink, type Figures } from '../src/screens/reports/text'
 
 const head = { sales_total: 130, tickets: 3, avg_ticket: 43.33, discounts: 6, returns_total: 16, net_sales: 114, credit_given: 20, credit_collected: 5, purchases: 60, charges: 125, salaries: 100 }
 const fig = (profit: boolean): Figures => ({
@@ -94,6 +94,55 @@ describe('the report as text', () => {
     expect(mailLink('patron@hri.example', 'Rapport', 'a b')).toBe('mailto:patron@hri.example?subject=Rapport&body=a%20b')
     expect(change(130, 100)).toBe(30)
     expect(change(5, 0)).toBeNull()
-    expect(change(-10, -20)).toBe(50)
+    // Against a base of zero or below a percentage says nothing true: none is given.
+    expect(change(-10, -20)).toBeNull()
+    expect(change(-1, -100)).toBeNull()
+  })
+})
+
+describe('changes, months and chart titles', () => {
+  const dh = (n: number) => `${n} DH`
+  it('gives a percentage only against a positive base, otherwise the difference', () => {
+    expect(movement(130, 100, dh)).toEqual({ text: '+30 %', diff: 30 })
+    expect(movement(-1, -100, dh)).toEqual({ text: '+99 DH', diff: 99 })          // less negative: better, but not "+99 %"
+    expect(movement(-150, -100, dh)).toEqual({ text: '−50 DH', diff: -50 })
+    expect(movement(40, 0, dh)).toEqual({ text: '+40 DH', diff: 40 })
+    expect(movement(0, 0, dh)).toBeNull()
+    expect(movement(3, 0, String)).toEqual({ text: '+3', diff: 3 })
+    // The text keeps no percentage against a negative result either.
+    const f = fig(true)
+    f.headline.margin = -1; f.previous.margin = -100
+    const margin = headlineLines('fr', f).find((l) => l[0] === 'Marge')!
+    expect(margin[2]).not.toContain('%')
+    expect(margin[2]).toMatch(/^\+99,00/)
+  })
+
+  it('writes month names that cannot be taken for one another', () => {
+    const fr = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map((m) => monthLabel('fr', `2026-${m}`))
+    expect(fr[5]).toBe('juin')
+    expect(fr[6]).toBe('juil.')
+    expect(new Set(fr).size).toBe(12)
+    for (const lang of ['ar', 'en'] as const) expect(new Set(['01', '06', '07', '12'].map((m) => monthLabel(lang, `2026-${m}`))).size).toBe(4)
+  })
+
+  it('titles the time chart by what each bar is', () => {
+    const f = fig(true)
+    expect(timeKey(f, 'day')).toBe('rep.sec.hours')
+    expect(timeKey(f, 'week')).toBe('rep.sec.days')
+    expect(timeKey({ sales: { ...f.sales, by_day: [], by_month: [{ month: '2026-06', total: 1, tickets: 1 }] } }, 'year')).toBe('rep.sec.months')
+  })
+
+  it('says charges without salaries when the reader may not see them', () => {
+    const f = fig(false)
+    delete f.headline.salaries; delete f.previous.salaries; delete f.charges.salaries
+    f.headline.charges = 25; f.pay_hidden = true; f.stock = {}
+    const labels = headlineLines('fr', f).map((l) => l[0])
+    expect(labels).toContain('Charges hors salaires')
+    expect(labels).not.toContain('dont salaires')
+    expect(labels).not.toContain('Valeur du stock')
+    const csv = reportCsv(f, { lang: 'fr', shop: 'X', kind: 'day' })
+    expect(csv).toContain('Charges hors salaires')
+    expect(csv).not.toContain('dont salaires')
+    expect(csv).not.toContain('Valeur du stock')
   })
 })

@@ -194,7 +194,7 @@ describe('the figures of a period', () => {
     expect(g.can_see_profit).toBe(false)
     // The gérant sees the charges without the 100 DH of salary, and is told so.
     expect(g.headline).toMatchObject({ sales_total: 130, charges: 25, purchases: 60 })
-    expect(g.without_salaries).toBe(true)
+    expect(g.pay_hidden).toBe(true)
     expect(g.can_see_salaries).toBe(false)
     for (const part of [g.headline, g.previous]) {
       for (const k of ['cost', 'margin', 'margin_pct', 'result', 'salaries']) expect(part).not.toHaveProperty(k)
@@ -208,7 +208,7 @@ describe('the figures of a period', () => {
     expect(o.stock.value).toBe(1583)
     expect(o.headline).toMatchObject({ charges: 125, salaries: 100, margin: 22, result: -103 })
     expect(o.charges).toMatchObject({ total: 125, salaries: 100, other: 25 })
-    expect(o).not.toHaveProperty('without_salaries')
+    expect(o).not.toHaveProperty('pay_hidden')
     expect((await s.gerant('period_report_range', { p_org: s.org, p_from: D, p_to: D })).headline).toMatchObject({ charges: 25 })
     // Once the owner hands over the right, the gérant sees the profit and the stock; salaries still need staff.manage.
     await s.owner('set_role_permission', { p_org: s.org, p_role: 'gerant', p_permission: 'reports.profit', p_allowed: true })

@@ -4,7 +4,7 @@
 -- right to see the profit (reports.profit), the same rule everywhere: the dashboard, the figures of a
 -- period, the kept reports and what is sent from them. Salary amounts go only to the owner and to
 -- those who manage the staff (staff.manage); the others get the charges without the salaries, and the
--- figures say so ("without_salaries": true). A kept report holds everything; what a reader gets is cut
+-- figures say so ("pay_hidden": true). A kept report holds everything; what a reader gets is cut
 -- when they read it, whoever kept it.
 -- "Reports waiting" counts reports, not lines of the outbox, the same on every screen.
 
@@ -43,7 +43,7 @@ begin
              'by_category', coalesce((select jsonb_agg(c.v order by c.i) from jsonb_array_elements(f->'charges'->'by_category') with ordinality c(v, i)
                                        where c.v->>'category' is distinct from 'salary'), '[]'::jsonb)));
     end if;
-    f := f || jsonb_build_object('without_salaries', true);
+    f := f || jsonb_build_object('pay_hidden', true);
   end if;
   return f;
 end $$;

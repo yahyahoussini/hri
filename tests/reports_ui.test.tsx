@@ -6,7 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import { I18nProvider } from '../src/lib/i18n'
 import { SessionContext, type Session } from '../src/lib/session'
-import { ReportsWatcher } from '../src/screens/reports/Watcher'
+import { LATER_KEY, ReportsWatcher } from '../src/screens/reports/Watcher'
+import { monthLabel } from '../src/screens/reports/text'
 import { ToastProvider } from '../src/ui/kit'
 import {
   api, check, closeDialogs, dialogs, enterAs, fireEvent, mountApp, open, openTab, org, screen, settle, sleep, topDialog, tx, typeInto, waitFor, watchPage, within,
@@ -35,8 +36,24 @@ describe('the reports, as the owner', () => {
     const todo = await api<any[]>('todo_today', { p_org: org() })
     const codes = todo.map((x) => x.code)
     expect(codes).toEqual(expect.arrayContaining(['stock_out', 'over_limit', 'cheques_due', 'report_ready']))
-    for (const c of codes) expect(mainText()).toContain(tx(`todo.${c}`))
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(tx('todo.stock_out')) }))
+    // Each line agrees with its count: "1 Produit en rupture", never "1 Produits".
+    for (const x of todo) expect(mainText()).toContain(tx(`todo.${x.code}`, { n: x.count }))
+    const out = todo.find((x) => x.code === 'stock_out')
+    expect(out.count).toBe(1)
+    expect(mainText()).toContain(tx('todo.stock_out.one'))
+    expect(mainText()).not.toContain(tx('todo.stock_out'))
+    // The reports waiting are counted the same here and in the settings.
+    const ready = todo.find((x) => x.code === 'report_ready')
+    expect((await api('report_settings', { p_org: org() })).waiting).toBe(ready.count)
+    expect(ready.count).toBe((await api<any[]>('pending_reports', { p_org: org() })).length)
+    // A customer over the limit shows by how much, not a bar stopped at 100 %.
+    const d = await api('dashboard_summary', { p_org: org() })
+    const over = d.debts.top.find((c: any) => Number(c.balance) > Number(c.credit_limit) && Number(c.credit_limit) > 0)
+    expect(over).toBeTruthy()
+    expect(mainText()).toContain(tx('rep.over_limit_pct', { pct: Math.round((over.balance / over.credit_limit) * 100) }))
+    expect(d.stock.value).toBeGreaterThan(0)
+    expect(mainText()).toContain(tx('stock.value'))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(tx('todo.stock_out', { n: 1 })) }))
     await settle()
     expect(window.location.hash).toBe('#stock')
     check('stock, from the to-do list')
@@ -52,6 +69,46 @@ describe('the reports, as the owner', () => {
       expect(mainText()).toContain(tx('rep.sec.profit'))
       expect(mainText()).toContain(tx('rep.line.margin'))
     }
+    // A day shows its hours from morning to evening, so one busy hour stands among the others, not as wide as the card.
+    await openTab(tx('rep.kind.day'))
+    const charts = () => [...main().querySelectorAll('h2')]
+    const chartOf = (title: string) => charts().find((h) => h.textContent === title)?.closest('.overflow-hidden') as HTMLElement
+    await waitFor(() => expect(chartOf(tx('rep.sec.hours'))).toBeTruthy())
+    const hourBars = chartOf(tx('rep.sec.hours')).querySelectorAll('[dir=ltr] > div')
+    expect(hourBars.length).toBeGreaterThanOrEqual(13)
+    // A month: day by day, with prev and next.
+    await openTab(tx('rep.kind.month'))
+    await waitFor(() => expect(chartOf(tx('rep.sec.days'))).toBeTruthy())
+    expect(chartOf(tx('rep.sec.months'))).toBeFalsy()
+    const monthTitle = main().querySelector('.truncate.text-\\[16px\\]')?.textContent
+    fireEvent.click(screen.getByRole('button', { name: tx('rep.prev') }))
+    await settle()
+    await waitFor(() => expect(main().querySelector('.truncate.text-\\[16px\\]')?.textContent).not.toBe(monthTitle))
+    check('reports › last month')
+    // A year: month by month, with names that cannot be confused.
+    await openTab(tx('rep.kind.year'))
+    await waitFor(() => expect(chartOf(tx('rep.sec.months'))).toBeTruthy())
+    expect(chartOf(tx('rep.sec.days'))).toBeFalsy()
+    const yearChart = chartOf(tx('rep.sec.months')).textContent ?? ''
+    const thisMonth = new Date().toISOString().slice(0, 7)
+    expect(yearChart).toContain(monthLabel('fr', thisMonth))
+    expect(monthLabel('fr', '2026-06')).toBe('juin')
+    // Any period: a short one day by day, a long one month by month, a backwards one refused in words.
+    await openTab(tx('rep.kind.range'))
+    await waitFor(() => expect(chartOf(tx('rep.sec.days'))).toBeTruthy())
+    const [from, to] = [...main().querySelectorAll<HTMLInputElement>('input[type=date]')]
+    const end = to.value
+    typeInto(from, `${Number(end.slice(0, 4)) - 1}${end.slice(4)}`)
+    await settle()
+    await waitFor(() => expect(chartOf(tx('rep.sec.months'))).toBeTruthy(), { timeout: 20_000 })
+    check('reports › range › a year long')
+    fireEvent.click(screen.getByRole('button', { name: tx('rep.prev') }))
+    await settle()
+    await waitFor(() => expect(chartOf(tx('rep.sec.months'))).toBeTruthy(), { timeout: 20_000 })
+    typeInto(main().querySelectorAll<HTMLInputElement>('input[type=date]')[0], '2099-01-01')
+    await settle()
+    expect(mainText()).toContain(tx('rep.range_bad'))
+    check('reports › range › backwards')
     // A day: the one before is yesterday, which had sales.
     await openTab(tx('rep.kind.day'))
     // One day is compared with one day: the date is written once, not as a range.
@@ -94,6 +151,41 @@ describe('the reports, as the owner', () => {
     await closeDialogs()
   }, 120_000)
 
+  it('hides the bar on "later" until the program is opened again, and keeps it to one line when narrow', async () => {
+    const ctx = await api('my_context')
+    const m = ctx.memberships[0]
+    const session: Session = {
+      ctx, m, org: m.org_id, name: 'x', register: null, demoUsers: null,
+      can: (p) => m.permissions.includes(p), has: (x) => m.modules.includes(x),
+      reload: async () => {}, go: () => {}, signOut: () => {},
+    }
+    sessionStorage.removeItem(LATER_KEY)
+    const waiting = await api<any[]>('pending_reports', { p_org: org() })
+    expect(waiting.length).toBeGreaterThan(1)            // more than one waits: "later" must not just show the next one
+    const mount = () => render(<I18nProvider><ToastProvider><SessionContext.Provider value={session}><ReportsWatcher /></SessionContext.Provider></ToastProvider></I18nProvider>)
+    const box = mount()
+    const bar = within(box.container)
+    await bar.findByRole('status', undefined, { timeout: 30_000 })
+    // Each way of sending carries its name, so it can shrink to an icon in a narrow window.
+    for (const name of [tx('rep.send_wa'), tx('rep.send_mail'), tx('watch.see'), tx('watch.later')]) {
+      expect(bar.queryByRole('link', { name }) ?? bar.queryByRole('button', { name })).toBeTruthy()
+    }
+    expect(bar.getByText(tx('rep.send_wa')).className).toContain('max-sm:hidden')
+    expect(box.container.querySelector('[role=status]')!.className).not.toMatch(/(^| )flex-wrap/)
+    fireEvent.click(bar.getByRole('button', { name: tx('watch.later') }))
+    expect(box.container.textContent).toBe('')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await sleep(1500)
+    expect(box.container.textContent).toBe('')
+    box.unmount()
+    // Another screen mounting it in the same run: still hidden.
+    const again = mount()
+    await sleep(1500)
+    expect(again.container.textContent).toBe('')
+    again.unmount()
+    sessionStorage.removeItem(LATER_KEY)                 // the program opened again
+  }, 120_000)
+
   it('shows a bar when a report is ready, and marks it sent when sent', async () => {
     const ctx = await api('my_context')
     const m = ctx.memberships[0]
@@ -132,6 +224,11 @@ describe('the reports, as the owner', () => {
     await open('settings')
     await openTab(tx('settings.tab_reports'))
     check('settings › reports')
+    // The closing hour lives here and says what it drives; the counts speak of reports, as the dashboard does.
+    expect(mainText()).toContain(tx('rset.closing'))
+    expect(mainText()).toContain(tx('rset.closing_hint'))
+    const st = await api('report_settings', { p_org: org() })
+    await waitFor(() => expect(mainText()).toContain(tx('rset.counts', { kept: st.kept, waiting: st.waiting })))
     const email = main().querySelector('input[type=email]') as HTMLInputElement
     typeInto(email, 'patron@hri')
     fireEvent.click(screen.getByRole('button', { name: tx('common.save') }))
@@ -171,6 +268,14 @@ describe('the reports, as the gérant', () => {
       expect(mainText()).toContain(tx('rep.no_profit'))
       expect(mainText()).not.toContain(tx('rep.line.margin'))
       expect(mainText()).not.toContain(tx('rep.sec.profit'))
+      // No stock value and no salaries: the charges say they leave them out.
+      expect(mainText()).not.toContain(tx('rep.line.stock'))
+      expect(mainText()).not.toContain(tx('rep.line.salaries'))
+      expect(mainText()).toContain(tx('rep.line.charges_no_pay'))
+    }
+    for (const r of await api<any[]>('pending_reports', { p_org: org() })) {
+      expect(r.figures.stock).toEqual({})
+      expect(r.figures.headline).not.toHaveProperty('salaries')
     }
     await openTab(tx('rep.tab_kept'))
     check('gérant › reports › kept')
@@ -181,5 +286,6 @@ describe('the reports, as the gérant', () => {
     await open('dashboard')
     check('gérant › dashboard')
     expect(mainText()).toContain(tx('todo.title'))
+    expect(mainText()).not.toContain(tx('stock.value'))
   }, 120_000)
 })

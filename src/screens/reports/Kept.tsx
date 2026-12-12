@@ -97,7 +97,7 @@ function OpenReport({ id, onClose, onSent }: { id: string; onClose: () => void; 
             <SendBar f={d.figures} kind={d.kind} lines={d.sending} onSent={() => { r.reload(); onSent() }} />
             <Sending lines={d.sending} />
           </div>
-          <Figures f={d.figures} showHours={d.kind === 'day'} />
+          <Figures f={d.figures} kind={d.kind} />
         </div>
       )}
     </Modal>
