@@ -9,7 +9,7 @@ import { useKeys } from './keys'
 
 export type Method = 'cash' | 'card' | 'cheque' | 'transfer'
 interface Cheque { bank: string; number: string; due_date: string }
-interface Part { method: Method; amount: number; reference?: string; cheque?: Cheque }
+export interface Part { method: Method; amount: number; reference?: string; cheque?: Cheque }
 const METHODS: Method[] = ['cash', 'card', 'cheque', 'transfer']
 const NO_CHEQUE: Cheque = { bank: '', number: '', due_date: '' }
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -17,7 +17,7 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 export const Keycap = ({ k }: { k: string }) => <kbd aria-hidden className="keycap ms-1.5">{k}</kbd>
 
 export function PayModal({ total, customer, busy, refRequired, onClose, onPay }: {
-  total: number; customer: any | null; busy: boolean; refRequired: boolean; onClose: () => void; onPay: (payments: Array<Record<string, unknown>>) => void
+  total: number; customer: any | null; busy: boolean; refRequired: boolean; onClose: () => void; onPay: (payments: Part[]) => void
 }) {
   const { t, money } = useI18n()
   const root = useRef<HTMLDivElement>(null)
