@@ -229,7 +229,7 @@ export function Welcome({ trialDays, onCreate, onRestore, onDemo }: {
         <Kicker>{t('local.welcome_kicker')}</Kicker>
         <h1 className="mt-4 text-[30px] font-extrabold leading-[1.1] tracking-tight text-ink sm:text-[44px]">{t('local.welcome_title')}</h1>
         <p className="mx-auto mt-3 max-w-xl text-[15px] text-body">{t('local.welcome_sub')}</p>
-        <p className="mt-3 text-[13px] text-mute" dir="ltr">Bienvenue · <span className="font-ar">مرحبا بكم</span> · Welcome</p>
+        <p className="mt-3 text-[13px] text-mute" dir="ltr">{t('local.welcome_three')}</p>
       </section>
       <section className="mt-10 grid gap-4 md:grid-cols-3">
         {choices.map((c) => (

@@ -5,6 +5,8 @@ export const LOCAL: Record<string, Row> = {
   // ───────── First start ─────────
   'local.welcome_kicker': ['Premier démarrage', 'التشغيل الأول', 'First start'],
   'local.welcome_title': ['Bienvenue dans HRI', 'مرحبا بكم في HRI', 'Welcome to HRI'],
+  // The same greeting in the three languages, whichever is chosen.
+  'local.welcome_three': ['Bienvenue · مرحبا بكم · Welcome', 'Bienvenue · مرحبا بكم · Welcome', 'Bienvenue · مرحبا بكم · Welcome'],
   'local.welcome_sub': ['Le programme garde tout sur cet ordinateur et marche sans internet. Choisissez comment commencer.', 'البرنامج كيحفظ كلشي فهاد الحاسوب وكيخدم بلا أنترنيت. اختار كيفاش تبدا.', 'The program keeps everything on this computer and works with no internet. Choose how to start.'],
   'local.welcome_create': ['Créer mon magasin', 'إنشاء المتجر ديالي', 'Create my shop'],
   'local.welcome_create_sub': ['Le nom du magasin, le vôtre et un code PIN : c’est tout. L’essai gratuit dure {n} jours.', 'سمية المتجر، سميتك ورمز سري: هادشي كامل. التجربة المجانية {n} يوم.', 'The shop’s name, yours and a PIN: that’s all. The free trial lasts {n} days.'],
