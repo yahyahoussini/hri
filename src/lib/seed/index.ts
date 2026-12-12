@@ -12,6 +12,7 @@ import { seedBuy } from './buy'
 import { seedMoney } from './money'
 import { seedStock } from './stock'
 import { seedTill } from './till'
+import { seedCredit } from './credit'
 import { seedSteer } from './steer'
 
 export interface SeedCtx {
@@ -42,4 +43,4 @@ export interface SeedCtx {
 export type SeedPart = (ctx: SeedCtx) => Promise<void>
 
 /** Played in this order: buying first, the reports last, so they can count everything before them. */
-export const SEED_PARTS: SeedPart[] = [seedBuy, seedMoney, seedStock, seedTill, seedSteer]
+export const SEED_PARTS: SeedPart[] = [seedBuy, seedMoney, seedStock, seedTill, seedCredit, seedSteer]

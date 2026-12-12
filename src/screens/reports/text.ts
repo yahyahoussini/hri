@@ -20,6 +20,8 @@ export interface Figures {
   kept?: { id: string; made_at: string; made_how: string; final: boolean } | null
   /** The reader may not see salaries: the charges leave them out. */
   pay_hidden?: boolean
+  /** The journal's end code when the report was kept: a later change to the journal no longer matches it. */
+  journal_code?: string
   headline: Head
   previous: Head & { from: string; to: string }
   sales: {
@@ -159,6 +161,7 @@ export function reportText(f: Figures, o: { lang: Lang; shop: string; kind: Kind
     '',
     ...fence, ...body, ...fence,
     ...(extra.length ? ['', ...extra] : []),
+    ...(f.journal_code ? ['', t('guardx.journal_code', { code: f.journal_code })] : []),
     '',
     t('rep.text_footer'),
   ].join('\n')

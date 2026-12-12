@@ -27,6 +27,7 @@ import { Keycap, PayModal, amountText, type Part } from './till/PayModal'
 import { draftKey, readDraft, writeDraft, type Draft, type DraftLine } from './till/draft'
 import { MiscDialog, QuickProduct, UnknownCode, type Misc } from './till/Misc'
 import { parseQty, parseTimes, useQtyKeys } from './till/qtyKeys'
+import { DeviceStatus } from '../lib/devices/status'
 
 type Pack = CatalogProduct['packagings'][number]
 /** The till's product: `cost` (purchase cost per base unit) comes only to those allowed to see costs. */
@@ -103,6 +104,8 @@ function Selling() {
   const [discount, setDiscount] = useState('')
   const [note, setNote] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
+  // A long ticket is not thrown away by one stray tap: from 3 lines on, "Vider" asks once, for a few seconds.
+  const [sureClear, setSureClear] = useState(false)
   const [modal, setModal] = useState<null | 'pay' | 'customer' | 'close' | 'cash' | 'hold' | 'held' | 'return'>(null)
   const [weighing, setWeighing] = useState<{ product: CatalogProduct; price: number } | null>(null)
   const [unknown, setUnknown] = useState<string | null>(null)
@@ -260,6 +263,11 @@ function Selling() {
   }
   const setQty = (key: string, value: number) => setLines((cur) => value <= 0 ? cur.filter((l) => l.key !== key) : cur.map((l) => l.key === key ? { ...l, qty: value } : l))
   const clear = () => { setLines([]); setSelected(null); setCustomer(null); setDiscount(''); setNote(''); setNoteOpen(false); saleId.current = newId() }
+  const askClear = () => {
+    if (lines.length < 3 || sureClear) { setSureClear(false); clear(); return }
+    setSureClear(true)
+    window.setTimeout(() => setSureClear(false), 4000)
+  }
 
   const byCode = (code: string): { product: CatalogProduct; pack: Pack | null } | null => {
     for (const p of products) {
@@ -434,6 +442,7 @@ function Selling() {
         kicker={`${reg.name} · ${t('till.open_since', { time: time(sess.opened_at) })}`}
         title={t('nav.till')}
         actions={<>
+          <DeviceStatus />
           <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Undo2 className="h-4 w-4" />} onClick={() => setModal('return')}>{t('till.return')}<Keycap k="F8" /></Button>
           {drawerHere && <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Inbox className="h-4 w-4" />} busy={busy} onClick={openDrawer}>{t('till.open_drawer')}</Button>}
           <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<ArrowDownLeft className="h-4 w-4" />} onClick={() => setModal('cash')}>{t('till.cash_move')}</Button>
@@ -498,7 +507,7 @@ function Selling() {
         {/* Ticket */}
         <div ref={ticketRef} className="scroll-mt-4 lg:sticky lg:top-4 lg:self-start">
           <WindowCard title={t('till.ticket')} right={lines.length > 0 && (
-            <button type="button" onClick={clear} className="inline-flex items-center gap-1 text-[12px] font-bold text-body hover:text-bad"><Trash2 className="h-3.5 w-3.5" />{t('till.empty_ticket')}</button>
+            <button type="button" onClick={askClear} className={cx('inline-flex items-center gap-1 text-[12px] font-bold hover:text-bad', sureClear ? 'text-bad' : 'text-body')}><Trash2 className="h-3.5 w-3.5" />{sureClear ? t('till.empty_sure', { n: lines.length }) : t('till.empty_ticket')}</button>
           )}>
             <button type="button" onClick={() => setModal('customer')} className="flex w-full items-center gap-3 border-b border-line px-4 py-3 text-start hover:bg-brand-tint/50">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-brand"><UserRound className="h-4 w-4" /></span>
@@ -890,17 +899,34 @@ function MiscNote({ misc }: { misc: any }) {
 /** The Z report: what the till did between opening and closing. */
 export function ZReport({ z, misc }: { z: any; misc?: { lines: number; total: number } | null }) {
   const { t, money, date } = useI18n()
+  const n = (v: unknown) => Number(v ?? 0)
+  // Taken away from the drawer: no minus sign in front of a zero.
+  const less = (v: unknown) => (n(v) > 0 ? `\u200E− ${money(n(v))}` : money(0))
+  const byMethod = (o: Record<string, number> | undefined) =>
+    Object.entries(o ?? {}).filter(([, a]) => n(a) !== 0).map(([m, a]) => [`· ${t(`method.${m}`)}`, money(a as number)] as [string, string])
+  // What the till did, whatever the way of paying.
   const rows: Array<[string, string, boolean?]> = [
-    [t('z.opening_float'), money(z.opening_float)],
     [t('z.sales'), money(z.sales_total)],
-    ...Object.entries(z.sales_by_method ?? {}).map(([m, a]) => [`· ${t(`method.${m}`)}`, money(a as number)] as [string, string]),
+    ...byMethod(z.sales_by_method),
     [t('z.credit_given'), money(z.credit_given)],
     [t('z.debt_payments'), money(z.debt_payments)],
+    ...byMethod(z.debt_payments_by_method),
+  ]
+  // The drawer: only cash, line by line, so that the expected amount can be checked by hand.
+  // Cash from sales is what is left once every other movement is counted, so the lines always add up.
+  const debtCash = n(z.debt_payments_by_method?.cash)
+  const cashSales = z.expected_cash == null ? null
+    : n(z.expected_cash) - n(z.opening_float) - debtCash - n(z.cash_in) + n(z.cash_out) + n(z.expenses) + n(z.salaries) + n(z.cash_refunds)
+  const drawer: Array<[string, string, boolean?]> = cashSales == null ? [] : [
+    [t('z.opening_float'), money(z.opening_float)],
+    [t('z.cash_sales'), money(cashSales)],
+    [t('z.cash_debt_payments'), money(debtCash)],
     [t('z.cash_in'), money(z.cash_in)],
-    [t('z.cash_out'), `\u200E− ${money(z.cash_out)}`],
-    [t('z.expenses'), `\u200E− ${money(z.expenses)}`],
-    [t('z.refunds'), `\u200E− ${money(z.cash_refunds)}`],
-    ...(z.expected_cash == null ? [] : [[t('z.expected'), money(z.expected_cash), true] as [string, string, boolean]]),
+    [t('z.cash_out'), less(z.cash_out)],
+    [t('z.expenses'), less(z.expenses)],
+    ...(n(z.salaries) > 0 ? [[t('z.salaries'), less(z.salaries)] as [string, string]] : []),
+    [t('z.refunds'), less(z.cash_refunds)],
+    [t('z.expected'), money(z.expected_cash), true],
     ...(z.status === 'open' ? [] : [[t('z.counted'), money(z.counted_cash), true] as [string, string, boolean]]),
   ]
   const diff = Number(z.difference ?? 0)
@@ -909,8 +935,15 @@ export function ZReport({ z, misc }: { z: any; misc?: { lines: number; total: nu
       <div className="mb-2 flex items-center justify-between text-body">
         <span>{z.register_name} · {z.opened_by_name}</span><span className="num">{date(z.closed_at ?? z.opened_at, true)}</span>
       </div>
-      <dl className="divide-y divide-line rounded-btn border border-line">
+      <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-mute">{t('z.block_activity')}</div>
+      <dl className="mb-3 divide-y divide-line rounded-btn border border-line">
         {rows.map(([k, v, strong], i) => (
+          <div key={i} className={cx('flex justify-between gap-3 px-3 py-1.5', strong && 'bg-panel/60 font-bold')}><dt>{k}</dt><dd className="num whitespace-nowrap">{v}</dd></div>
+        ))}
+      </dl>
+      {drawer.length > 0 && <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-mute">{t('z.block_drawer')}</div>}
+      <dl className="divide-y divide-line rounded-btn border border-line">
+        {drawer.map(([k, v, strong], i) => (
           <div key={i} className={cx('flex justify-between gap-3 px-3 py-1.5', strong && 'bg-panel/60 font-bold')}><dt>{k}</dt><dd className="num whitespace-nowrap">{v}</dd></div>
         ))}
         {z.status !== 'open' && (

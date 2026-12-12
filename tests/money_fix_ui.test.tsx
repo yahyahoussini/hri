@@ -139,7 +139,9 @@ describe('till days › cheques', () => {
     await waitFor(async () => expect((await api('list_cheques', { p_org: org() })).find((c: any) => c.id === paper.id).status).toBe('deposited'))
     await settle()
     expect(rowOf('4410982').textContent).toContain(tx('cheques.status_deposited'))
-    expect(main().textContent).toContain(tx('cheques.in_drawer_sub', { n: 1 }))
+    // What is still in hand is counted from the papers themselves (the demo also holds an effet).
+    const inHand = (await api('list_cheques', { p_org: org() })).filter((c: any) => c.status === 'holding').length
+    expect(main().textContent).toContain(tx('cheques.in_drawer_sub', { n: inHand }))
     expect(tx('cheques.in_drawer_sub', { n: 1 })).not.toContain('chèques')
 
     fireEvent.click(within(rowOf('4410982')).getByRole('button', { name: tx('cheques.bounce') }))

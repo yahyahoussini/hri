@@ -252,10 +252,11 @@ describe('salaries due', () => {
     expect(await due()).toEqual({ count: 0, amount: 0 })
     const x = await t.gerant('record_expense', { p_org: t.org, p_expense: { category: 'salary', amount: 2000, method: 'cash' } })
     expect(x.id).toBeTruthy()
-    // A salary typed in charges is listed; the one paid from the staff part is counted in the total but its line stays out of the gérant's sight.
+    // A salary typed in charges is listed; the one paid from the staff part stays out of the gérant's sight, line and total alike.
     const list = await t.gerant('list_expenses', { p_org: t.org })
     expect(list.hidden.count).toBe(1)
     expect(list.expenses.map((r: any) => r.amount)).toEqual([2000])
-    expect(list.total).toBe(4000)
+    expect(list.total).toBe(2000)                 // the salary's sum is not given away through the total either
+    expect(list.hidden.amount).toBeUndefined()
   })
 })

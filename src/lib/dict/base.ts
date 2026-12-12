@@ -130,7 +130,7 @@ export const BASE: Record<string, Row> = {
   'ticket.change': ['Monnaie rendue', 'الباقي المُرجَع', 'Change given'],
   'ticket.on_credit': ['À crédit', 'بالكريدي', 'On credit'],
   'ticket.balance_after': ['Solde du client', 'رصيد الزبون', 'Customer balance'],
-  'ticket.approved_by': ['Autorisé par {name}', 'بموافقة {name}', 'Approved by {name}'],
+  'ticket.approved_by': ['Autorisé par {name} (non imprimé sur le ticket)', 'بموافقة {name} (لا يُطبع على التذكرة)', 'Approved by {name} (not printed on the ticket)'],
   'ticket.thanks': ['Merci de votre visite', 'شكراً على زيارتكم', 'Thank you for your visit'],
 
   // ── Till ──

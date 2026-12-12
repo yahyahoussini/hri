@@ -257,5 +257,8 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
   }
   for (const part of SEED_PARTS) await part(ctx)
 
+  // Dates were moved into the past above: seal the journal again so the demo shows it intact.
+  await q('select hri.audit_reseal($1)', [org])
+
   return { org, users }
 }

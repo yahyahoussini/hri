@@ -61,7 +61,7 @@ export function Expenses() {
             <Field label={t('charges.to')}><input type="date" className="input num" dir="ltr" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
           </>}
         </div>
-        {d && Number(d.hidden?.count) > 0 && <div className="border-b border-line px-4 py-2.5 text-[13px] text-body">{t('charges.hidden_salaries', { amount: money(d.hidden.amount) })}</div>}
+        {d && Number(d.hidden?.count) > 0 && <div className="border-b border-line px-4 py-2.5 text-[13px] text-body">{t('charges.hidden_salaries')}</div>}
         {list.error ? <Refused error={list.error} /> : list.loading && !d ? <Spinner /> : rows.length === 0 ? <Empty icon={<ReceiptText className="h-5 w-5" />} title={t('charges.none_period')} sub={t('charges.none_period_sub')} /> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px]">

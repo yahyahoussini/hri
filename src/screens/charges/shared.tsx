@@ -72,7 +72,6 @@ export function PayHow({ how }: { how: ReturnType<typeof usePayHow> }) {
 export function PrintCopy({ sheet = false, children }: { sheet?: boolean; children: ReactNode }) {
   return createPortal(
     <div className={cx('hidden print:block', sheet ? 'print-sheet' : 'print-area hri-print-copy')} aria-hidden>
-      {!sheet && <style>{'@media print { .hri-print-copy .print-area { position: static !important; width: auto !important; padding: 0 !important; } }'}</style>}
       {children}
     </div>, document.body)
 }

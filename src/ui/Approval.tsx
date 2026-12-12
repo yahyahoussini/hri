@@ -50,7 +50,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
 }
 
 function ApprovalModal({ detail, onApproved, onCancel }: { detail: any; onApproved: (id: string) => void; onCancel: () => void }) {
-  const { t, money } = useI18n()
+  const { t, money, qty } = useI18n()
   const { org, demoUsers } = useSession()
   const perms: string[] = detail?.permissions ?? []
   const step: Step | undefined = detail?.for ?? undefined
@@ -106,7 +106,7 @@ function ApprovalModal({ detail, onApproved, onCancel }: { detail: any; onApprov
               {step.target && <span className="num" dir="ltr"> · {step.target}</span>}
               {step.amount !== undefined && <span> · {t('common.amount')} <span className="num" dir="ltr">{money(step.amount)}</span></span>}
               {step.credit !== undefined && <span> · {t('ticket.on_credit')} <span className="num" dir="ltr">{money(step.credit)}</span></span>}
-              {step.discount_pct !== undefined && <span> · {t('ticket.discount')} <span className="num" dir="ltr">{step.discount_pct} %</span></span>}
+              {step.discount_pct !== undefined && <span> · {t('ticket.discount')} <span className="num" dir="ltr">{qty(Number(step.discount_pct))} %</span></span>}
               {step.customer && <span> · {t('ticket.customer')} {step.customer}</span>}
               {detail?.requested_by && <span className="block text-[13px] font-normal text-body"><span className="text-mute">{t('ticket.cashier')}</span> {detail.requested_by}</span>}
             </div>

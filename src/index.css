@@ -50,6 +50,8 @@
   .print-area { position: fixed !important; inset-block-start: 0; inset-inline-start: 0; width: 80mm; max-width: none; border: 0 !important; padding: 2mm !important; }
   /* A 58 mm roll: the same ticket, narrower and a little smaller. */
   .print-area.paper-58 { width: 58mm; font-size: 11px; padding: 1.5mm !important; }
+  /* A window's sheet copied under <body> for paper (PrintCopy): the sheet inside flows in the copy. */
+  .hri-print-copy .print-area { position: static !important; width: auto !important; padding: 0 !important; }
   /* A full page (a report, a sheet of labels): give the element the class print-sheet. */
   .print-sheet, .print-sheet * { visibility: visible !important; }
   .print-sheet { position: absolute !important; inset-block-start: 0; inset-inline-start: 0; width: 100%; max-width: none; margin: 0 !important; border: 0 !important; box-shadow: none !important; }

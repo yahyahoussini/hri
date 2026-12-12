@@ -111,7 +111,8 @@ export function scanReader(opts: { minLength?: number; maxGap?: number; hardGap?
         return code
       }
       if (key.length !== 1) return null
-      if (times.length && at - times[times.length - 1] > hardGap) reset()
+      // A long silence starts afresh; so does a clock that went backwards (keys never come from the past).
+      if (times.length && (at - times[times.length - 1] > hardGap || at < times[times.length - 1])) reset()
       keys.push(key)
       times.push(at)
       return null

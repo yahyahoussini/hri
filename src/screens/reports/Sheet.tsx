@@ -75,6 +75,7 @@ export default function Sheet({ f, kind, shop }: { f: Figures; kind: Kind; shop:
           </table>
         </section>
       )}
+      {f.journal_code && <div className="mt-3 text-[9pt] text-body" data-journal-code>{t('guardx.journal_code', { code: f.journal_code })}</div>}
     </div>
   )
 }

@@ -20,6 +20,7 @@ import type { Ctx } from './lib/types'
 import { ApprovalProvider } from './ui/Approval'
 import { NAV, Shell } from './ui/Shell'
 import { ReportsWatcher } from './screens/reports/Watcher'
+import { DevicesWatcher } from './lib/devices/status'
 import { Empty } from './ui/kit'
 import { BootScreen, ClockScreen, CloudSignIn, DemoSignIn, EngineTrouble, Onboarding, PinSignIn, ShopReady, TabTaken, Welcome } from './screens/SignIn'
 import { ActivateCode } from './screens/settings/Licence'
@@ -138,6 +139,8 @@ export default function App() {
         setMain({ kind: 'local', shop: s })
         void askToPersist()
         s.startTimers()
+        // The independent licence locks and the self-repair of the shop's rules (src/lib/guard).
+        void import('./lib/guard').then((g) => g.startGuards(s)).catch(() => {})
       }
     })().catch((e) => setFailed(String(e?.message ?? e)))
   }, [loadCtx]) // eslint-disable-line react-hooks/exhaustive-deps -- runs once, at start
@@ -261,6 +264,7 @@ export default function App() {
       <ApprovalProvider>
         <Shell route={current?.id ?? route} go={go}>
           <ReportsWatcher />
+          <DevicesWatcher />
           {Screen ? <Screen key={session.ctx.user_id} /> : (
             <Empty icon={<Lock className="h-5 w-5" />} title={t('shell.no_access')} sub={t('shell.no_access_sub')} />
           )}

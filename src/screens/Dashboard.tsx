@@ -187,7 +187,7 @@ function WeekChart({ days }: { days: Array<{ date: string; total: number; ticket
     <div className="p-4">
       <div className="mb-3 flex items-baseline justify-between gap-3 text-[13px]" aria-live="polite">
         <span className="font-bold text-ink">{days[shown] ? full.format(new Date(days[shown].date)) : ''}</span>
-        <span className="text-body"><b className="num text-ink">{money(days[shown]?.total)}</b> · {days[shown]?.tickets} {t('z.tickets').toLowerCase()}</span>
+        <span className="text-body"><b className="num text-ink">{money(days[shown]?.total)}</b> · {t('rep.n_tickets', { n: Number(days[shown]?.tickets ?? 0) })}</span>
       </div>
       <div className="flex h-[170px] items-end gap-2 border-b border-line" dir="ltr" role="img" aria-label={t('dash.week')}>
         {days.map((x, i) => {

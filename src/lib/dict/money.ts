@@ -46,7 +46,7 @@ export const MONEY: Record<string, Row> = {
   'charges.custom': ['Dates choisies', 'تواريخ مختارة', 'Chosen dates'],
   'charges.from': ['Du', 'من', 'From'],
   'charges.to': ['Au', 'إلى', 'To'],
-  'charges.hidden_salaries': ['Dont {amount} d’avances et de salaires, visibles seulement par qui gère le personnel.', 'منها {amount} تسبيقات وأجور، لا يراها إلا من يدبر المستخدمين.', 'Including {amount} of advances and wages, shown only to whoever manages the staff.'],
+  'charges.hidden_salaries': ['Les avances et les salaires ne sont pas comptés ici : seul qui gère le personnel les voit.', 'التسبيقات والأجور غير محسوبة هنا: لا يراها إلا من يدبر المستخدمين.', 'Advances and wages are not counted here: only whoever manages the staff sees them.'],
   'charges.cancelled': ['Annulée', 'ملغى', 'Cancelled'],
   'charges.cancel_expense': ['Annuler la dépense', 'إلغاء المصروف', 'Cancel the expense'],
   'charges.cancel_confirm': ['Annuler la dépense', 'ألغِ المصروف', 'Cancel the expense'],
