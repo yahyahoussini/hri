@@ -1,6 +1,8 @@
 // Fixed lists of codes for buying: suppliers, deliveries and their invoices.
 export const families: Record<string, string[]> = {
-  'purchases.tab_': ['deliveries', 'dues', 'suppliers', 'cheques'],
+  'purchases.tab_': ['deliveries', 'dues', 'suppliers', 'cheques', 'deposits'],
+  'purchases.dep_': ['received', 'returned', 'given', 'back'],
+  'purchases.dep_suggest_': ['casier', 'bouteille', 'palette', 'gaz'],
   'purchases.state_': ['paid', 'partial', 'unpaid', 'overdue'],
   'purchases.term_': ['0', '15', '30', '60', 'date'],
   'purchases.method_': ['cash_till', 'cash', 'transfer', 'cheque', 'effet'],

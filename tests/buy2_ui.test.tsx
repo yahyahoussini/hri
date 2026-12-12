@@ -155,3 +155,44 @@ describe('credit notes', () => {
     await closeDialogs()
   }, 120_000)
 })
+
+describe('deposits on crates', () => {
+  it('shows both sides, takes a quick return and prints a slip', async () => {
+    await openTab(tx('purchases.tab_deposits'))
+    check('purchases › deposits')
+    const main = document.querySelector('main') as HTMLElement
+    expect(main.textContent).toContain(tx('purchases.dep_not_linked'))
+    const sup = main.querySelector('[data-side="supplier"]') as HTMLElement
+    const cus = main.querySelector('[data-side="customer"]') as HTMLElement
+    expect(sup.textContent).toContain('Casier')
+    expect(within(sup).getByText('12')).toBeTruthy()
+    const row = [...cus.querySelectorAll('tbody tr')][0] as HTMLElement
+    expect(row.textContent!.replace(/\s/g, '')).toContain('150,00')
+    const before = (await api('deposit_overview', { p_org: org() })).open.find((x: any) => x.side === 'customer')
+
+    fireEvent.click(within(row).getByRole('button', { name: tx('purchases.dep_back') }))
+    await settle()
+    let d = topDialog()
+    typeInto(within(d).getByLabelText(tx('purchases.qty')), '2')
+    fireEvent.click(within(d).getByRole('button', { name: tx('common.save') }))
+    await waitFor(() => expect(document.querySelectorAll('[role=dialog]').length).toBe(0), { timeout: 30_000 })
+    await settle()
+    const after = (await api('deposit_overview', { p_org: org() })).open.find((x: any) => x.side === 'customer' && x.partner_id === before.partner_id)
+    expect(Number(after.qty)).toBe(Number(before.qty) - 2)
+    expect(Number(after.value)).toBe(Number(after.qty) * 30)
+
+    let printed = 0
+    ;(window as unknown as { print: () => void }).print = () => { printed++ }
+    const again = [...(document.querySelector('main [data-side="customer"]') as HTMLElement).querySelectorAll('tbody tr')][0] as HTMLElement
+    fireEvent.click(within(again).getByRole('button', { name: tx('purchases.dep_slip') }))
+    await waitFor(() => expect(within(topDialog()).getByRole('button', { name: tx('common.print') })).toBeTruthy(), { timeout: 30_000 })
+    d = topDialog()
+    await waitFor(() => expect((within(d).getByRole('button', { name: tx('common.print') }) as HTMLButtonElement).disabled).toBe(false), { timeout: 30_000 })
+    fireEvent.click(within(d).getByRole('button', { name: tx('common.print') }))
+    expect(printed).toBe(1)
+    const slip = document.querySelector('body > .print-sheet [data-slip]') as HTMLElement
+    expect(slip.textContent).toContain('Casier')
+    expect(slip.textContent).toContain(tx('purchases.dep_sign_partner'))
+    await closeDialogs()
+  }, 120_000)
+})
