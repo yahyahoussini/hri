@@ -1,6 +1,6 @@
 # Hardening: what makes HRI hard to copy, change or get round
 
-This page goes with [security.md](security.md), which explains the protections already in place (signed licence codes, keys built into the page, licence values set again from the code at every start, slow PIN hashes, approvals tied to one act, sealed backups). This page adds the locks of the hardening round, and says plainly what they can and cannot do.
+This page goes with [security.md](security.md), which lists every protection (signed licence codes, keys built into the page, licence values set again from the code at every start, slow PIN hashes, approvals tied to one act, sealed backups) and sums up these locks in its sections 13 and 14. This page explains the locks against getting round the licence one by one, and says plainly what they can and cannot do. How to set up the web server rules of lock 7 is in [hosting.md](hosting.md).
 
 ## The plain truth first
 
@@ -76,7 +76,7 @@ Every production build:
 
 It is on by default; `HRI_HARDEN=0 npm run build` gives a readable build for debugging. Tests prove the transformed code still signs and reads codes, refuses another computer, an expired code and a changed code, opens a shop, activates it and guards it.
 
-**Size.** All the shop program's script files: 2,402,275 bytes without, 2,411,608 bytes with (+0.4 %); the main file compressed for the network: 525 kB without, 531 kB with. With the guard module started by the program (see "Needs from the integrator" in the round's report): 2,414,195 bytes without, 2,431,047 bytes with (+0.7 %).
+**Size.** All the shop program's script files: 2,402,275 bytes without, 2,411,608 bytes with (+0.4 %); the main file compressed for the network: 525 kB without, 531 kB with. With the guard module started by the program, as it is on `main`: 2,414,195 bytes without, 2,431,047 bytes with (+0.7 %).
 
 **What it stops:** reading the licence code's logic in a minute and changing one line.
 **What remains:** obfuscated code can still be read, slowly. This lock buys time, not secrecy.

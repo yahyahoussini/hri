@@ -1,60 +1,80 @@
 # What is built
 
-State on 12 December 2026, read from the code and the tests. Three lists: built and covered by automatic tests; built but not proven in real conditions; not built.
+State on 12 December 2026 (`main`, after the second building round), read from the code and the tests. Four parts: how the tests run; each screen and what it does now; what is built and tested in code only; what is not built.
+
+For the question "does this fit a real hri?", read [fit-check.md](fit-check.md).
 
 ## How the tests run
 
-`npx vitest run` runs every test file in `tests/`. Database tests run the real migration files on an embedded Postgres (PGlite) in memory. Screen tests open the screens in jsdom: no real browser, no stylesheet, no printer, no device. So they check behaviour and rules, not looks or hardware.
+`npx vitest run` runs every test file in `tests/`: **739 tests in 90 files, all passing.** `npx tsc --noEmit` is clean. `npm run build` and `npm run build:backoffice` both succeed.
 
-No test is marked as a known fault (`it.fails`). The faults the security tests once recorded (the demonstration key trusted when the settings file was missing, keys taken from the browser's storage, licence values that did not follow the signed code) are fixed, and their tests now pass as ordinary tests.
+Database tests run the real migration files on an embedded Postgres (PGlite) in memory. Screen tests open the screens in jsdom: no real browser, no stylesheet, no printer, no device. Device tests use stand-ins for WebUSB, Web Serial and the print window. So the tests check behaviour and rules, not looks or hardware.
 
-## 1. Built and covered by automatic tests
+No test is marked as a known fault (`it.fails`).
+
+## 1. The shop program, screen by screen
+
+| Screen | What it does now | Main test files |
+|---|---|---|
+| Sign-in | One tile per person, PIN of 4 to 6 digits, lock-out after five wrong PINs. "Code PIN oublié ?" for the owner (needs a new code from the seller). A locked or PIN-less person sees why at once. "Mode entraînement" opens the demonstration shop with a bar on every screen, apart from the real shop. | `local_ui`, `local_practice_ui`, `security_pin` |
+| First start | "Créer mon magasin": shop name, city, phone, ICE, language, owner's name and PIN. An invitation link (`#invite=…`) from the seller fills it in, with the seller's contact, the client reference and the device choices. | `local_setup`, `local_setup_ui`, `local_welcome_ui` |
+| Tableau de bord | Today's figures, what is late (invoices, cheques, customers over the limit, low stock with one count shared with Stock), reports to send. Profit and stock value only for those with the right. | `shop_ui`, `ui_screens` |
+| Caisse (till) | Scan anywhere; tiles 48 at a time by family; packs and units; price level per customer and per line; `12*` quantities and keyboard moves; weight or amount for loose goods, scale labels starting with 2; "Divers" lines; unknown code: sell as Divers, create the product, or cancel; hold and take back; returns; discount with a ceiling; price changes with a right or a manager's PIN; part cash, rest on credit; credit limit; cash, card (slip number), cheque, effet, transfer; cash warning at 20,000 DH; the open ticket kept through other screens, reloads and power cuts; "Vider" asks from 3 lines on; cash in/out and "Dépense" tab; printer status in the header. Invoice (numbered per year, amount in words, ICE, IF, RC, Patente, CNSS) and bon de livraison from a ticket. | `till_ui`, `till_fix_ui`, `till_ticket`, `till_db`, `till2_db`, `till2_ui`, `till2_big_ui`, `till2_scale`, `sales`, `invoice_words` |
+| Tickets | Past tickets, reprint, cancel with a right. | `till_db`, `ui_screens` |
+| Journées (till days) | Open with a float, blind closing count, Z report in two blocks (the day's activity by way of paying; the drawer, cash only, adding up to the expected cash), Divers lines and the journal's end code on it. Chèques: cheques and effets received and given, in hand, deposited, paid, bounced back into the debt. A day still open when the licence or trial ends may finish (at most 12 hours). | `till_db`, `cash_stock`, `licence_overtime`, `licence_overtime_ui` |
+| Clients (credit book) | Balance, limit, oldest debt; payments to the oldest ticket first; opening balances; "Reçu de règlement" (RC-000123) to print or send; statement for any period (A4, WhatsApp text, CSV); gentle or firm WhatsApp reminders in the customer's language; "À encaisser" tab with debts by age, city filter, cheques and effets due within 7 days and a printable collecting list. | `credit`, `credit2`, `credit2_text`, `credit2_ui`, `money_fix_ui` |
+| Stock | Quantities in the shop and the depot, transfers, losses, counts kept as drafts, the shop's own codes and labels, import and export, bulk price change, movements, "Péremptions" (lots expiring within 7 to 90 days, "Écoulé", "Jeté"). | `stock_db`, `stock_ui`, `stock_fix`, `stock_fix_ui`, `barcode`, `buy2_lots_ui` |
+| Achats (purchases) | Suppliers and what is owed; deliveries with document number, due date, line discount, free quantity, VAT rate, invoice discount, TTC/HT switch, real unit cost and a check against the paper total; price suggestions when a cost moves; returns; credit notes (avoirs); paying invoices; cheques and effets given; "Consignes" with suppliers and customers; cash warning to one supplier above 5,000 DH a day or 50,000 DH a month. | `buy`, `buy_ui`, `buy_fix_ui`, `buy2`, `buy2_ui` |
+| Charges | Expenses by category, recurring bills with their last payments; salaries hidden from those who may not see them (no total either). | `money`, `charges_ui`, `money_fix_ui` |
+| Personnel | Staff, pay, advances, bonuses, deductions, absences, what is left to pay. | `staff`, `staff_ui` |
+| Rapports | Day, week, month, year and any period, compared with the period before; by hour and by day; the report as text and spreadsheet; kept reports with the journal's end code; send by WhatsApp or e-mail when a person presses. | `reports`, `reports_text`, `reports_ui` |
+| Équipe | People, rights per role (the owner switches them), and the journal with "Journal intact" or the first line touched. | `access`, `harden_journal`, `harden_journal_ui` |
+| Réglages | Magasin (identity for invoices, VAT default), Appareils ("Brancher mes appareils": printer, drawer, scanner, card terminal, with usual settings for common printers), Rapports, Licence (computer code, "Envoyer mon code au vendeur", activation link `#code=…` with "Activer cette licence ?"), Sauvegarde (sealed backup, folder copies, restore, safety copies). | `devices_wizard_ui`, `devices_status_ui`, `local_ui`, `licence_ui_demo` |
+
+Across the whole program: every text in French, Arabic and English with count forms; every screen opened as each role in each language; phone layouts (`app_contract`, `ui_screens`, `kit_tabs`, `words_forms`, `money_texts`, `error_text`, `demo_seed`, `words_demo_today`).
+
+## 2. Rules and protections, tested in code
 
 | Area | What the tests check | Test files |
 |---|---|---|
-| Access and rights | Shops closed to each other, the three roles, rights switched by the owner, refusals; every API function checks the caller first; a caissier never receives cost, margin, profit or salary figures | `access`, `security_api` |
-| Till and selling | Price levels, totals, stock taken, ticket numbers, credit limits, tickets on hold, card slip reference, till days with blind count and Z number, ids made on the device (a retried sale is saved once), the ticket with cash received and change, purchase cost only for those who may see costs, the till screen and its phone layout (total and "Encaisser" kept at the bottom) | `sales`, `till_db`, `cash_stock`, `ids`, `till_ui`, `till_fix_ui`, `till_ticket` |
-| Manager approval | An approval tied to one act, its ticket or till and its amount; refused for another act, a larger amount, a second use or after it expires; the window says what is approved | `secfix_db`, `secfix_ui`, `security_pin` |
-| Credit book | Payments go to the oldest ticket first, cheques, corrections | `credit`, `money_fix_ui` |
-| Stock and products | Barcodes and check digits, the shop's own codes, label bars, losses, transfers, counts kept as drafts, one open count over the same products, the selling place low while the depot holds stock, import (a pack's barcode refused), the stock screens, on a phone | `stock_db`, `stock_ui`, `stock_fix`, `stock_fix_ui`, `barcode` |
-| Purchases | Suppliers, deliveries with document and due date, what the shop owes | `buy`, `buy_ui`, `buy_fix_ui` |
-| Charges | Expenses, bills, the charges screens | `money`, `charges_ui`, `money_fix_ui` |
-| Staff | Advances, bonuses, deductions, absences, what is left to pay | `staff`, `staff_ui`, `money_fix_ui` |
-| Reports | Figures of a period checked to the dirham against a day made by hand, the report as text and spreadsheet, the send links, amounts written out in French; margin, cost, result and stock value only with `reports.profit`; salaries only for the owner or `staff.manage` | `reports`, `reports_text`, `reports_ui`, `invoice_words`, `security_api` |
-| Licences and parts | Only the seller's key makes a code, any change breaks it, device, older and expired codes refused, parts on and off, the stop list, the clock; trusted keys from the page, then pinned, then the settings file, never the demonstration key by default nor from the browser's storage; licence values follow the signed code at every start and after a restore, back to the trial (at most 90 days) with no good code; the owner's PIN reset refused with a code the shop already had | `licence`, `parts`, `shared_tools`, `licence_ui_demo`, `security_licence`, `licence_values` |
-| PINs | The slow hash with its version marker, older hashes upgraded, the lock-out, who may set or clear whose PIN | `security_pin`, `secfix_db` |
-| Backups | The sealed box, the label bound to the sealed data, rounds outside 1,000 to 5,000,000 refused, passphrases of at least 8 characters, the backup file format | `security_backup`, `shared_tools` |
-| Injection | No HTML, script or SQL built from text; CSV cells that start with `=`, `+`, `-` or `@` kept as text; WhatsApp and e-mail links; the service worker | `security_injection` |
-| The program on the shop's computer | First start, people and PINs, lock-out, licence applied, clock set back, stop list, backups and restore, safety copies, schema upgrades applied once and rolled back on failure, refusal of newer data, the files the service worker keeps, welcome and settings screens | `local_driver`, `local_engine`, `local_sw`, `local_ui`, `local_welcome_ui` |
-| Devices (the bytes only) | ESC/POS bytes sent to a printer, the drawer pulse, choices kept per computer, clear errors when a device is missing, the scanner reader on a busy computer | `devices`, `devices_scanner` |
-| Back office | Accounts and roles, contracts and renewals, payments, codes the shop program accepts, stop list, backups, consent, journal, export, its screens, its texts in three languages; a client's backup opened or handed back only with recorded agreement and a journal line; signing and the sealed key for the owner only; passphrases at 310,000 rounds and older ones upgraded; the key history behind the line for index.html | `bo_platform`, `bo_licence`, `bo_ui`, `bo_contract`, `security_backoffice` |
-| Whole program | Every text in French, Arabic and English, count forms in the texts; every screen call names a real function with real parameters; every screen opened as each role in each language; tabs and screens on a phone; error texts; the demonstration shop's books agree, today's tickets included | `app_contract`, `ui_screens`, `shop_ui`, `kit_tabs`, `error_text`, `words_forms`, `money_texts`, `demo_seed`, `words_demo_today` |
+| Access and rights | Shops closed to each other, the three roles, rights switched by the owner, every API function checks the caller first; a caissier never receives cost, margin, profit or salary figures | `access`, `security_api` |
+| Manager approval | One act, its ticket or till, its amount, once, within 5 minutes | `secfix_db`, `secfix_ui`, `security_pin` |
+| Licences | Only the seller's key makes a code; any change breaks it; another computer, an older or expired code refused; licence values set again from the code at every start; clock set back; stop list | `licence`, `parts`, `licence_values`, `security_licence`, `shared_tools` |
+| Hardening | Independent locks each tampered with while the others hold; self-repair of the critical database functions; a second signature reader; the production build without source maps, console or test hooks; the obfuscated build still signs, reads and guards | `harden_guard`, `harden_build`, `harden_obfuscate`, `harden_journal` |
+| Power cuts | A change says "done" only once in the browser's storage (with a stand-in for that storage) | `local_durable`, `local_engine` |
+| Backups | The sealed box, the label bound to the data, round limits, the file format, restore | `security_backup`, `local_driver` |
+| Injection | No HTML, script or SQL built from text; CSV cells kept as text; WhatsApp and e-mail links; the service worker | `security_injection`, `local_sw` |
+| Devices (bytes and flow) | ESC/POS bytes, Arabic tickets drawn as images, the drawer pulse, timeouts, reconnect, the scanner on a busy computer and with keyboard mix-ups | `devices`, `devices_print`, `devices_arabic`, `devices_fakes`, `devices_live_ui`, `devices_scanner`, `devices_scanner_layout` |
+| Back office | Accounts and roles, contracts, payments and receipts, codes the shop accepts, stop list, backups with consent, journal, export, the three-step new client, activation, the "Today" list, 500 clients | `bo_platform`, `bo_licence`, `bo_ui`, `bo_contract`, `bo_auto`, `bo_auto_ui`, `bo_scale`, `security_backoffice` |
 
-## 2. Built, but not proven on real hardware or in real conditions
+## 3. Built, but proven in code only
 
-- **Receipt printers.** ESC/POS over WebUSB or Web Serial, 80 and 58 mm paper. The bytes are tested; no real printer has printed a ticket from this code.
-- **Cash drawers.** Opened by a pulse through the printer. Not tried on a real drawer.
-- **Barcode scanners.** Read as fast keyboard input. Tested with simulated keys, not with a real scanner.
-- **Card terminals.** Only the slip reference is recorded by hand. Nothing talks to the terminal.
-- **Printed layouts.** Tickets, reports and invoices have not been checked on paper, nor in Arabic on a thermal printer.
-- **A real shop's browser storage over months.** The shop's database lives in IndexedDB. Its size over a year of sales, its speed, and whether a browser clears it, are not known. The program asks the browser to keep its storage; browsers can still clear it.
-- **Creating a shop and restoring a backup in a real browser.** Both flows are tested in code and in jsdom, not yet in Chrome or Edge on a shop's computer.
-- **The offline start after a cold boot.** The service worker's file list is tested; starting the program with no internet after the computer was switched off has not been tried on a real computer.
-- **Automatic backups into a folder.** Built; the browser may ask again for permission after a restart. Not tried over weeks.
-- **Updates in the field.** The new-version bar and schema upgrades are tested in code; not yet seen across real shops.
-- **The back office in a real browser.** It has only been exercised by screen tests (jsdom). The IP rule in [hosting.md](hosting.md) is set up at the web server, not in the code.
-- **The `cloud` mode** against a real Supabase project. The code path (`src/lib/cloud.ts`) exists and has never run against one.
-- **Browser limits.** WebUSB, Web Serial and the folder picker exist only in Chrome and Edge (and browsers built on them). In Firefox and Safari: printing goes through the system's print dialog, there is no direct printing and no drawer, and no automatic backup into a folder. Installing as an app works in Chrome and Edge; other browsers differ.
-- **Phones and tablets.** The screens adapt to small windows. Not proven in daily use on a phone.
+- **Receipt printers.** ESC/POS over WebUSB or Web Serial, 80 and 58 mm, or the system's print dialog. No real printer has printed a ticket from this code. The usual settings for Epson, Xprinter and Star models are factory values, not checked on hardware.
+- **Cash drawers.** Opened by a pulse through the printer. Never tried.
+- **Barcode scanners and scale labels.** Read as fast keyboard input. Never tried with a real scanner or a real scale's label.
+- **Card terminals.** Only the slip reference is typed. Nothing talks to the terminal.
+- **Printed layouts.** Tickets, receipts, statements, invoices, the collecting list and the Z report have not been checked on paper, nor Arabic on a thermal printer.
+- **Power cuts on a real disk.** Measured with a stand-in for the browser's storage: about 20 to 50 ms more per sale. Each sale rewrites about 17 MB in the engine's storage. Real disk time on an old computer is not measured.
+- **The browser's storage over months.** Size, speed, and whether a browser clears it, are not known. The program asks the browser to keep its storage.
+- **Creating a shop and restoring a backup in a real browser.** Tested in code and jsdom only.
+- **The offline start after a cold boot.** The service worker's file list is tested; a start with no internet after the computer was switched off has not been tried.
+- **The back office in a real browser.** Only screen tests. It stays private by the owner's decision.
+- **The `cloud` mode** against a real Supabase project. The code path exists and has never run against one.
+- **Browser limits.** WebUSB, Web Serial and the folder picker exist only in Chrome and Edge (and browsers built on them). Elsewhere, printing goes through the print dialog, with no drawer and no folder backups.
 
-## 3. Not built
+The live demonstration was opened in a real browser on 12 December and starts correctly under the content-security policy. An earlier build was checked screen by screen in a browser the same day; most faults it found are fixed (see [fit-check.md](fit-check.md)).
 
-- **Unattended sending** of reports by e-mail or WhatsApp. Today a person presses a button that prepares the message on their own device.
-- **Automatic backup upload.** The shop program can `PUT` a sealed backup to a `backupUrl`, but nothing receives it. Backups reach the back office only when someone imports a file by hand.
+## 4. Not built
+
+- **Several computers sharing one shop's data.** One database per computer, one browser tab at a time.
+- **A live view on the owner's phone.**
+- **Unattended sending** of reports by e-mail or WhatsApp. A person presses a button.
+- **Backups that reach the seller by themselves.** The shop can `PUT` a sealed backup to a `backupUrl`, but nothing receives it.
+- **A licence server**: online activation, renewal, check-ins.
 - **A desktop installer** (Windows), and code signing.
-- **Several computers sharing one shop's data.** Each computer in `local` mode has its own database; one browser tab at a time can open it. No sync between computers, and no sync between a local database and the cloud.
+- **A TVA switch** for shops not subject to TVA.
 - **Camera scanning** of barcodes.
-- **Official payslips, social declarations and accounting exports.** The staff part follows pay and advances only.
+- **Official payslips, social declarations and accounting exports.**
 - **A direct link to a card terminal.**
-- **A licence server**: online activation, renewal and "last seen alive" reports to the back office.
-- **The back office on several computers.** Its data lives in one browser on the seller's own computer, by choice; team accounts work only on that computer.
+- **Lots drawn by sales.** Expiry lots are marked "Écoulé" by hand.
+- **The back office on several computers.** Its data lives in one browser, by choice.

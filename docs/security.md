@@ -1,13 +1,22 @@
 # Security: what protects what
 
-This page says what each protection in HRI does, read from the code, and what is not protected. File names point to where each rule lives.
+This page says what each protection in HRI does, read from the code, and what is not protected. File names point to where each rule lives. [hardening.md](hardening.md) goes deeper into the locks against getting round the licence, one by one.
 
 ## The short version
 
-- Inside the shop, roles, rights, PINs, manager approvals and the journal keep honest staff to their own job and make sensitive steps visible.
-- Licence codes cannot be made or changed without the seller's private key.
-- Sealed backups and the back office's key box resist anyone who does not know the passphrase.
-- None of this stops a person who has full control of the shop's computer and some technical skill. The shop's data sits unencrypted in the browser's storage, and the program runs on that computer. The licence system holds back casual copying; it is not a lock that cannot be picked.
+What exists:
+
+- **Signed licence codes, checked offline.** Only the seller's private key makes a code; the shop holds public keys only and checks the signature with no internet (section 5).
+- **Several independent checks.** The database refuses writes the licence does not allow; the licence values are set again from the signed code at every start; a second, separately written signature reader is asked before each sale (section 13).
+- **Self-repair.** At every start the critical database functions and the journal's trigger are compared with the shipped SQL and put back if changed, with a journal line. The check runs again every 5 minutes and at each till-day opening (section 13).
+- **A hard-to-read production build** for the licence and guard code, with no source maps, console output or test hooks (section 13).
+- **A sealed, hash-chained journal.** Each line is sealed with the one before; the end code is printed on the closing report (section 4).
+- **Browser safety rules.** A content-security policy in each page, and server headers in `deploy/` (section 10).
+- **Roles checked inside the database**, not in the screens (section 1).
+- **PIN sign-in** with a slow hash and a lock-out; manager approvals tied to one act (sections 2 and 3).
+- **Sealed backups** with a passphrase (section 8).
+
+What they do not do: none of this stops a person who has full control of the shop's computer, enough skill and enough time. The shop's data sits unencrypted in the browser's storage, and the program runs on that computer. The locks make getting round the licence slow, visible and undone by each update; they are not a lock that cannot be picked. Section 12 says plainly what such a person could still do, and section 14 what would raise the bar.
 
 ## 1. Roles and rights
 
@@ -54,10 +63,11 @@ This page says what each protection in HRI does, read from the code, and what is
 
 **Where:** `hri.audit` and table `hri.audit_log` (schema), read by one API function (owner only by default).
 
-- Sensitive steps write a line: approvals, PIN locks and resets, cancels, licence applied, suspended or restored, a backup restored, and more.
+- Sensitive steps write a line: approvals, PIN locks and resets, cancels, licence applied, suspended or restored, a backup restored, a repair of the program's checks, and more.
 - No API function changes or deletes a journal line.
+- **Sealed chain** (`supabase/migrations/20261212000860_seal.sql`). Each line carries the SHA-256 of the line before it (in the same shop) and of its own content. The database sets the seal on every new line, whoever writes it. Équipe › Journal shows "Journal intact" with the code of its end, or the first line touched. The end code is printed on each closing report and kept with each report.
 
-**Limit.** On the shop's computer, someone who edits the database directly (developer tools, or a copied browser profile) can change anything, the journal included.
+**Limit.** On the shop's computer, someone who edits the database directly (developer tools, or a copied browser profile) can change anything, the journal included. A changed line shows as "modifié". Someone who also recomputes every seal after it gets a chain that checks on screen, but whose end code no longer matches the codes on the paper reports of the days before.
 
 ## 5. Licence codes
 
@@ -157,7 +167,9 @@ The back office is for the seller alone, on one computer. Its data is in that co
 
 - Both programs must be served over HTTPS (see [hosting.md](hosting.md)).
 - Whoever controls your shop address controls what every shop runs at its next update, including the keys built into the page. A changed `hri-config.json` alone cannot change the keys of a shop that already pinned them, but a new build can. Protect the hosting account as you protect the signing key.
-- No Content-Security-Policy is set by the programs. You may add one at the web server.
+- **Content-security policy.** Each `index.html` carries one as a meta tag: only the program's own scripts run (no inline script, no eval; `'wasm-unsafe-eval'` lets the database engine start), fonts and images are the program's own (plus `data:` and `blob:` images for receipts). The shop program may connect to any https address, because cloud mode and the outside backup take their address from `hri-config.json`; the web server can narrow that. The back office connects only to its own files.
+- **Server headers** (`deploy/nginx.conf`, `deploy/apache.htaccess`, `deploy/Caddyfile`): no framing (`frame-ancestors 'none'`), HSTS, `nosniff`, `Referrer-Policy: no-referrer`, a Permissions-Policy that lets only the shop program use USB and serial ports, cache rules, `noindex` for the back office and a commented rule for one IP address. See [hosting.md](hosting.md).
+- The back office should be reachable only from the seller's own IP address. That rule lives at the web server, not in the code.
 
 ## 11. The cloud mode
 
@@ -166,6 +178,13 @@ The back office is for the seller alone, on one computer. Its data is in that co
 ## 12. What is not protected
 
 - **Full access to the shop's computer.** The shop's database is kept unencrypted in the browser's storage (IndexedDB). Anyone who can use that browser profile, or copy it, can read or copy the whole shop: customers, debts, sales, staff pay. With some skill they can also change it.
+- **A determined person with that computer** could still:
+  - copy the whole browser profile to another computer; the copy carries the computer's code, so the licence works there too;
+  - use a code made for "any computer" on many computers;
+  - stay offline, or block the stop list, so a stopped licence is never seen as stopped (dates still end a monthly or yearly licence);
+  - rewrite the journal's whole chain, which hides a change on screen but not from the end codes already printed;
+  - with days of work, take the program apart and rewrite it so it skips every check, and do it again after each update.
+  Each of these is detailed, with what notices it, in [hardening.md](hardening.md).
 - **The browser's storage can be cleared**: by a person, by a cleaning tool, by a browser reset, or by the browser itself under some conditions. The program asks the browser to keep its storage, but cannot force it. A shop with no recent backup can lose everything. Hence the backup warnings.
 - **PINs against someone holding the data** (section 2). Slower to find than before, still found.
 - **A return approved by a manager** is tied to its ticket, not to the refund amount (section 3).
@@ -173,3 +192,23 @@ The back office is for the seller alone, on one computer. Its data is in that co
 - **No code signing and no desktop installer.** The program is a web page installed from the browser. Nothing proves to the shop which build it runs, beyond HTTPS and your hosting.
 - **The back office's computer** (section 9). Losing that browser's data without an export and a sealed key copy loses all clients and the ability to make codes for existing shops. The IP rule at the web server keeps strangers from the page; it does nothing for someone at that computer.
 - **Known faults.** No test in `tests/` is marked as a known fault (`it.fails`) today.
+
+## 13. The hardening locks
+
+**Where:** `src/lib/guard/*`, `build/obfuscate.ts`, `build/hygiene.ts`, `vite.config.ts`, `supabase/migrations/20261212000860_seal.sql`. Each lock is explained in [hardening.md](hardening.md); in short:
+
+1. **The database gate.** Every write goes through `hri.require`, which refuses it when the licence is suspended, ended or a finished trial, or when the part is off.
+2. **Values from the code.** At every start and after a restore, the shop's dates, parts and number of tills are set again from the signed code.
+3. **Self-repair.** At every start the critical database functions (the gate, the licence functions, the sign-in helpers, the journal's functions) and the trigger that seals the journal are compared with the shipped SQL. One that was changed, dropped or doubled is put back, in one transaction, with a journal line "Contrôles du programme remis en état". Every 5 minutes and at each till-day opening, a fingerprint is compared again; a difference triggers the same repair. About 0.1 s at start, about 7 ms per re-check.
+4. **A second signature reader.** Written apart from the first, with its own SHA-256 and its own ECDSA P-256 check in plain JavaScript, without the browser's cryptography. Its verdict is worked out at start, every 5 minutes, at each till-day opening and when a code is applied, and kept. Each sale reads that kept verdict; when the shop's licence values claim more than the code gives, the sale is refused with a plain sentence and a journal line.
+5. **A hard-to-read build.** Production builds carry no source map, no console output, no `debugger` and no test hooks, and hand nothing to `window`; the build fails if any comes back. The licence and guard modules go through javascript-obfuscator with conservative options (names renamed, texts encoded). `HRI_HARDEN=0` gives a readable build for debugging. Size: +0.4 % to +0.7 %.
+6. **The sealed journal** (section 4).
+
+Each lock was tampered with in tests and the others held. None makes a sale wait.
+
+## 14. What would raise the bar further
+
+- **Key checks on a server.** Shops that check in now and then (licence number, computer code, journal end code) let a server notice one licence on two computers, or a rewritten journal. Short-lived codes renewed online make a copied profile stop after days, not months. This needs internet at the shop, so it would come as an option, with grace for days offline.
+- **A signed desktop program.** A signed installer proves to the shop which build it runs, and makes the program harder to change on disk than a web page in a browser profile.
+- **A copy of the journal's seals off the computer**, which makes a rewritten chain visible at once.
+- **Codes for one computer only, and short subscriptions.** Already possible today: a monthly code means a shop that cheats loses at most a month.

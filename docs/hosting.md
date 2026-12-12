@@ -6,8 +6,20 @@ Both programs are plain static files: an `index.html`, scripts, styles, fonts an
 
 Two addresses are used below:
 
-- **your shop address**: where the shop program lives, for example a sub-domain of your own site. Every shop opens this address.
-- **your back-office address**: where your back office lives. Only you open it, from your own computer (see "Keep the back office to yourself" in part (b)).
+- **your shop address**: where the shop program lives, for example a sub-domain of your own site. Every shop opens this address. The examples use `shop.example.ma`.
+- **your back-office address**: where your back office lives. Only you open it, from your own computer (see "Keep the back office to yourself" in part (b)). The examples use `office.example.ma`.
+
+The examples use `203.0.113.10` for your own IP address. Replace the names and the address with yours.
+
+Ready-made web-server settings for both programs are in `deploy/`:
+
+| File | For |
+|---|---|
+| `deploy/nginx.conf` | nginx: two `server` blocks (shop program, back office) and a redirect from plain http |
+| `deploy/apache.htaccess` | Apache 2.4 with `mod_headers`: rename it `.htaccess` and put it next to `index.html`; each part applies on its own host name |
+| `deploy/Caddyfile` | Caddy, which gets and renews the https certificates by itself |
+
+Each one sets the security headers a page cannot set for itself (no framing, HSTS, `nosniff`, `Referrer-Policy: no-referrer`, a Permissions-Policy that gives USB and serial ports to the shop program only), the cache rules of part (a) step 4, the WebAssembly file type, `noindex` for the back office, and a commented rule that lets only one IP address reach the back office.
 
 ## Before you start
 
@@ -21,9 +33,10 @@ The shop program will not work properly over plain HTTP:
 
 - The service worker, which lets the program start with no internet, is registered only on a secure page (`src/lib/local/sw.ts` checks `window.isSecureContext`).
 - Licence codes, sealed backups and the back office's key box use the browser's WebCrypto (`crypto.subtle`), which browsers give only to secure pages. Without it a licence code cannot be checked.
-- WebUSB, Web Serial (printers) and the folder picker (automatic backups) are also given only to secure pages.
+- WebUSB, Web Serial (printers, cash drawer) and the folder picker (automatic backups) are also given only to secure pages.
+- The browser's request to keep the shop's storage from being cleared (`navigator.storage.persist`) is also for secure pages.
 
-`http://localhost` counts as secure, which is why `npm run dev` works without it.
+`http://localhost` counts as secure, which is why `npm run dev` works without it. The `deploy/` files send plain http to https.
 
 ## Keep the two programs on separate addresses
 
@@ -43,6 +56,16 @@ HRI_LICENCE_KEYS="<your public key>" npm run build
 ```
 
 This writes `dist/`. The build also fills two marks in `dist/sw.js`: an id for this build, and the list of files to keep for working offline (see `vite.config.ts`).
+
+**`HRI_HARDEN`.** Every production build (both programs) carries no source maps, no console output and no test hooks. The shop program's build also makes its licence and guard code hard to read (see [hardening.md](hardening.md), lock 5). That last step is on by default; `HRI_HARDEN=0 npm run build` switches it off and gives readable licence code, for debugging only. Never upload such a build to your shop address. The back office's build does not use this switch.
+
+**Your public key goes into the shop build in one of three ways**, from the safest:
+
+1. `HRI_LICENCE_KEYS` at build time, as above;
+2. or the line `<meta name="hri-licence-keys" content="…">` pasted by hand into `dist/index.html` after the build;
+3. or the `licencePublicKeys` field of `hri-config.json` (step 2), which a shop pins the first time it reads it.
+
+The details follow.
 
 `HRI_LICENCE_KEYS` puts your public keys inside the page itself: the build writes them into the line `<meta name="hri-licence-keys" content="…">` of `dist/index.html`. Separate several keys with commas (spaces also work; the page keeps them comma-separated). The build stops with an error if the variable holds something that is not a public key. Without the variable the line stays empty, as it is in the repository's `index.html`.
 
@@ -111,33 +134,7 @@ Three files must always be fetched fresh: `hri-config.json`, `hri-licences.txt` 
 - `sw.js` decides when shops get a new version. If it is cached for long, updates reach the shops late.
 - The files under `assets/` carry a fingerprint in their names. They can be cached for a long time.
 
-nginx:
-
-```nginx
-location = /sw.js              { add_header Cache-Control "no-cache, no-store, must-revalidate"; }
-location = /hri-config.json    { add_header Cache-Control "no-cache, no-store, must-revalidate"; }
-location = /hri-licences.txt   { add_header Cache-Control "no-cache, no-store, must-revalidate"; }
-location = /index.html         { add_header Cache-Control "no-cache"; }
-location = /manifest.webmanifest { add_header Cache-Control "no-cache"; }
-location /assets/              { add_header Cache-Control "public, max-age=31536000, immutable"; }
-types { application/wasm wasm; application/manifest+json webmanifest; }
-```
-
-Apache (`.htaccess`, needs `mod_headers`):
-
-```apache
-<FilesMatch "^(sw\.js|hri-config\.json|hri-licences\.txt)$">
-  Header set Cache-Control "no-cache, no-store, must-revalidate"
-</FilesMatch>
-<FilesMatch "^(index\.html|manifest\.webmanifest)$">
-  Header set Cache-Control "no-cache"
-</FilesMatch>
-<If "%{REQUEST_URI} =~ m#^/assets/#">
-  Header set Cache-Control "public, max-age=31536000, immutable"
-</If>
-AddType application/wasm .wasm
-AddType application/manifest+json .webmanifest
-```
+nginx, Apache and Caddy: the files in `deploy/` already carry these rules (`no-store` for `index.html`, `sw.js`, `hri-config.json` and `hri-licences.txt`; a year for `assets/`), together with the security headers. Copy the shop program's part, replace `shop.example.ma` and the folder with yours, and add your certificate lines (nginx) where the file shows them commented. If your host serves `.webmanifest` with a wrong type, add `application/manifest+json` for it.
 
 Netlify or Cloudflare Pages (a file named `_headers` at the top of what you upload; put it in `public/` so every build carries it):
 
@@ -156,7 +153,9 @@ Netlify or Cloudflare Pages (a file named `_headers` at the top of what you uplo
   Cache-Control: public, max-age=31536000, immutable
 ```
 
-Adjust the paths if the program lives in a sub-folder.
+Adjust the paths if the program lives in a sub-folder. On such hosts, also add to the same file the security headers that `deploy/nginx.conf` sets for the shop program (Content-Security-Policy with `frame-ancestors 'none'`, Strict-Transport-Security, X-Content-Type-Options, Referrer-Policy, Permissions-Policy).
+
+The content-security policy travels inside each `index.html` as a meta tag, so it applies on any host. The `deploy/` files repeat it as a header and add `frame-ancestors 'none'`, which only a header can carry. The shop program's policy lets it connect to any https address, because cloud mode and `backupUrl` come from `hri-config.json`; you may narrow `connect-src` to those exact addresses.
 
 ### 5. How an update reaches the shops
 
@@ -224,33 +223,32 @@ The back office is for you alone, on your own computer. Its data never sits on t
 
 - **Its own address.** Keep it on its own host name, apart from the shop program (see "Keep the two programs on separate addresses" above).
 - **No link to it anywhere public**: not on your web site, not in a shop's settings, not in a message to a client.
-- **Only your IP address.** Let the web server answer only your connection. Replace `203.0.113.7` with your own address.
+- **Never at a public address.** Do not put it on a free static host or any service that serves it to everyone.
+- **Only your IP address.** Let the web server answer only your connection. Each file in `deploy/` has this rule ready, commented out, with the example address `203.0.113.10`: remove the `#` and put your own fixed address in its place.
 
-nginx, in the `server` block of your back-office address:
+nginx, in the `server` block of your back-office address (as in `deploy/nginx.conf`):
 
 ```nginx
-location / {
-  allow 203.0.113.7;
-  deny  all;
-}
+allow 203.0.113.10;
+deny  all;
 ```
 
-Apache (in the site's configuration or `.htaccess`, Apache 2.4):
+Apache (in the back-office part of `deploy/apache.htaccess`, Apache 2.4):
 
 ```apache
-Require ip 203.0.113.7
+<RequireAll>
+  Require ip 203.0.113.10
+</RequireAll>
 ```
 
-Caddy:
+Caddy (in the `office.example.ma` block of `deploy/Caddyfile`):
 
 ```caddy
-office.example.ma {
-  @notme not remote_ip 203.0.113.7
-  respond @notme 403
-  root * /var/www/hri-office
-  file_server
-}
+@others not remote_ip 203.0.113.10
+respond @others 403
 ```
+
+Then check from another connection (a phone on mobile data, for example) that the address answers "forbidden".
 
 If a firewall service sits in front of your host (Cloudflare-style), a rule there can do the same: block every request to your back-office address whose IP address is not yours. Behind such a service your web server sees the service's addresses, not yours, so put the rule in the service, or have the server read the visitor's real address first.
 
@@ -276,12 +274,17 @@ A shop that never goes online never sees the list. The list cannot reach it.
 
 ## (c) The first client, from A to Z
 
-1. **The shop opens your shop address** in Chrome or Edge on the computer it will use, with internet for this first visit. On the first start it types the shop's name, city, phone, the owner's name and the owner's PIN (4 to 6 digits). The trial starts, with every part on, for the days set in `hri-config.json`. The program can now be installed as an app from the browser's menu.
-2. **The shop gives you its computer's code**: Réglages › Licence shows it (eight letters and digits, like `ABCD-2345`). The owner reads it to you or sends it.
-3. **You create the client** in the back office (Clients): the shop's name and details, the contract (kind: lifetime, monthly or yearly; the price you agreed; the period), the parts, and the computer's code.
-4. **You make the code**: in the client's file, *Make a code*, check what it holds, type the signing passphrase, *Sign the code*.
-5. **You send it**: copy it, send it by WhatsApp or e-mail from the buttons, or save it as a file.
-6. **The shop types it in**: Réglages › Licence, paste the code (spaces and line breaks added by WhatsApp or e-mail are removed) or load the file, then apply. It is checked on the spot, with no internet. The dates, parts and number of tills follow at once.
+The quick way, with links (the back office asks once, at its first start, for your shop address so it can build them):
+
+1. **You create the client** in the back office: Clients (or Today) › "Nouveau client", in three steps: who (shop name, phone / WhatsApp, city, language), what (the offer and its price), devices (printer 58 or 80 mm, connection, drawer, scanner, card terminal). "Créer le client" makes the client's file, the contract and a reference, and shows the invitation in the client's language with a link to your shop address ending in `#invite=…`. Send it by WhatsApp or e-mail, or copy it.
+2. **The shop opens the link** in Chrome or Edge on the computer it will use, with internet for this first visit. "Créer mon magasin" is already filled in (shop name, city, phone, ICE, language); the owner types only his name and PIN (4 to 6 digits). The trial starts. The program can now be installed as an app from the browser's menu.
+3. **The shop sends you its computer's code**: "Envoyer mon code au vendeur" on Réglages › Licence opens WhatsApp (else e-mail, else copy) with a line `HRI-REQ:<reference>:<computer code>`.
+4. **You sign**: Today (or the client's file) › "Activer", paste the shop's whole message; the client is found by the reference. Type the signing passphrase if asked, then "Signer et envoyer". Send the activation link (ending in `#code=…`) or the code by WhatsApp, e-mail or copy.
+5. **The shop opens the link**: "Activer cette licence ?" shows what the code carries; one press applies it. It is checked on the spot, with no internet. The dates, parts and number of tills follow at once.
+
+By hand, the same steps work without links: the shop types its details on the first start; Réglages › Licence shows the computer's code (eight letters and digits, like `ABCD-2345`); you make the code from the client's file; the shop pastes it into Réglages › Licence (spaces and line breaks added by WhatsApp or e-mail are removed, and pasting your whole message takes only the code).
+
+This flow is tested in code. Creating a shop from scratch has not yet been done in a real browser, and the back office has never been opened in one: try it once yourself before the first real client.
 
 A code is refused if: it was not signed by a key the shop trusts (part (a), step 1); it was made for another computer; it is older than the code in use; or its paid days and grace are all past.
 
