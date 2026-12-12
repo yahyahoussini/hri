@@ -7,6 +7,7 @@ import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import { Badge, Button, Card, Empty, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, cx, useAction, useLoad } from '../ui/kit'
 import { ExpenseForm } from './charges/ExpenseForm'
+import { PrintCopy } from './charges/shared'
 import { ZReport } from './Till'
 
 type Tab = 'days' | 'cheques'
@@ -80,6 +81,7 @@ function Days() {
           footer={<Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>{t('common.print')}</Button>}>
           <ZReport z={open} />
           <MoneyOut z={open} />
+          <PrintCopy><ZReport z={open} /><MoneyOut z={open} /></PrintCopy>
         </Modal>
       )}
     </>

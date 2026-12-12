@@ -1,6 +1,7 @@
 // Pieces shared by the charges and the staff screens: the fixed lists, the month's
 // name, and "paid how" (cash from the open till, cash from outside, bank, cheque).
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useI18n } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import type { Lang } from '../../lib/types'
@@ -62,4 +63,16 @@ export function PayHow({ how }: { how: ReturnType<typeof usePayHow> }) {
       <span className="mt-1 block text-[12px] text-mute">{how.fromTill ? t('cash.from_till') : how.session ? t('charges.not_from_till') : t('charges.no_till_open')}</span>
     </div>
   )
+}
+
+/**
+ * What a window shows, copied straight under <body> for paper: a Modal does not print (it is no-print),
+ * so the sheet is drawn a second time here, hidden on screen and shown only by the printer.
+ */
+export function PrintCopy({ sheet = false, children }: { sheet?: boolean; children: ReactNode }) {
+  return createPortal(
+    <div className={cx('hidden print:block', sheet ? 'print-sheet' : 'print-area hri-print-copy')} aria-hidden>
+      {!sheet && <style>{'@media print { .hri-print-copy .print-area { position: static !important; width: auto !important; padding: 0 !important; } }'}</style>}
+      {children}
+    </div>, document.body)
 }
