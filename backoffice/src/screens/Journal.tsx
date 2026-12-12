@@ -5,7 +5,7 @@ import { useI18n } from '../../../src/lib/i18n'
 import { Button, Card, Empty, PageHead, Refused, Spinner, useLoad } from '../../../src/ui/kit'
 import { useBo, type Row } from '../ui/bits'
 
-export const FAMILIES = ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo'] as const
+export const FAMILIES = ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message'] as const
 
 /** A few words from what was recorded with the line. */
 function useDetail() {
@@ -20,6 +20,8 @@ function useDetail() {
     if (d.file) out.push(String(d.file))
     if (d.until) out.push(t('bo.common.until', { date: date(d.until) }))
     if (d.how && action === 'licence.sent') out.push(t(`bo.sent.${d.how}`))
+    if (d.kind && action === 'message.sent') out.push(`${t(`bo.tplname.${d.kind}`)} · ${t(`bo.sent.${d.how}`)}`)
+    if (d.ref) out.push(String(d.ref))
     if (d.reason) out.push(action === 'licence.stopped' ? t(`bo.stop.${d.reason}`) : String(d.reason))
     return out.join(' · ')
   }

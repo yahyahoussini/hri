@@ -1,7 +1,7 @@
 // The frame around every screen: a dark side menu on a computer, a top bar and a drawer on a phone,
 // and the warnings that must stay in view (demonstration key, no key yet, safety copy too old).
 import { useState, type ReactNode } from 'react'
-import { BarChart3, BookText, CalendarCheck, DatabaseBackup, KeyRound, Lock, Menu, ShieldCheck, Users, Wallet, X, type LucideIcon } from 'lucide-react'
+import { Settings, BarChart3, BookText, CalendarCheck, DatabaseBackup, KeyRound, Lock, Menu, ShieldCheck, Users, Wallet, X, type LucideIcon } from 'lucide-react'
 import { useI18n } from '../../../src/lib/i18n'
 import type { Lang } from '../../../src/lib/types'
 import { cx } from '../../../src/ui/kit'
@@ -17,6 +17,7 @@ const NAV: Array<{ id: Page; icon: LucideIcon }> = [
   { id: 'analytics', icon: BarChart3 },
   { id: 'access', icon: ShieldCheck },
   { id: 'journal', icon: BookText },
+  { id: 'setup', icon: Settings },
   { id: 'safety', icon: Lock },
 ]
 

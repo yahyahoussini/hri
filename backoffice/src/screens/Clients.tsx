@@ -4,7 +4,7 @@ import { Plus, Search, Users } from 'lucide-react'
 import { useI18n } from '../../../src/lib/i18n'
 import { Button, Card, Empty, PageHead, Refused, Spinner, useLoad } from '../../../src/ui/kit'
 import { ContractLine, KINDS, StateBadge, TodoBadge, TODOS, useBo, type Row } from '../ui/bits'
-import { ClientForm } from './ClientFile'
+import { NewClient } from './NewClient'
 import { ExamplesButton } from './Today'
 
 const STATE_FILTERS = ['trial', 'active', 'grace', 'ended', 'stopped', 'lost'] as const
@@ -95,7 +95,7 @@ export function Clients() {
           </table>
         </Card>
       )}
-      {adding && <ClientForm onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); s.go('client', id) }} />}
+      {adding && <NewClient onClose={() => { setAdding(false); list.reload() }} onOpen={(id) => { setAdding(false); s.go('client', id) }} />}
     </div>
   )
 }

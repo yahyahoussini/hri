@@ -21,6 +21,7 @@ import { Analytics } from './screens/Analytics'
 import { Access } from './screens/Access'
 import { Journal } from './screens/Journal'
 import { Safety } from './screens/Safety'
+import { Setup } from './screens/Setup'
 
 const LAST_EMAIL = 'hri.bo.email'
 const rememberEmail = (e: string) => { try { localStorage.setItem(LAST_EMAIL, e) } catch { /* private window */ } }
@@ -119,6 +120,7 @@ export default function App() {
         {current === 'access' && <Access />}
         {current === 'journal' && <Journal />}
         {current === 'safety' && <Safety />}
+        {current === 'setup' && <Setup />}
       </Frame>
     </SessionCtx.Provider>
   )

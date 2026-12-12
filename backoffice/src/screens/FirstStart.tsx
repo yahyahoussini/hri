@@ -7,6 +7,7 @@ import { call } from '../lib/store'
 import { PassInput } from '../ui/bits'
 import { LangSwitch, Wordmark } from '../ui/Frame'
 import { ConfigFile, KeySetup } from '../ui/KeySetup'
+import { ShopUrlForm } from './Setup'
 
 export function FirstStart({ onDone }: { onDone: (id: string, email: string) => Promise<void> }) {
   const { t } = useI18n()
@@ -65,6 +66,7 @@ export function FirstStart({ onDone }: { onDone: (id: string, email: string) => 
         {step === 'config' && id && (
           <div className="space-y-4">
             <h1 className="text-[22px] font-extrabold text-ink">{t('bo.first.config_title')}</h1>
+            <ShopUrlForm api={api} value={null} onSaved={() => undefined} />
             <ConfigFile api={api} />
             <Note tone="brand">{t('bo.first.config_later')}</Note>
             <Button arrow busy={act.busy} onClick={() => act.run(() => onDone(id, email.trim().toLowerCase()))}>{t('bo.first.enter')}</Button>
