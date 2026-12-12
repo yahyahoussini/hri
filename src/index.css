@@ -38,8 +38,19 @@
   body * { visibility: hidden !important; }
   .print-area, .print-area * { visibility: visible !important; }
   .print-area { position: fixed !important; inset-block-start: 0; inset-inline-start: 0; width: 80mm; max-width: none; border: 0 !important; padding: 2mm !important; }
+  /* A 58 mm roll: the same ticket, narrower and a little smaller. */
+  .print-area.paper-58 { width: 58mm; font-size: 11px; padding: 1.5mm !important; }
   /* A full page (a report, a sheet of labels): give the element the class print-sheet. */
   .print-sheet, .print-sheet * { visibility: visible !important; }
   .print-sheet { position: absolute !important; inset-block-start: 0; inset-inline-start: 0; width: 100%; max-width: none; margin: 0 !important; border: 0 !important; box-shadow: none !important; }
   .no-print { display: none !important; }
+  /* An invoice or a delivery note fills an A4 page and keeps a table row in one piece. */
+  .print-sheet tr { break-inside: avoid; }
+  .print-sheet.sheet-a4 { padding: 12mm 10mm !important; font-size: 12px; }
+}
+
+/* A key's name on a button of the till (F2, F9, Esc…). */
+.keycap {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; padding: 0 .35em; border: 1px solid currentColor; border-radius: 5px;
+  font-size: 10.5px; font-weight: 700; line-height: 1.5; opacity: .7; font-variant-numeric: tabular-nums;
 }

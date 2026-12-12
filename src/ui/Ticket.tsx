@@ -1,18 +1,22 @@
 // A ticket as the customer gets it. The same view serves the till (after a sale)
-// and the tickets list. Printing shows only the ticket, on an 80 mm roll.
+// and the tickets list. Printing shows only the ticket, on an 80 mm or a 58 mm roll,
+// in the language of the screen (right to left in Arabic), with the shop's own
+// name, address, phone, ICE and footer line from its settings.
 import { useI18n } from '../lib/i18n'
 import { Badge, cx } from './kit'
 
-export function TicketView({ sale }: { sale: any }) {
-  const { t, money, qty, date, lang } = useI18n()
+export function TicketView({ sale, paper = 80, printable = true }: { sale: any; paper?: 80 | 58; printable?: boolean }) {
+  const { t, money, qty, date, lang, dir } = useI18n()
   const colon = lang === 'fr' ? ' : ' : ': '   // French puts a space before the colon
   const voided = sale.status === 'voided'
   return (
-    <div className="print-area mx-auto w-full max-w-[360px] rounded-btn border border-dashed border-ink/30 bg-white p-4 text-[13px] text-ink">
+    <div dir={dir} className={cx(printable && 'print-area', paper === 58 && 'paper-58', 'mx-auto w-full rounded-btn border border-dashed border-ink/30 bg-white p-4 text-ink',
+      paper === 58 ? 'max-w-[280px] text-[12px]' : 'max-w-[360px] text-[13px]')}>
       <div className="text-center">
         <div className="text-[17px] font-extrabold tracking-tight">{sale.org?.name}</div>
+        {sale.org?.address && <div className="text-body">{sale.org.address}</div>}
         <div className="text-body">{[sale.store?.city ?? sale.org?.city, sale.org?.phone].filter(Boolean).join(' · ')}</div>
-        {sale.org?.ice && <div className="text-[12px] text-body">ICE {sale.org.ice}</div>}
+        {sale.org?.ice && <div className="text-[12px] text-body">ICE <span dir="ltr">{sale.org.ice}</span></div>}
       </div>
       <div className="my-3 border-t border-dashed border-ink/30" />
       <div className="flex items-center justify-between">
@@ -42,18 +46,22 @@ export function TicketView({ sale }: { sale: any }) {
       <div className="my-3 border-t border-dashed border-ink/30" />
       <dl className="space-y-1">
         {sale.discount_total > 0 && <Row k={t('ticket.subtotal')} v={money(sale.subtotal)} />}
-        {sale.discount_total > 0 && <Row k={t('ticket.discount')} v={`\u200E− ${money(sale.discount_total)}`} />}
+        {sale.discount_total > 0 && <Row k={t('ticket.discount')} v={`‎− ${money(sale.discount_total)}`} />}
         <Row k={t('ticket.total')} v={money(sale.total)} big />
         <Row k={t('ticket.vat_included')} v={money(sale.vat_total)} muted />
         {sale.payments.map((p: any, i: number) => (
-          <Row key={i} k={t(`method.${p.method}`) + (p.cheque ? ` n° ${p.cheque.number}` : '')} v={money(p.amount)} />
+          <div key={i}>
+            <Row k={t(`method.${p.method}`) + (p.cheque ? ` n° ${p.cheque.number}` : '')} v={money(p.amount)} />
+            {p.reference && <div className="text-[12px] text-body">{t('pay.reference')}{colon}<span className="num" dir="ltr">{p.reference}</span></div>}
+          </div>
         ))}
         {sale.change_given > 0 && <Row k={t('ticket.change')} v={money(sale.change_given)} />}
         {sale.credit_amount > 0 && <Row k={t('ticket.on_credit')} v={money(sale.credit_amount)} strong />}
         {sale.customer && sale.credit_amount > 0 && <Row k={t('ticket.balance_after')} v={money(sale.customer.balance)} muted />}
       </dl>
       {sale.approved_by_name && <div className="mt-2 text-[12px] text-body">{t('ticket.approved_by', { name: sale.approved_by_name })}</div>}
-      <div className="mt-3 text-center text-[12px] text-body">{t('ticket.thanks')}</div>
+      {sale.invoice?.number && <div className="mt-2 text-[12px] text-body">{t('invoice.title')} <span className="num" dir="ltr">{sale.invoice.number}</span></div>}
+      <div className="mt-3 text-center text-[12px] text-body">{sale.org?.ticket_footer || t('ticket.thanks')}</div>
     </div>
   )
 }
