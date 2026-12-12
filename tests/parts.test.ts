@@ -17,7 +17,8 @@ describe('parts switched per client', () => {
     const m = await mine()
     expect(m.modules).toEqual(['till', 'credit', 'stock', 'purchases', 'charges', 'staff', 'reports', 'backup'])
     expect(m.licence).toMatchObject({ state: 'trial', kind: 'trial', max_registers: 1 })
-    expect(m.permissions).toHaveLength(29)
+    const [{ n }] = await sql<{ n: number }>(s.db, 'select count(*)::int as n from hri.permissions')
+    expect(m.permissions).toHaveLength(n)   // every right there is, whatever parts add later
   })
 
   it('a licence turns parts off, for the owner too', async () => {
