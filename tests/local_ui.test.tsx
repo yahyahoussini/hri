@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import {
   api, check, fireEvent, mountApp, navLabels, open, openTab, payButton, problems, screen, settle, tap, topDialog, tx, waitFor, watchPage, within, latestSale,
 } from './ui_helpers'
-import { addPeriod, generateKeyPair, signLicence, today, type Licence } from '../src/lib/licence'
+import { addPeriod, generateKeyPair, signLicence, signStatusList, today, type Licence } from '../src/lib/licence'
 import { DEMO_PRIVATE_JWK } from '../src/lib/licenceDemoKey'
 import { runtime } from '../src/lib/local/runtime'
 
@@ -210,4 +210,33 @@ describe('backups', () => {
     expect((await api('my_context')).memberships[0].licence.state).toBe('grace')
     expect(problems).toEqual([])
   }, 240_000)
+})
+
+describe('the frame follows the clock and the seller’s list', () => {
+  const statusBars = () => [...document.querySelectorAll('[role=status]')].map((b) => b.textContent ?? '')
+
+  it('stops writing and says so when the clock is set back by more than a day', async () => {
+    const real = shop().now
+    shop().now = () => Date.now() - 3 * DAY
+    await shop().checkClock()
+    await settle()
+    expect(statusBars().some((b) => b.startsWith(tx('local.hold_clock')))).toBe(true)
+    await expect(api('upsert_customer', { p_org: shop().org, p_customer: { name: 'Said Tazi' } })).rejects.toMatchObject({ code: 'clock_back' })
+    shop().now = real
+    await shop().checkClock()
+    await settle()
+    expect(statusBars().some((b) => b.startsWith(tx('local.hold_clock')))).toBe(false)
+  })
+
+  it('suspends the licence named in the seller’s list, and brings it back with a newer list', async () => {
+    const list = (serial: number, ids: string[]) => signStatusList({ serial, issued: new Date().toISOString(), stopped: ids.map((id) => ({ id, reason: 'Facture impayée' })) }, DEMO_PRIVATE_JWK)
+    const answer = (text: string) => (async () => new Response(text, { status: 200 })) as unknown as typeof fetch
+    expect(await shop().checkStopList(answer(await list(5, ['HRI-2026-0100'])))).toBe('checked')
+    await waitFor(() => expect(statusBars()).toContain(tx('local.bar_suspended') + tx('local.bar_open_licence')), { timeout: 30_000 })
+    expect(await shop().checkStopList(answer(await list(4, [])))).toBe('stale')
+    expect((await api('my_context')).memberships[0].licence.state).toBe('suspended')
+    expect(await shop().checkStopList(answer(await list(6, [])))).toBe('checked')
+    await waitFor(() => expect(statusBars().some((b) => b.startsWith(tx('local.bar_suspended')))).toBe(false), { timeout: 30_000 })
+    expect(problems).toEqual([])
+  })
 })
