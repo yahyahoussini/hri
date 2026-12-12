@@ -246,7 +246,7 @@ export const TILLX: Record<string, Row> = {
   'till.misc': ['Divers', 'متفرقات', 'Misc.'],
   'till.misc_badge': ['divers', 'متفرقة', 'misc.'],
   'till.misc_title': ['Article divers', 'سلعة متفرقة', 'Miscellaneous item'],
-  'till.misc_sub': ['Un article pas encore enregistré : vendu sans toucher au stock, TVA {vat} %. Il reste noté pour être rangé plus tard.', 'سلعة غير مسجلة بعد: تُباع دون المساس بالمخزون، الضريبة {vat} %. تبقى مسجلة لترتيبها لاحقا.', 'An item not entered yet: sold without touching the stock, VAT {vat} %. It stays noted, to be tidied up later.'],
+  'till.misc_sub': ['Un article pas encore enregistré : vendu sans toucher au stock, TVA\u00A0{vat}\u00A0%. Il reste noté pour être rangé plus tard.', 'سلعة غير مسجلة بعد: تُباع دون المساس بالمخزون، الضريبة\u00A0{vat}\u00A0%. تبقى مسجلة لترتيبها لاحقا.', 'An item not entered yet: sold without touching the stock, VAT\u00A0{vat}\u00A0%. It stays noted, to be tidied up later.'],
   'till.misc_name': ['Ce que c’est', 'ما هي', 'What it is'],
   'till.misc_name_hint': ['Facultatif. Par exemple : bougies.', 'اختياري. مثلا: شموع.', 'Optional. For example: candles.'],
   'till.misc_price': ['Prix de vente', 'ثمن البيع', 'Selling price'],
@@ -271,9 +271,10 @@ export const TILLX: Record<string, Row> = {
   'perm.sales.misc_line': ['Vendre un article divers (hors stock)', 'بيع سلعة متفرقة (خارج المخزون)', 'Sell a miscellaneous item (outside stock)'],
 
   // ── Fast quantities ──
-  'till.qty_typed': ['Quantité : Entrée pour la ligne choisie, * puis l’article pour l’ajouter', 'الكمية: Entrée للسطر المختار، * ثم السلعة لإضافتها', 'Quantity: Enter for the selected line, * then the article to add it'],
+  'till.qty_typed': ['Quantité : Entrée pour la ligne choisie, * puis l’article pour l’ajouter', 'الكمية: مفتاح الإدخال للسطر المختار، * ثم السلعة لإضافتها', 'Quantity: Enter for the selected line, * then the article to add it'],
   'till.qty_times': ['Le prochain article entre × {n} : scannez-le ou touchez-le', 'السلعة التالية تُضاف بكمية {n}: امسحها أو المسها', 'The next article goes in × {n}: scan it or tap it'],
-  'till.keys_hint': ['12* puis l’article : 12 d’un coup · un nombre puis Entrée : quantité de la ligne · ↑ ↓ · Suppr', '12* ثم السلعة: 12 دفعة واحدة · رقم ثم Entrée: كمية السطر · ↑ ↓ · Suppr', '12* then the article: 12 at once · a number then Enter: the line’s quantity · ↑ ↓ · Del'],
+  'till.reason_needed': ['Obligatoire : écrivez le motif pour pouvoir enregistrer.', 'إلزامي: اكتب السبب لتتمكن من الحفظ.', 'Required: write the reason to be able to save.'],
+  'till.keys_hint': ['12* puis l’article : 12 d’un coup · un nombre puis Entrée : quantité de la ligne · ↑ ↓ · Suppr', '12* ثم السلعة: 12 دفعة واحدة · رقم ثم مفتاح الإدخال: كمية السطر · ↑ ↓ · مفتاح الحذف', '12* then the article: 12 at once · a number then Enter: the line’s quantity · ↑ ↓ · Del'],
   'till.line_level': ['Niveau de prix de la ligne', 'مستوى ثمن هذا السطر', 'Price level of the line'],
 
   // ── Loose goods ──
