@@ -1,16 +1,26 @@
-// Starts the data layer (the in-browser demo, or Supabase when its keys are set),
-// signs someone in, then shows the screens their role may open.
+// Starts the program the way its settings file says (hri-config.json, see lib/config.ts):
+//   local  the shop's database on this very computer, a PIN each (the normal way);
+//   demo   a made-up shop in memory, to look around;
+//   cloud  Supabase, e-mail and password.
+// Then signs someone in and shows the screens their role may open.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { rpc, setDriver } from './lib/api'
 import type { Cloud } from './lib/cloud'
+import { loadConfig, type Config, type Mode } from './lib/config'
 import type { BootStep, Demo } from './lib/demo'
 import { useI18n } from './lib/i18n'
+import { askToPersist, EngineError, holdTabLock } from './lib/local/engine'
+import { saveFile } from './lib/local/files'
+import { setRuntime, SINCE_KEY, useRuntime } from './lib/local/runtime'
+import type { LocalShop, NewShop } from './lib/local/shop'
+import { remember } from './lib/local/vault'
 import { SessionContext, type Session } from './lib/session'
 import type { Ctx } from './lib/types'
 import { ApprovalProvider } from './ui/Approval'
 import { NAV, Shell } from './ui/Shell'
 import { Empty } from './ui/kit'
-import { BootScreen, CloudSignIn, DemoSignIn, Onboarding } from './screens/SignIn'
+import { BootScreen, CloudSignIn, DemoSignIn, EngineTrouble, Onboarding, PinSignIn, TabTaken, Welcome } from './screens/SignIn'
+import { RestoreDialog } from './screens/settings/Backup'
 import Dashboard from './screens/Dashboard'
 import Till from './screens/Till'
 import Tickets from './screens/Tickets'
@@ -42,48 +52,117 @@ function useHashRoute(): [string, (id: string) => void] {
   return [route, go]
 }
 
+type Main = { kind: 'demo'; demo: Demo } | { kind: 'cloud'; cloud: Cloud } | { kind: 'local'; shop: LocalShop }
+
 export default function App() {
   const { t } = useI18n()
+  useRuntime()                                         // the local shop's changes (a restore, a stopped licence) re-render here
   const [step, setStep] = useState<BootStep>('engine')
   const [failed, setFailed] = useState<string | null>(null)
-  const [demo, setDemo] = useState<Demo | null>(null)
-  const [cloud, setCloud] = useState<Cloud | null>(null)
+  const [config, setConfig] = useState<Config | null>(null)
+  const [main, setMain] = useState<Main | null>(null)
+  /** The demo opened from the welcome screen of an installation that has no shop yet. */
+  const [aside, setAside] = useState<Demo | null>(null)
+  const [taken, setTaken] = useState(false)
+  const [trouble, setTrouble] = useState<EngineError | null>(null)
+  const [restoreFile, setRestoreFile] = useState<File | null>(null)
   const [ctx, setCtx] = useState<Ctx | null>(null)
   const [signedIn, setSignedIn] = useState(false)
   const [route, go] = useHashRoute()
   const started = useRef(false)
 
+  const shop = main?.kind === 'local' ? main.shop : null
+  const demo = aside ?? (main?.kind === 'demo' ? main.demo : null)
+  const cloud = main?.kind === 'cloud' ? main.cloud : null
+  const mode: Mode = aside ? 'demo' : main?.kind ?? 'local'
+
   const loadCtx = useCallback(async () => { setCtx(await rpc<Ctx>('my_context')) }, [])
+  const leave = useCallback(() => { setSignedIn(false); setCtx(null); window.location.hash = '' }, [])
 
   useEffect(() => {
     if (started.current) return
     started.current = true
-    const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_ANON_KEY
     ;(async () => {
-      if (url && key) {
+      const cfg = await loadConfig()
+      setConfig(cfg)
+      setRuntime({ config: cfg })
+      if (cfg.mode === 'cloud') {
         const { cloudDriver } = await import('./lib/cloud')
-        const c = cloudDriver(url, key)
+        const c = cloudDriver(cfg.supabaseUrl!, cfg.supabaseAnonKey!)
         setDriver(c)
-        setCloud(c)
+        setMain({ kind: 'cloud', cloud: c })
         const { data } = await c.client.auth.getSession()
         if (data.session) { await loadCtx(); setSignedIn(true) }
         c.client.auth.onAuthStateChange((_e, session) => {
           if (session) loadCtx().then(() => setSignedIn(true)).catch(() => {})
           else { setSignedIn(false); setCtx(null) }
         })
-      } else {
+      } else if (cfg.mode === 'demo') {
         const { bootDemo } = await import('./lib/demo')
         const d = await bootDemo(setStep)
         setDriver(d)
-        setDemo(d)
+        setRuntime({ demo: d })
+        setMain({ kind: 'demo', demo: d })
+      } else {
+        if (!(await holdTabLock('hri-shop'))) { setTaken(true); return }
+        const { openLocalShop } = await import('./lib/local/shop')
+        let s: LocalShop
+        try {
+          s = await openLocalShop(cfg, { onStep: setStep })
+        } catch (e) {
+          if (e instanceof EngineError) { setTrouble(e); return }
+          throw e
+        }
+        setDriver(s)
+        setRuntime({ shop: s })
+        setMain({ kind: 'local', shop: s })
+        void askToPersist()
+        s.startTimers()
       }
     })().catch((e) => setFailed(String(e?.message ?? e)))
   }, [loadCtx])
 
+  // ───────── The local shop, while someone works ─────────
+  // A restore or the idle lock signs the person out; a licence stopped or brought back changes what the screens allow.
+  const shopState = shop?.summary?.shop?.state ?? null
+  const shopUser = shop?.userId ?? null
+  useEffect(() => {
+    if (!shop || aside || !signedIn) return
+    if (shopUser === null) { leave(); return }
+    if (ctx && shopState && ctx.memberships[0]?.licence.state !== shopState) void loadCtx().catch(() => {})
+  }, [shop, aside, signedIn, shopUser, shopState, ctx, leave, loadCtx])
+
+  // The screen locks itself after the idle time the owner chose (0 = never).
+  const idle = shop?.summary?.idle_minutes ?? 0
+  useEffect(() => {
+    if (!shop || aside || !signedIn || idle <= 0) return
+    let last = Date.now()
+    const seen = () => { last = Date.now() }
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+    for (const e of events) window.addEventListener(e, seen, { passive: true })
+    const timer = setInterval(() => { if (Date.now() - last > idle * 60_000) shop.setUser(null) }, 10_000)
+    return () => { for (const e of events) window.removeEventListener(e, seen); clearInterval(timer) }
+  }, [shop, aside, signedIn, idle])
+
   const signOut = useCallback(() => {
-    if (demo) { demo.setUser(null); setSignedIn(false); setCtx(null); window.location.hash = '' }
+    if (demo) { demo.setUser(null); leave() }
+    else if (shop) shop.setUser(null)                 // the effect above sees that nobody is signed in
     else cloud?.client.auth.signOut()
-  }, [demo, cloud])
+  }, [demo, shop, cloud, leave])
+
+  const openDemo = useCallback(async () => {
+    const { bootDemo } = await import('./lib/demo')
+    const d = await bootDemo()
+    setDriver(d)
+    setRuntime({ demo: d })
+    setAside(d)
+  }, [])
+  const closeDemo = useCallback(() => {
+    if (shop) setDriver(shop)
+    setRuntime({ demo: null })
+    setAside(null)
+    leave()
+  }, [shop, leave])
 
   const m = ctx?.memberships[0] ?? null
   const session = useMemo<Session | null>(() => {
@@ -98,15 +177,43 @@ export default function App() {
       go,
       signOut,
       demoUsers: demo?.users ?? null,
+      mode,
     }
-  }, [ctx, m, loadCtx, signOut, demo, go])
+  }, [ctx, m, loadCtx, signOut, demo, go, mode])
 
   if (failed) return <BootScreen step={step} error={failed} />
-  if (!demo && !cloud) return <BootScreen step={step} />
+  if (taken) return <TabTaken />
+  if (trouble) {
+    return <EngineTrouble newer={trouble.problem === 'newer_data'} onRescue={async () => {
+      const { rescueBackup } = await import('./lib/local/shop')
+      const b = await rescueBackup(trouble.db)
+      await saveFile(b.name, b.text)
+    }} />
+  }
+  if (!main || !config) return <BootScreen step={step} />
 
   if (!signedIn || !ctx) {
     if (demo) {
-      return <DemoSignIn users={demo.users} onPick={async (u) => { demo.setUser(u.id); await loadCtx(); setSignedIn(true) }} />
+      return <DemoSignIn users={demo.users} onBack={aside ? closeDemo : undefined}
+        onPick={async (u) => { demo.setUser(u.id); await loadCtx(); setSignedIn(true) }} />
+    }
+    if (shop) {
+      if (!shop.org) {
+        return (
+          <>
+            <Welcome trialDays={config.trialDays} onRestore={setRestoreFile} onDemo={openDemo}
+              onCreate={async (input: NewShop) => {
+                await shop.createShop(input)
+                remember(SINCE_KEY, new Date().toISOString())
+                await loadCtx()
+                setSignedIn(true)
+              }} />
+            {restoreFile && <RestoreDialog file={restoreFile} onClose={() => setRestoreFile(null)}
+              onDone={() => { remember(SINCE_KEY, new Date().toISOString()); setRestoreFile(null) }} />}
+          </>
+        )
+      }
+      return <PinSignIn shop={shop} onSignedIn={async () => { await loadCtx(); setSignedIn(true) }} />
     }
     return <CloudSignIn cloud={cloud!} />
   }

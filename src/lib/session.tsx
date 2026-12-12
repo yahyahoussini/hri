@@ -3,6 +3,7 @@
 import { createContext, useContext } from 'react'
 import type { Ctx, Membership, Register } from './types'
 import type { DemoUser } from './demoSeed'
+import type { Mode } from './config'
 
 export interface Session {
   ctx: Ctx
@@ -20,6 +21,8 @@ export interface Session {
   signOut: () => void
   /** Present in the demo only: the ready-made people one can enter as. */
   demoUsers: DemoUser[] | null
+  /** How the program runs right now: on this computer (local), as the demo, or with Supabase (cloud). */
+  mode?: Mode
 }
 
 export const SessionContext = createContext<Session | null>(null)

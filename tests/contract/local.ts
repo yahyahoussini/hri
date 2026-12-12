@@ -1,3 +1,15 @@
 // Fixed lists of codes for the program installed on the shop's computer: first start, sign-in, licence, backups.
 export const families: Record<string, string[]> = {
+  'local.auto_folder_': ['saved', 'none', 'permission', 'failed'],
+  'local.auto_server_': ['sent', 'failed', 'needs_passphrase'],
+  'local.backup_': ['not_a_backup', 'needs_passphrase', 'wrong_passphrase', 'damaged'],
+  'local.backup_kind_': ['manual', 'auto', 'restored'],
+  'local.bar_': ['trial_ended', 'ended', 'suspended'],
+  'local.code_': ['format', 'signature', 'version', 'device', 'older', 'expired'],
+  'local.hold_': ['clock', 'device', 'unverified'],
+  'local.kind_': ['trial', 'lifetime', 'monthly', 'yearly'],
+  'local.safety_': ['upgrade', 'restore'],
+  'local.state_': ['trial', 'trial_ended', 'ok', 'grace', 'ended', 'suspended'],
+  // Refusals raised by the installed program (db/local_*.sql and src/lib/local/shop.ts).
+  'err.': ['shop_exists', 'name_taken', 'clock_back', 'wrong_device', 'licence_unverified', 'no_shop', 'other_shop', 'backup_unusable', 'backup_newer'],
 }

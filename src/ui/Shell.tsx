@@ -1,9 +1,13 @@
 // The frame around every screen: navigation that shows only what the signed-in
 // role may open, the shop's name, the language switch and the way out.
 import { useState, type ReactNode } from 'react'
-import { BarChart3, Ellipsis, HandCoins, LayoutDashboard, LogOut, Package, Receipt, ReceiptText, Settings, ShieldCheck, ShoppingCart, Truck, Users, Wallet, type LucideIcon } from 'lucide-react'
+import { BarChart3, Download, Ellipsis, HandCoins, LayoutDashboard, LogOut, Package, Receipt, ReceiptText, Settings, ShieldCheck, ShoppingCart, Truck, Users, Wallet, WifiOff, type LucideIcon } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
+import { daysLeft } from '../lib/licence'
+import { recall } from '../lib/local/vault'
+import { runtime, setRuntime, SINCE_KEY, useRuntime } from '../lib/local/runtime'
 import { useSession } from '../lib/session'
+import { settingsTab } from '../screens/Settings'
 import type { Lang } from '../lib/types'
 import { Badge, cx } from './kit'
 
@@ -56,6 +60,7 @@ export function LangSwitch({ className }: { className?: string }) {
 export function Shell({ route, go, children }: { route: string; go: (id: string) => void; children: ReactNode }) {
   const { t, date } = useI18n()
   const s = useSession()
+  const rt = useRuntime()
   const items = NAV.filter((n) => s.can(n.perm))
   const roleTone = s.m.role === 'owner' ? 'brand' : s.m.role === 'gerant' ? 'ok' : 'neutral'
   const [more, setMore] = useState(false)   // the phone's "More" list, for the screens past the fifth
@@ -92,6 +97,7 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
           })}
         </nav>
         <div className="space-y-3 border-t border-line p-3">
+          <NetAndInstall />
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[13px] font-extrabold text-brand">
               {s.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}
@@ -104,7 +110,7 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
           <div className="flex flex-wrap items-center justify-between gap-2">
             <LangSwitch />
             <button type="button" onClick={s.signOut} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-btn px-2 py-1.5 text-[12.5px] font-bold text-body hover:bg-panel hover:text-ink">
-              <LogOut className="h-4 w-4 rtl:rotate-180" />{s.demoUsers ? t('nav.switch_role') : t('nav.sign_out')}
+              <LogOut className="h-4 w-4 rtl:rotate-180" />{s.demoUsers ? t('nav.switch_role') : s.mode === 'local' ? t('local.switch_person') : t('nav.sign_out')}
             </button>
           </div>
         </div>
@@ -115,11 +121,13 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
         <header className="no-print sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-white/90 px-4 py-2.5 backdrop-blur lg:hidden">
           <Wordmark small />
           <div className="min-w-0 flex-1 truncate text-end text-[12.5px] font-bold text-body">{s.name.split(' ')[0]} · {t(`role.${s.m.role}`)}</div>
+          {!rt.online && <WifiOff className="h-4 w-4 shrink-0 text-warn" aria-label={t('local.offline')} />}
           <LangSwitch />
-          <button type="button" onClick={s.signOut} className="rounded-btn p-2 text-body hover:bg-panel" aria-label={t('nav.sign_out')}><LogOut className="h-4 w-4 rtl:rotate-180" /></button>
+          <button type="button" onClick={s.signOut} className="rounded-btn p-2 text-body hover:bg-panel" aria-label={s.mode === 'local' ? t('local.switch_person') : t('nav.sign_out')}><LogOut className="h-4 w-4 rtl:rotate-180" /></button>
         </header>
 
-        {s.m.org_status === 'trial' && s.m.trial_ends_at && (
+        <FrameBars />
+        {s.m.licence.state === 'trial' && s.m.trial_ends_at && (daysLeft(s.m.trial_ends_at) ?? 0) > WARN_DAYS && (
           <div className="no-print border-b border-brand-lav bg-brand-tint px-4 py-1.5 text-center text-[12.5px] font-semibold text-brand">
             {t('shell.trial', { date: date(s.m.trial_ends_at) })}
           </div>
@@ -157,6 +165,83 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
           </button>
         )}
       </nav>
+    </div>
+  )
+}
+
+// ───────── Bars across the top of every screen: the licence, the clock, backups, a new version ─────────
+const WARN_DAYS = 10
+const BACKUP_DAYS = 3
+const DAY = 86_400_000
+const BAR = { warn: 'border-warn/30 bg-warn-tint text-warn', bad: 'border-bad/30 bg-bad-tint text-bad', brand: 'border-brand-lav bg-brand-tint text-brand' } as const
+
+interface Bar { key: string; tone: keyof typeof BAR; text: string; tab?: 'licence' | 'backup'; action?: { label: string; run: () => void } }
+
+/** What the shop must know now: a licence that ends soon or has ended, a clock set back, no recent backup, a new version ready. */
+export function FrameBars() {
+  const { t, date } = useI18n()
+  const s = useSession()
+  const rt = useRuntime()
+  const L = s.m.licence
+  const bars: Bar[] = []
+  const shop = s.mode === 'local' ? rt.shop : null
+
+  if (L.state === 'trial') {
+    const n = daysLeft(s.m.trial_ends_at)
+    if (n !== null && n <= WARN_DAYS) bars.push({ key: 'lic', tone: 'warn', text: t('local.bar_trial', { n: Math.max(0, n) }), tab: 'licence' })
+  } else if (L.state === 'ok') {
+    const n = L.kind === 'monthly' || L.kind === 'yearly' ? daysLeft(L.until) : null
+    if (n !== null && n <= WARN_DAYS) bars.push({ key: 'lic', tone: 'warn', text: t('local.bar_paid', { n: Math.max(0, n), date: date(L.until) }), tab: 'licence' })
+  } else if (L.state === 'grace') {
+    bars.push({ key: 'lic', tone: 'warn', text: t('local.bar_grace', { n: Math.max(0, (daysLeft(L.until) ?? 0) + L.grace_days) }), tab: 'licence' })
+  } else {
+    bars.push({ key: 'lic', tone: 'bad', text: t(`local.bar_${L.state}`), tab: 'licence' })
+  }
+  const hold = shop?.hold
+  if (hold) bars.push({ key: 'hold', tone: 'bad', text: t(`local.hold_${hold}`), tab: hold === 'clock' ? undefined : 'licence' })
+
+  if (shop?.org) {
+    const last = shop.summary?.last_backup?.at ?? null
+    const since = last ?? recall(SINCE_KEY)
+    if (since && Date.now() - Date.parse(since) > BACKUP_DAYS * DAY) {
+      bars.push({ key: 'backup', tone: 'warn', text: last ? t('local.bar_backup', { date: date(last) }) : t('local.bar_backup_never'), tab: 'backup' })
+    }
+  }
+  if (rt.update) bars.push({ key: 'update', tone: 'brand', text: t('local.update_ready'), action: { label: t('local.update_reload'), run: rt.update } })
+
+  if (bars.length === 0) return null
+  const manage = s.can('org.manage')
+  const open = (tab: 'licence' | 'backup') => { settingsTab.next = tab; s.go('settings') }
+  return (
+    <div className="no-print">
+      {bars.map((b) => {
+        const go = b.action?.run ?? (b.tab && manage ? () => open(b.tab!) : null)
+        const label = b.action?.label ?? (b.tab && manage ? t(b.tab === 'backup' ? 'local.bar_open_backup' : 'local.bar_open_licence') : null)
+        return (
+          <div key={b.key} role="status" className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b px-4 py-1.5 text-center text-[12.5px] font-semibold ${BAR[b.tone]}`}>
+            <span>{b.text}</span>
+            {go && label && <button type="button" onClick={go} className="font-extrabold underline underline-offset-2">{label}</button>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A small mark when the network is away, and the browser's offer to install the program. */
+function NetAndInstall() {
+  const { t } = useI18n()
+  const rt = useRuntime()
+  if (rt.online && !rt.install) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {!rt.online && <Badge tone="warn"><WifiOff className="h-3 w-3" />{t('local.offline')}</Badge>}
+      {rt.install && (
+        <button type="button" className="inline-flex items-center gap-1.5 rounded-btn px-2 py-1 text-[12.5px] font-bold text-brand hover:bg-brand-tint"
+          onClick={() => { const p = runtime.install; setRuntime({ install: null }); void p?.prompt() }}>
+          <Download className="h-4 w-4" />{t('local.install')}
+        </button>
+      )}
     </div>
   )
 }
