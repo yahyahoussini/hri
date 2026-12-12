@@ -11,7 +11,7 @@ export const families: Record<string, string[]> = {
   'local.safety_': ['upgrade', 'restore'],
   'local.state_': ['trial', 'trial_ended', 'ok', 'grace', 'ended', 'suspended'],
   // Audit actions written by db/local_110_keys.sql.
-  'audit.': ['licence.corrected', 'licence.unverified'],
+  'audit.': ['licence.corrected', 'licence.unverified', 'setup.invite_kept'],
   // Refusals raised by the installed program (db/local_*.sql and src/lib/local/shop.ts).
   'err.': ['shop_exists', 'name_taken', 'clock_back', 'wrong_device', 'code_not_new', 'no_shop', 'other_shop', 'backup_unusable', 'backup_newer'],
 }

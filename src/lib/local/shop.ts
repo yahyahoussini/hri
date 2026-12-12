@@ -13,7 +13,7 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { HriError, type Driver } from '../api'
 import { backupFileName, packBackup, readBackupLabel, unpackBackup, type BackupLabel } from '../backupFile'
-import { cleanKeys, type Config } from '../config'
+import { cleanKeys, type Config, type Seller } from '../config'
 import {
   newDeviceCode, normalizeCode, readLicence, readStatusList, STATUS_FILE, stoppedBy, wrongDevice,
   type Licence, type LicenceState, type StatusList,
@@ -21,8 +21,9 @@ import {
 import { checkCode, type CodeResult } from './licenceCode'
 import { callFn, isReadOnlyRefusal } from '../pgrpc'
 import type { Role } from '../types'
-import { EngineError, openEngine, wipeStorage, type SqlFile } from './engine'
+import { closeDb, EngineError, flushDb, openEngine, wipeStorage, type SqlFile } from './engine'
 import { blobBytes, folderPermission, pruneFolder, writeToFolder, type FolderHandle } from './files'
+import { cleanSeller, hasContact, pickCode, type Invite } from './setup'
 import { memoryVault, openVault, recall, remember, type Vault } from './vault'
 
 export const APP_VERSION = '1.0.0'
@@ -65,7 +66,11 @@ export interface Summary {
   migrations: string[]
 }
 
-export interface NewShop { name: string; city: string; phone: string; owner: string; pin: string }
+export interface NewShop {
+  name: string; city: string; phone: string; owner: string; pin: string
+  /** From the seller's invitation, when there was one. */
+  ice?: string; lang?: string | null; ref?: string | null; seller?: Seller | null
+}
 
 export interface OpenOptions {
   /** Where the database is kept. Left out: the browser's storage, or memory when the settings say so. */
@@ -141,6 +146,8 @@ export class LocalShop implements Driver {
     const hold = this.hold
     try {
       const r = await callFn<T>(this.db, this.userId, fn, args, { readOnly: hold !== null })
+      // A sale whose ticket is printed must still be there after a power cut: the answer waits for the storage.
+      if (hold === null && await this.changes('public', fn)) await this.flush()
       if (fn === 'close_cash_session') void this.autoBackup('day_closed').catch(() => { /* reported in the backup's status line */ })
       return r
     } catch (e) {
@@ -149,18 +156,61 @@ export class LocalShop implements Driver {
     }
   }
 
-  local<T = any>(fn: string, args: Record<string, unknown> = {}, asUser: string | null = this.userId): Promise<T> {
-    return callFn<T>(this.db, asUser, fn, args, { schema: 'hri_local', role: null })
+  async local<T = any>(fn: string, args: Record<string, unknown> = {}, asUser: string | null = this.userId): Promise<T> {
+    const r = await callFn<T>(this.db, asUser, fn, args, { schema: 'hri_local', role: null })
+    if (await this.changes('hri_local', fn)) await this.flush()
+    return r
   }
 
   private async put(key: string, value: unknown): Promise<void> {
     await this.db.query('select hri_local.put($1, $2)', [key, JSON.stringify(value)])
+    await this.flush()
   }
+
+  /** Waits until everything written so far is in the browser's storage (see engine.ts). */
+  flush(): Promise<void> { return this.db.closed ? Promise.resolve() : flushDb(this.db) }
+
+  /** Functions that only read (stable) answer at once; the others wait for the storage. Asked of Postgres once each. */
+  private volatility = new Map<string, boolean>()
+  private async changes(schema: string, fn: string): Promise<boolean> {
+    const key = `${schema}.${fn}`
+    let v = this.volatility.get(key)
+    if (v === undefined) {
+      const rows = (await this.db.query<{ v: string }>(
+        'select p.provolatile as v from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where n.nspname = $1 and p.proname = $2',
+        [schema, fn])).rows
+      v = rows.length === 0 || rows.some((r) => r.v === 'v')
+      this.volatility.set(key, v)
+    }
+    return v
+  }
+
+  /** What the seller's invitation left with the shop: the client's reference and the seller's contact. */
+  setup: { client_ref: string | null; seller: Seller | null } = { client_ref: null, seller: null }
 
   /** Reads again what this installation knows about itself. */
   async refresh(): Promise<void> {
     this.summary = this.org ? await this.local<Summary>('summary', { p_org: this.org }) : null
+    const f = this.org ? await this.local<{ client_ref: string | null; seller: unknown }>('setup_facts') : null
+    this.setup = { client_ref: f?.client_ref ?? null, seller: f?.seller ? cleanSeller(f.seller) : null }
     this.emit()
+  }
+
+  /** How to reach the seller: the settings file's contact when it has one, else the one the invitation left. */
+  get seller(): Seller | null {
+    return hasContact(this.config.seller) ? this.config.seller : hasContact(this.setup.seller) ? this.setup.seller : null
+  }
+
+  /** An invitation opened where the shop already exists: keeps only the reference and the seller's contact the shop does not have. */
+  async keepInvite(inv: Invite): Promise<string[]> {
+    if (!this.org) throw new HriError('no_shop')
+    const r = await this.local<{ kept: string[] }>('keep_invite', { p_org: this.org, p_ref: inv.ref, p_seller: hasContact(inv.seller) ? inv.seller : null }, null)
+    await this.refresh()
+    return r.kept
+  }
+  /** Would an invitation add anything to this shop? */
+  inviteAdds(inv: Invite): boolean {
+    return (!!inv.ref && !this.setup.client_ref) || (hasContact(inv.seller) && !this.setup.seller)
   }
 
   /** Finds the shop in the database and checks its licence and the clock. Called at start and after a restore. */
@@ -185,6 +235,12 @@ export class LocalShop implements Driver {
     }, null)
     this.org = r.org_id
     this.userId = r.user_id
+    if (input.ice || input.lang || input.ref || hasContact(input.seller)) {
+      await this.local('keep_invite', {
+        p_org: r.org_id, p_ref: input.ref ?? null, p_seller: hasContact(input.seller) ? input.seller : null,
+        p_ice: input.ice ?? null, p_lang: input.lang ?? null, p_only_missing: false,
+      }, null)
+    }
     await this.loadKeys()
     await this.setClockMark(this.now())
     await this.refresh()
@@ -211,7 +267,8 @@ export class LocalShop implements Driver {
 
   // ───────── Licence ─────────
   /** Reads a code and says whether this shop, on this computer, today, may use it. Changes nothing. */
-  readCode(code: string): Promise<CodeResult> {
+  readCode(text: string): Promise<CodeResult> {
+    const code = pickCode(text)
     return checkCode(code, { keys: this.keys, device: this.device, inUse: this.licenceInUse, now: new Date(this.now()) })
   }
 
@@ -219,7 +276,8 @@ export class LocalShop implements Driver {
    * Saves a good code: the shop's dates, parts and number of tills follow at once.
    * With `ownerPin` and nobody signed in, it also gives the owner that new PIN (the way back in for an owner who forgot theirs).
    */
-  async applyCode(code: string, ownerPin?: string): Promise<CodeResult> {
+  async applyCode(text: string, ownerPin?: string): Promise<CodeResult> {
+    const code = pickCode(text)
     if (!this.org) throw new HriError('no_shop')
     const r = await this.readCode(code)
     if (!r.ok) return r
@@ -272,6 +330,9 @@ export class LocalShop implements Driver {
   private clockMark(): number {
     return Math.max(Number(recall('hri.clock')) || 0, Date.parse(this.summary?.clock?.at ?? '') || 0)
   }
+
+  /** The latest instant this program has seen (for the screen shown while the computer's clock is behind). */
+  get clockSeen(): number { return this.clockMark() }
 
   private async setClockMark(at: number): Promise<void> {
     remember('hri.clock', String(at))
@@ -371,7 +432,7 @@ export class LocalShop implements Driver {
     // The keys this installation trusts stay its own: a backup file never brings keys in.
     const keep = [...this.pinned]
     await this.vault.set('safety:restore', { at: new Date().toISOString(), shop: this.summary?.shop?.name ?? null, archive: before })
-    await this.db.close()
+    await closeDb(this.db)
     let problem: string | null = null
     try {
       await this.reopen(archive)
@@ -381,10 +442,10 @@ export class LocalShop implements Driver {
       else await this.db.query(`select hri_local.forget('licence_keys')`)
     } catch (e) {
       problem = e instanceof EngineError && e.problem === 'newer_data' ? 'backup_newer' : 'backup_unusable'
-      if (e instanceof EngineError) await e.db.close().catch(() => { /* already gone */ })
+      if (e instanceof EngineError) await closeDb(e.db).catch(() => { /* already gone */ })
     }
     if (problem) {
-      if (!this.db.closed) await this.db.close().catch(() => { /* already gone */ })
+      await closeDb(this.db).catch(() => { /* already gone */ })
       await this.reopen(before)
       await this.adopt()
       throw new HriError(problem)
@@ -392,6 +453,7 @@ export class LocalShop implements Driver {
     this.userId = null
     await this.adopt()
     await this.db.query(`select hri.audit($1, 'backup.restored', 'organization', $1, $2)`, [this.org, JSON.stringify({ made_at: label.made_at, device: label.device })])
+    await this.flush()
     await this.backupDone(label.made_at, 'restored')
     return label
   }
@@ -481,13 +543,25 @@ export class LocalShop implements Driver {
     }
     this.timer = setInterval(() => { void tick().catch(() => { /* tried again at the next turn */ }) }, everyMs)
     void tick().catch(() => { /* tried again at the next turn */ })
+    // The page hidden (another window, the screen locked) or closed: whatever is still in memory goes to storage now.
+    if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+      const now = () => { void this.flush().catch(() => { /* nothing more can be done while the page goes */ }) }
+      const onHide = () => { if (document.visibilityState === 'hidden') now() }
+      document.addEventListener('visibilitychange', onHide)
+      window.addEventListener('pagehide', now)
+      window.addEventListener('beforeunload', now)
+      this.unlisten = () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', now); window.removeEventListener('beforeunload', now) }
+    }
   }
+  private unlisten: (() => void) | null = null
   private lastListTry = 0
 
   async close(): Promise<void> {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
-    if (!this.db.closed) await this.db.close()
+    this.unlisten?.()
+    this.unlisten = null
+    await closeDb(this.db)
   }
 }
 

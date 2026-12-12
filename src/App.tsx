@@ -12,6 +12,7 @@ import { useI18n } from './lib/i18n'
 import { askToPersist, EngineError, holdTabLock } from './lib/local/engine'
 import { saveFile } from './lib/local/files'
 import { setRuntime, SINCE_KEY, useRuntime } from './lib/local/runtime'
+import { keepDevices, readInvite, takeAtStart, takeFromAddress, type FromAddress } from './lib/local/setup'
 import type { LocalShop, NewShop } from './lib/local/shop'
 import { remember } from './lib/local/vault'
 import { SessionContext, type Session } from './lib/session'
@@ -20,7 +21,8 @@ import { ApprovalProvider } from './ui/Approval'
 import { NAV, Shell } from './ui/Shell'
 import { ReportsWatcher } from './screens/reports/Watcher'
 import { Empty } from './ui/kit'
-import { BootScreen, CloudSignIn, DemoSignIn, EngineTrouble, Onboarding, PinSignIn, TabTaken, Welcome } from './screens/SignIn'
+import { BootScreen, ClockScreen, CloudSignIn, DemoSignIn, EngineTrouble, Onboarding, PinSignIn, ShopReady, TabTaken, Welcome } from './screens/SignIn'
+import { ActivateCode } from './screens/settings/Licence'
 import { RestoreDialog } from './screens/settings/Backup'
 import Dashboard from './screens/Dashboard'
 import Till from './screens/Till'
@@ -56,7 +58,7 @@ function useHashRoute(): [string, (id: string) => void] {
 type Main = { kind: 'demo'; demo: Demo } | { kind: 'cloud'; cloud: Cloud } | { kind: 'local'; shop: LocalShop }
 
 export default function App() {
-  const { t } = useI18n()
+  const { t, setLang } = useI18n()
   useRuntime()                                         // the local shop's changes (a restore, a stopped licence) re-render here
   const [step, setStep] = useState<BootStep>('engine')
   const [failed, setFailed] = useState<string | null>(null)
@@ -69,8 +71,20 @@ export default function App() {
   const [restoreFile, setRestoreFile] = useState<File | null>(null)
   const [ctx, setCtx] = useState<Ctx | null>(null)
   const [signedIn, setSignedIn] = useState(false)
+  // "#invite=…" and "#code=…" (from the seller) are taken out of the address before the screens read it.
+  const [address] = useState<FromAddress>(takeAtStart)
+  const invite = useMemo(() => (address.invite ? readInvite(address.invite) : null), [address])
+  const [inviteOpen, setInviteOpen] = useState(true)
+  const [code, setCode] = useState<string | null>(address.code)
+  const [justCreated, setJustCreated] = useState(false)
   const [route, go] = useHashRoute()
   const started = useRef(false)
+  // A licence code opened while the program is already open.
+  useEffect(() => {
+    const on = () => { const a = takeFromAddress(); if (a.code) setCode(a.code) }
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
 
   const shop = main?.kind === 'local' ? main.shop : null
   const demo = aside ?? (main?.kind === 'demo' ? main.demo : null)
@@ -116,12 +130,17 @@ export default function App() {
         }
         setDriver(s)
         setRuntime({ shop: s })
+        // First start from the seller's invitation: the shop's language and the devices are taken at once.
+        if (!s.org && invite) {
+          if (invite.lang) setLang(invite.lang)
+          keepDevices(invite.devices)
+        }
         setMain({ kind: 'local', shop: s })
         void askToPersist()
         s.startTimers()
       }
     })().catch((e) => setFailed(String(e?.message ?? e)))
-  }, [loadCtx])
+  }, [loadCtx]) // eslint-disable-line react-hooks/exhaustive-deps -- runs once, at start
 
   // ───────── The local shop, while someone works ─────────
   // A restore or the idle lock signs the person out; a licence stopped or brought back changes what the screens allow.
@@ -151,19 +170,24 @@ export default function App() {
     else cloud?.client.auth.signOut()
   }, [demo, shop, cloud, leave])
 
-  const openDemo = useCallback(async () => {
-    const { bootDemo } = await import('./lib/demo')
-    const d = await bootDemo()
-    setDriver(d)
-    setRuntime({ demo: d })
-    setAside(d)
-  }, [])
   const closeDemo = useCallback(() => {
     if (shop) setDriver(shop)
-    setRuntime({ demo: null })
+    setRuntime({ demo: null, practice: null })
     setAside(null)
     leave()
   }, [shop, leave])
+  /**
+   * The demonstration shop, in memory, beside the shop on this computer: from the welcome screen (to look around
+   * first) or from the sign-in of an installed shop ("Mode entraînement", to train a new cashier). The calls go to
+   * the demonstration's own database; the shop's database is not touched until the way back.
+   */
+  const openDemo = useCallback(async (practice = false) => {
+    const { bootDemo } = await import('./lib/demo')
+    const d = await bootDemo()
+    setDriver(d)
+    setRuntime({ demo: d, practice: practice ? closeDemo : null })
+    setAside(d)
+  }, [closeDemo])
 
   const m = ctx?.memberships[0] ?? null
   const session = useMemo<Session | null>(() => {
@@ -192,29 +216,37 @@ export default function App() {
     }} />
   }
   if (!main || !config) return <BootScreen step={step} />
+  // The computer's date is behind the last one seen: one plain screen until it is set right; whoever was signed in stays signed in.
+  if (shop && !aside && shop.hold === 'clock') return <ClockScreen shop={shop} />
 
+  const inviteBroken = !!address.invite && !invite && inviteOpen
   if (!signedIn || !ctx) {
     if (demo) {
-      return <DemoSignIn users={demo.users} onBack={aside ? closeDemo : undefined}
+      return <DemoSignIn users={demo.users} onBack={aside ? closeDemo : undefined} practice={!!aside && !!shop?.org}
         onPick={async (u) => { demo.setUser(u.id); await loadCtx(); setSignedIn(true) }} />
     }
     if (shop) {
+      if (justCreated && shop.org) {
+        return <ShopReady shop={shop} trialDays={config.trialDays} onEnter={async () => { await loadCtx(); setJustCreated(false); setSignedIn(true) }} />
+      }
       if (!shop.org) {
         return (
           <>
-            <Welcome trialDays={config.trialDays} onRestore={setRestoreFile} onDemo={openDemo}
+            <Welcome trialDays={config.trialDays} onRestore={setRestoreFile} onDemo={() => openDemo(false)} invite={invite} inviteBroken={inviteBroken}
               onCreate={async (input: NewShop) => {
                 await shop.createShop(input)
                 remember(SINCE_KEY, new Date().toISOString())
-                await loadCtx()
-                setSignedIn(true)
+                setInviteOpen(false)
+                setJustCreated(true)
               }} />
             {restoreFile && <RestoreDialog file={restoreFile} onClose={() => setRestoreFile(null)}
               onDone={() => { remember(SINCE_KEY, new Date().toISOString()); setRestoreFile(null) }} />}
           </>
         )
       }
-      return <PinSignIn shop={shop} onSignedIn={async () => { await loadCtx(); setSignedIn(true) }} />
+      return <PinSignIn shop={shop} onSignedIn={async () => { await loadCtx(); setSignedIn(true) }}
+        invite={inviteOpen ? invite : null} inviteBroken={inviteBroken} onInviteDone={() => setInviteOpen(false)} codeWaiting={!!code}
+        onPractice={() => openDemo(true)} />
     }
     return <CloudSignIn cloud={cloud!} />
   }
@@ -231,6 +263,9 @@ export default function App() {
           <ReportsWatcher />
           {Screen ? <Screen key={session.ctx.user_id} /> : (
             <Empty icon={<Lock className="h-5 w-5" />} title={t('shell.no_access')} sub={t('shell.no_access_sub')} />
+          )}
+          {code && shop && !aside && session.can('org.manage') && (
+            <ActivateCode shop={shop} code={code} onDone={(applied) => { setCode(null); if (applied) void loadCtx() }} />
           )}
         </Shell>
       </ApprovalProvider>
