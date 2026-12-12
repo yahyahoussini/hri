@@ -1,0 +1,213 @@
+// @vitest-environment jsdom
+// The program installed on the shop's own computer, used by clicking, with its database in memory:
+// first start to first sale, PIN sign-in, adding a person, licence codes, the licence bar,
+// backup then restore.
+import { beforeAll, describe, expect, it } from 'vitest'
+import {
+  api, check, fireEvent, mountApp, navLabels, open, openTab, payButton, problems, screen, settle, tap, topDialog, tx, waitFor, watchPage, within, latestSale,
+} from './ui_helpers'
+import { addPeriod, generateKeyPair, signLicence, today, type Licence } from '../src/lib/licence'
+import { DEMO_PRIVATE_JWK } from '../src/lib/licenceDemoKey'
+import { runtime } from '../src/lib/local/runtime'
+
+const DAY = 86_400_000
+const day = (offset: number) => today(new Date(Date.now() + offset * DAY))
+const SHOP = 'Épicerie Atlas'
+const shop = () => runtime.shop!
+
+const licence = (over: Partial<Licence> = {}): Licence => ({
+  v: 1, id: 'HRI-2026-0100', client: SHOP, kind: 'yearly', issued: day(0), until: addPeriod(day(0), 'yearly'),
+  grace: 7, tills: 1, modules: ['credit', 'stock', 'reports', 'backup'], device: null, service_until: null, ...over,
+})
+
+/** The input inside the form field whose label starts with this text. */
+function field(label: string, root: HTMLElement = document.body): HTMLInputElement {
+  const span = [...root.querySelectorAll('label > span')].find((s) => s.textContent === label)
+  const input = span?.closest('label')?.querySelector('input')
+  if (!input) throw new Error(`no field "${label}"`)
+  return input
+}
+const type = (el: Element, value: string) => fireEvent.change(el, { target: { value } })
+const button = (name: string, root: HTMLElement = document.body) => within(root).getByRole('button', { name })
+const pressPin = (pin: string) => { for (const k of pin) fireEvent.click(screen.getByRole('button', { name: k })) }
+
+async function signInAs(name: string, pin: string) {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }, { timeout: 30_000 }))
+  pressPin(pin)
+  fireEvent.click(button(tx('local.pin_enter')))
+  await waitFor(() => expect(document.querySelector('aside nav')).not.toBeNull(), { timeout: 30_000 })
+  await settle()
+}
+async function switchPerson() {
+  fireEvent.click(within(document.querySelector('aside') as HTMLElement).getByText(tx('local.switch_person')))
+  await screen.findByText(tx('local.who_title'), {}, { timeout: 30_000 })
+}
+
+watchPage()
+beforeAll(async () => {
+  ;(globalThis as { __HRI_CONFIG__?: unknown }).__HRI_CONFIG__ = { mode: 'local', storage: 'memory', trialDays: 14, seller: { name: 'HRI Distribution', phone: '0522 00 00 00' } }
+  mountApp()
+  await screen.findByText(tx('local.welcome_title'), {}, { timeout: 120_000 })
+}, 180_000)
+
+describe('first start on a new computer', () => {
+  it('welcomes in three languages and creates the shop with its owner and a trial', async () => {
+    expect(document.body.textContent).toContain('مرحبا بكم')
+    expect(screen.getByRole('button', { name: tx('local.welcome_demo') })).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: tx('local.welcome_create') })[0])
+    await screen.findByText(tx('local.create_sub', { n: 14 }))
+    type(field(tx('onboard.shop_name')), SHOP)
+    type(field(tx('common.city')), 'Agadir')
+    type(field(tx('onboard.your_name')), 'Youssef Alaoui')
+    type(field(tx('local.pin')), '1234')
+    type(field(tx('local.pin_again')), '1243')
+    expect(screen.getByText(tx('local.pin_mismatch'))).toBeTruthy()
+    expect((button(tx('local.create_go')) as HTMLButtonElement).disabled).toBe(true)
+    type(field(tx('local.pin_again')), '1234')
+    fireEvent.click(button(tx('local.create_go')))
+    await waitFor(() => expect(document.querySelector('aside nav')).not.toBeNull(), { timeout: 60_000 })
+    await settle()
+    check('owner after the first start')
+    const ctx = await api('my_context')
+    expect(ctx.memberships[0].org_name).toBe(SHOP)
+    expect(ctx.memberships[0].licence.state).toBe('trial')
+    expect(document.body.textContent).toContain(tx('local.switch_person'))
+  })
+
+  it('makes the first sale by clicking', async () => {
+    await api('upsert_product', { p_org: shop().org, p_product: { name: 'Thé vert 200 g', price_detail: 12, track_stock: false } })
+    await open('till')
+    fireEvent.click(await screen.findByRole('button', { name: tx('till.open') }))
+    await screen.findByText('Thé vert 200 g', { exact: false }, { timeout: 30_000 })
+    await settle()
+    tap('Thé vert 200 g')
+    tap('Thé vert 200 g')
+    fireEvent.click(payButton())
+    fireEvent.click(within(topDialog()).getByRole('button', { name: tx('pay.confirm') }))
+    await screen.findByRole('button', { name: tx('till.next_customer') }, { timeout: 30_000 })
+    expect(Number((await latestSale()).total)).toBe(24)
+    fireEvent.click(screen.getByRole('button', { name: tx('till.next_customer') }))
+    await settle()
+    expect(problems).toEqual([])
+  })
+})
+
+describe('people and PINs', () => {
+  it('adds a caissier by name, role and PIN, with no e-mail', async () => {
+    await open('team')
+    fireEvent.click(button(tx('local.add_person')))
+    const d = topDialog()
+    type(field(tx('local.person_name'), d), 'Karima Idrissi')
+    type(field(tx('local.pin'), d), '2468')
+    type(field(tx('local.pin_again'), d), '2468')
+    fireEvent.click(button(tx('local.add_person_go'), d))
+    await screen.findByText('Karima Idrissi', {}, { timeout: 30_000 })
+    await settle()
+    check('team with a new person')
+    expect(screen.getByText(tx('local.idle_title'))).toBeTruthy()
+  })
+
+  it('switches person in one tap, refuses a wrong PIN and lets the right one in', async () => {
+    await switchPerson()
+    fireEvent.click(await screen.findByRole('button', { name: /Karima Idrissi/ }))
+    pressPin('1111')
+    fireEvent.click(button(tx('local.pin_enter')))
+    await screen.findByText(tx('local.pin_wrong', { n: 4 }))
+    pressPin('2468')
+    fireEvent.click(button(tx('local.pin_enter')))
+    await waitFor(() => expect(document.querySelector('aside nav')).not.toBeNull(), { timeout: 30_000 })
+    await settle()
+    expect(navLabels()).toContain(tx('nav.till'))
+    expect(navLabels()).not.toContain(tx('nav.settings'))
+    check('caissier')
+    await switchPerson()
+    await signInAs('Youssef Alaoui', '1234')
+  })
+})
+
+describe('licence codes', () => {
+  it('shows the trial, this computer’s code, the seller and the demonstration key warning', async () => {
+    await open('settings')
+    await openTab(tx('settings.tab_licence'))
+    expect(screen.getAllByText(tx('local.state_trial')).length).toBeGreaterThan(0)
+    expect(screen.getByText(shop().device)).toBeTruthy()
+    expect(screen.getByText('HRI Distribution')).toBeTruthy()
+    expect(screen.getByText(tx('local.demo_key'))).toBeTruthy()
+    check('licence tab')
+  })
+
+  it('refuses a malformed, a forged and another computer’s code with a clear sentence', async () => {
+    const box = screen.getByRole('textbox', { name: tx('local.code_title') })
+    const tryCode = async (code: string, problem: string) => {
+      type(box, code)
+      fireEvent.click(button(tx('local.code_apply')))
+      await screen.findByText(tx(`local.code_${problem}`), {}, { timeout: 30_000 })
+    }
+    await tryCode('HRI1.pas-un-code', 'format')
+    const other = await generateKeyPair()
+    await tryCode(await signLicence(licence(), other.privateJwk), 'signature')
+    await tryCode(await signLicence(licence({ device: 'ZZZZ-ZZZZ' }), DEMO_PRIVATE_JWK), 'device')
+    expect((await api('my_context')).memberships[0].licence.state).toBe('trial')
+  })
+
+  it('applies a good code at once: the parts change the menu, and a near end shows the bar', async () => {
+    expect(navLabels()).toContain(tx('nav.purchases'))
+    const box = screen.getByRole('textbox', { name: tx('local.code_title') })
+    type(box, await signLicence(licence({ until: day(5), device: shop().device }), DEMO_PRIVATE_JWK))
+    fireEvent.click(button(tx('local.code_apply')))
+    await screen.findByText(tx('local.state_ok'), {}, { timeout: 30_000 })
+    await settle()
+    expect(navLabels()).not.toContain(tx('nav.purchases'))
+    expect(navLabels()).not.toContain(tx('nav.staff'))
+    expect(navLabels()).toContain(tx('nav.customers'))
+    expect([...document.querySelectorAll('[role=status]')].some((b) => b.textContent?.startsWith(tx('local.bar_paid', { n: 5, date: '' }).split('(')[0].trim()))).toBe(true)
+    expect(screen.getByRole('button', { name: tx('local.bar_open_licence') })).toBeTruthy()
+    check('licence applied')
+  })
+
+  it('shows the days of grace, and the way to the licence tab from the bar', async () => {
+    const box = screen.getByRole('textbox', { name: tx('local.code_title') })
+    type(box, await signLicence(licence({ kind: 'monthly', until: day(-3) }), DEMO_PRIVATE_JWK))
+    fireEvent.click(button(tx('local.code_apply')))
+    await screen.findByText(tx('local.state_grace'), {}, { timeout: 30_000 })
+    await settle()
+    expect([...document.querySelectorAll('[role=status]')].some((b) => b.textContent?.startsWith(tx('local.bar_grace', { n: 4 }).split(':')[0]))).toBe(true)
+    await open('dashboard')
+    fireEvent.click(screen.getByRole('button', { name: tx('local.bar_open_licence') }))
+    await settle()
+    expect(screen.getByRole('textbox', { name: tx('local.code_title') })).toBeTruthy()
+  })
+})
+
+describe('backups', () => {
+  it('backs up, then a restore brings back the same counts', async () => {
+    await openTab(tx('settings.tab_backup'))
+    check('backup tab')
+    let saved = ''
+    ;(window as any).showSaveFilePicker = async () => ({ createWritable: async () => ({ write: async (d: string) => { saved = d }, close: async () => {} }) })
+    fireEvent.click(button(tx('local.backup_now')))
+    await screen.findByText(tx('local.backup_saved'), {}, { timeout: 60_000 })
+    const label = JSON.parse(saved)
+    expect(label.shop.name).toBe(SHOP)
+    expect(label.counts.sales).toBe(1)
+    expect(shop().summary!.last_backup?.kind).toBe('manual')
+
+    await api('upsert_customer', { p_org: shop().org, p_customer: { name: 'Hamid Berrada' } })
+    await shop().refresh()
+    expect(shop().summary!.counts.customers).toBe(label.counts.customers + 1)
+
+    const input = document.querySelector<HTMLInputElement>('main input[type=file]')!
+    fireEvent.change(input, { target: { files: [new File([saved], 'atlas.hribak')] } })
+    const d = await waitFor(() => { const x = topDialog(); if (!x?.textContent?.includes(SHOP)) throw new Error('label not shown yet'); return x })
+    expect(d.textContent).toContain(tx('local.count_sales', { n: 1 }))
+    const go = button(tx('local.restore_go'), d) as HTMLButtonElement
+    expect(go.disabled).toBe(true)
+    type(field(tx('local.restore_confirm', { name: SHOP }), d), SHOP.toUpperCase())
+    fireEvent.click(go)
+    await screen.findByText(tx('local.who_title'), {}, { timeout: 120_000 })
+    expect(shop().summary!.counts).toEqual(label.counts)
+    await signInAs('Youssef Alaoui', '1234')
+    expect((await api('my_context')).memberships[0].licence.state).toBe('grace')
+    expect(problems).toEqual([])
+  }, 240_000)
+})
