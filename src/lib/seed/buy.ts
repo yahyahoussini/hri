@@ -12,7 +12,7 @@ export async function seedBuy(ctx: SeedCtx): Promise<void> {
     const [{ t0 }] = await q<{ t0: string }>('select clock_timestamp()::text as t0')
     await play()
     const at = `((date_trunc('day', now() at time zone o.timezone) - make_interval(days => $2) + make_interval(hours => $3)) at time zone o.timezone)`
-    for (const table of ['purchases', 'supplier_ledger', 'stock_movements', 'supplier_payments', 'supplier_returns', 'supplier_allocations', 'cheques'])
+    for (const table of ['purchases', 'supplier_ledger', 'stock_movements', 'supplier_payments', 'supplier_returns', 'supplier_allocations', 'cheques', 'supplier_credits'])
       await q(`update hri.${table} x set created_at = ${at} from hri.organizations o where o.id = x.org_id and x.org_id = $1 and x.created_at >= $4::timestamptz`, [org, daysAgo, hour, t0])
   }
   const receive = (payload: Record<string, unknown>) =>
@@ -61,4 +61,8 @@ export async function seedBuy(ctx: SeedCtx): Promise<void> {
   await step(3, 17, () => gerant('pay_supplier', { p_org: org, p_payment: {
     client_uuid: newId(), supplier_id: suppliers.central, amount: 1500, method: 'cheque', note: 'Acompte sur BL-2041',
     cheque: { number: '0081452', bank: 'BMCE Bank of Africa', due_date: dateIn(10) } } }))
+
+  // The oil mill's year-end rebate, kept to be used at the next payment.
+  await step(2, 15, () => gerant('add_supplier_credit', { p_org: org, p_credit: {
+    client_uuid: newId(), supplier_id: huilerie, amount: 350, reason: 'rebate', doc_no: 'AV-2026-07', note: 'Remise de fin d’année', apply: 'keep' } }))
 }

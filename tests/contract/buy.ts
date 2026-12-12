@@ -7,7 +7,8 @@ export const families: Record<string, string[]> = {
   'purchases.refund_': ['cash_till', 'cash', 'transfer'],
   'purchases.kind_': ['cheque', 'effet'],
   'purchases.cheque_status_': ['holding', 'cleared', 'bounced', 'cancelled'],
-  'purchases.entry_': ['opening', 'purchase', 'payment', 'return', 'cheque_bounced', 'adjustment'],
+  'purchases.entry_': ['opening', 'purchase', 'payment', 'return', 'cheque_bounced', 'adjustment', 'credit_note'],
+  'purchases.credit_reason_': ['rebate', 'price', 'damaged', 'other'],
   'purchases.cheque_marked_': ['cleared', 'bounced', 'cancelled'],
   'audit.': ['cheque.cancelled'],
 }

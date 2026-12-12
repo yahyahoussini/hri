@@ -5,7 +5,7 @@
 // prices offered when a cost rises, saved only when ticked.
 import { beforeAll, describe, expect, it } from 'vitest'
 import { act } from 'react'
-import { api, check, closeDialogs, enterAs, fireEvent, mountApp, open, org, screen, settle, sleep, topDialog, tx, typeInto, waitFor, watchPage, within } from './ui_helpers'
+import { api, check, closeDialogs, enterAs, fireEvent, mountApp, open, openTab, org, screen, settle, sleep, topDialog, tx, typeInto, waitFor, watchPage, within } from './ui_helpers'
 import { paperTotals } from '../src/screens/purchases/shared'
 
 watchPage()
@@ -112,4 +112,46 @@ describe('a delivery as the paper has it', () => {
     expect(topDialog().textContent).toContain(tx('purchases.free_line', { qty: '' }).split(' ')[0])
     await closeDialogs()
   }, 60_000)
+})
+
+describe('credit notes', () => {
+  it('records a credit note kept for later, then uses it when paying', async () => {
+    await openTab(tx('purchases.tab_suppliers'))
+    const atlas = (await api('list_suppliers', { p_org: org() })).find((x: any) => x.name === 'Distribution Atlas')
+    fireEvent.click(within(document.querySelector('main') as HTMLElement).getByText('Distribution Atlas').closest('tr') as HTMLElement)
+    await waitFor(() => expect(within(topDialog()).getByRole('button', { name: tx('purchases.credit_add') })).toBeTruthy(), { timeout: 30_000 })
+    fireEvent.click(within(topDialog()).getByRole('button', { name: tx('purchases.credit_add') }))
+    await settle()
+    let d = topDialog()
+    typeInto(within(d).getByLabelText(tx('common.amount')), '40')
+    fireEvent.change(selectWith(d, 'price'), { target: { value: 'price' } })
+    typeInto(within(d).getByLabelText(tx('purchases.credit_doc')), 'AV-UI-1')
+    fireEvent.click(within(d).getByRole('tab', { name: tx('purchases.credit_keep') }))
+    check('credit note form')
+    fireEvent.click(within(d).getByRole('button', { name: tx('purchases.credit_confirm') }))
+    await waitFor(() => expect(topDialog().querySelector('[data-credit-left]')).not.toBeNull(), { timeout: 30_000 })
+    d = topDialog()
+    expect(d.textContent).toContain(tx('purchases.entry_credit_note'))
+    expect(d.textContent).toContain(tx('purchases.credit_reason_price'))
+    const st = await api('supplier_statement', { p_org: org(), p_supplier: atlas.id })
+    expect(Number(st.supplier.balance)).toBeCloseTo(Number(atlas.balance) - 40, 2)
+    expect(st.credit_left).toBe(40)
+
+    fireEvent.click(within(d).getByRole('button', { name: tx('purchases.pay') }))
+    await settle()
+    d = topDialog()
+    // The credit waiting is used first, unless the reader switches it off.
+    await waitFor(() => expect(d.querySelector('[role=switch][aria-checked=true]')).not.toBeNull(), { timeout: 30_000 })
+    typeInto(within(d).getByLabelText(new RegExp(`^${tx('common.amount')}`)), '10')
+    fireEvent.change(selectWith(d, 'transfer'), { target: { value: 'transfer' } })
+    fireEvent.click(within(d).getByRole('button', { name: tx('purchases.pay_confirm') }))
+    await waitFor(() => expect(within(topDialog()).queryByText(tx('purchases.went_on'))).not.toBeNull(), { timeout: 30_000 })
+    expect(topDialog().textContent!.replace(/\s/g, '')).toContain(tx('purchases.credit_used', { amount: '40,00' }).replace(/\s/g, '').slice(0, 5))
+    fireEvent.click(within(topDialog()).getByRole('button', { name: tx('common.done') }))
+    await settle()
+    const after = await api('supplier_statement', { p_org: org(), p_supplier: atlas.id })
+    expect(after.credit_left).toBe(0)
+    expect(Number(after.supplier.balance)).toBeCloseTo(Number(atlas.balance) - 50, 2)
+    await closeDialogs()
+  }, 120_000)
 })
