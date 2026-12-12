@@ -261,4 +261,5 @@ export const TILLX: Record<string, Row> = {
   'till.qty_typed': ['Quantité : Entrée pour la ligne choisie, * puis l’article pour l’ajouter', 'الكمية: Entrée للسطر المختار، * ثم السلعة لإضافتها', 'Quantity: Enter for the selected line, * then the article to add it'],
   'till.qty_times': ['Le prochain article entre × {n} : scannez-le ou touchez-le', 'السلعة التالية تُضاف بكمية {n}: امسحها أو المسها', 'The next article goes in × {n}: scan it or tap it'],
   'till.keys_hint': ['12* puis l’article : 12 d’un coup · un nombre puis Entrée : quantité de la ligne · ↑ ↓ · Suppr', '12* ثم السلعة: 12 دفعة واحدة · رقم ثم Entrée: كمية السطر · ↑ ↓ · Suppr', '12* then the article: 12 at once · a number then Enter: the line’s quantity · ↑ ↓ · Del'],
+  'till.line_level': ['Niveau de prix de la ligne', 'مستوى ثمن هذا السطر', 'Price level of the line'],
 }

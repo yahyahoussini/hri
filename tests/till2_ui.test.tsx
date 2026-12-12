@@ -318,3 +318,53 @@ describe('fast quantities on a long ticket', () => {
     expect(problems).toEqual([])
   })
 })
+
+describe('a price level per line', () => {
+  const levelBox = (i: number) => ticketLines()[i].querySelector<HTMLSelectElement>('select')
+
+  it('is not offered to a caissier', async () => {
+    await enterAs('caissier')
+    await open('till')
+    tap('Sucre pain 2 kg')
+    expect(levelBox(0)).toBeNull()
+    emptyTicket()
+    await settle()
+  })
+
+  it('gives a walk-in the gros price on the cartons only', async () => {
+    await enterAs('owner')
+    await open('till')
+    tap('Sucre pain 2 kg')
+    tap('Huile de table 1 L')
+    expect(levelBox(0)!.value).toBe('detail')
+    fireEvent.change(levelBox(0)!, { target: { value: 'gros' } })
+    expect(lineText()[0]).toContain('13,00')                               // gros price of the sugar
+    expect(lineText()[1]).toContain('19,00')                               // the oil stays at the detail price
+    check('till, line level')
+    await pay()
+    const sale = await api('get_sale', { p_org: org(), p_sale_id: (await latestSale()).id })
+    expect(sale.lines.map((l: any) => [Number(l.unit_price), Number(l.list_price)])).toEqual([[13, 13], [19, 19]])
+    expect(Number(sale.total)).toBe(32)
+  })
+
+  it('keeps a price edited by hand when the customer is chosen afterwards, still marked as edited', async () => {
+    tap('Sucre pain 2 kg')
+    tap('Huile de table 1 L')
+    const price = [...ticketLines()[1].querySelectorAll('button')].find((b) => b.className.includes('underline'))!
+    fireEvent.click(price)
+    const edit = ticketLines()[1].querySelector<HTMLInputElement>('input.w-24')!
+    typeInto(edit, '17,5')
+    fireEvent.keyDown(edit, { key: 'Enter' })
+    await settle()
+    fireEvent.click(screen.getByText(tx('till.pick_customer')))
+    await settle()
+    fireEvent.click(within(topDialog()).getByText('Supérette Anfa'))           // a gros customer
+    await settle()
+    expect(lineText()[0]).toContain('13,00')                               // the sugar follows the customer
+    expect(lineText()[1]).toContain('17,50')                               // the oil keeps its price…
+    expect(lineText()[1]).toContain(tx('till.price_changed'))               // …marked as changed
+    emptyTicket()
+    await settle()
+    expect(problems).toEqual([])
+  })
+})

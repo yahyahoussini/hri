@@ -227,6 +227,21 @@ function Selling() {
     setSelected(key)
   }
   const canMisc = s.can('sales.misc_line')
+  // A price level for one line (gros on the cartons of a walk-in): for those who set price levels, or who may
+  // change a price; the back end decides again at the sale.
+  const canLevel = s.can('customers.manage') || s.can('sales.price_override')
+  const setLineLevel = (k: string, lvl: Level) => {
+    setLines((cur) => {
+      const l = cur.find((x) => x.key === k)
+      if (!l || !l.product) return cur
+      const own = lvl === level ? null : lvl
+      const nk = lineKey(l.product, l.pack, own)
+      const twin = cur.find((x) => x.key === nk && x.key !== k)
+      if (twin) return cur.filter((x) => x.key !== k).map((x) => x.key === nk ? { ...x, qty: r2(x.qty + l.qty) } : x)
+      return cur.map((x) => x.key === k ? { ...x, key: nk, level: own } : x)
+    })
+    setSelected(lineKey(lines.find((x) => x.key === k)!.product!, lines.find((x) => x.key === k)!.pack, lvl === level ? null : lvl))
+  }
   // A loose product sold by weight asks for the kilos; everything else goes in one at a time,
   // or as many as were typed before it ("12*").
   const add = (product: CatalogProduct, pack: Pack | null = null) => {
@@ -497,7 +512,15 @@ function Selling() {
                             {l.misc && <span className="ms-1.5 rounded-full bg-warn-tint px-1.5 py-px text-[10.5px] font-bold text-warn">{t('till.misc_badge')}</span>}
                           </div>
                           {l.misc ? <div className="num mt-0.5 text-[12.5px] text-body">{money(l.misc.price, false)}</div>
-                            : <PriceEdit value={priceOf(l)} list={listPrice(l)} onChange={(v) => setLines((cur) => cur.map((x) => x.key === l.key ? { ...x, price: v } : x))} />}
+                            : <div className="flex flex-wrap items-center gap-2">
+                                <PriceEdit value={priceOf(l)} list={listPrice(l)} onChange={(v) => setLines((cur) => cur.map((x) => x.key === l.key ? { ...x, price: v } : x))} />
+                                {canLevel ? (
+                                  <select aria-label={t('till.line_level')} value={levelOf(l)} onClick={(e) => e.stopPropagation()} onChange={(e) => setLineLevel(l.key, e.target.value as Level)}
+                                    className={cx('mt-0.5 h-7 rounded-[7px] border px-1.5 text-[12px] font-bold outline-none', l.level ? 'border-brand bg-brand-tint text-brand' : 'border-line bg-white text-body')}>
+                                    {(['detail', 'demi_gros', 'gros'] as Level[]).map((v) => <option key={v} value={v}>{t(`level.${v}`)}</option>)}
+                                  </select>
+                                ) : l.level ? <span className="mt-0.5"><Badge tone="brand">{t(`level.${l.level}`)}</Badge></span> : null}
+                              </div>}
                           {(() => { const c = costOf(l); return c !== null && priceOf(l) < c && (
                             <div className="mt-1"><Badge tone="bad">{t('till.below_cost', { cost: money(c) })}</Badge></div>
                           ) })()}
@@ -568,7 +591,7 @@ function Selling() {
         </div>
       )}
 
-      {modal === 'customer' && <CustomerPicker onClose={() => setModal(null)} onPick={(c) => { setCustomer(c); setLines((cur) => cur.map((l) => ({ ...l, price: null }))); setModal(null) }} />}
+      {modal === 'customer' && <CustomerPicker onClose={() => setModal(null)} onPick={(c) => { setCustomer(c); setModal(null) }} />}
       {modal === 'pay' && <PayModal total={total} customer={customer} busy={busy} refRequired={prefs.cardRefRequired} onClose={() => setModal(null)} onPay={pay} />}
       {modal === 'hold' && <HoldDialog suggestion={customer?.name ?? ''} lines={lines.length} total={total} busy={busy} onClose={() => setModal(null)} onHold={hold} />}
       {modal === 'held' && <HeldList registerId={reg.id} canTake={lines.length === 0} onClose={() => setModal(null)} onTake={take} onChanged={held.reload} />}
