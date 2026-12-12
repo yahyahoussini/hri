@@ -180,7 +180,8 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
   }
   const d = num(f.price_detail), dg = num(f.price_demi_gros), g = num(f.price_gros)
   const order = d !== null && ((dg !== null && dg > d) || (g !== null && g > (dg ?? d)))
-  const wrongCheck = codes.find((c) => codeKind(c) === 'wrong_check')
+  // Only a code entered now is questioned: one already saved is what the product carries.
+  const wrongCheck = codes.find((c) => codeKind(c) === 'wrong_check' && !(product.barcodes ?? []).includes(c))
 
   const save = () => run(async () => {
     if ([f.price_detail, f.price_demi_gros, f.price_gros, f.cost_price, f.min_stock, f.vat, ...Object.values(opening),

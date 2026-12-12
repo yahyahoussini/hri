@@ -1,6 +1,6 @@
 // Stock and products: what is on the shelves and in the depot, the product list with its three
 // prices, counting, labels, imports and the trail of every movement.
-// With the stock part switched off for a shop, only the products, their labels and the tools remain.
+// With the stock part switched off for a shop, only the product list remains.
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, Boxes, History, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
@@ -27,8 +27,8 @@ export default function Stock() {
     { value: 'products', label: t('stock.tab_products') },
     ...(stockOn && s.can('stock.count') ? [{ value: 'count' as Tab, label: t('stock.tab_count') }] : []),
     ...(stockOn && s.can('stock.view') ? [{ value: 'moves' as Tab, label: t('stock.tab_moves') }] : []),
-    { value: 'labels', label: t('stock.tab_labels') },
-    ...(canManage ? [{ value: 'tools' as Tab, label: t('stock.tab_tools') }] : []),
+    ...(stockOn ? [{ value: 'labels' as Tab, label: t('stock.tab_labels') }] : []),
+    ...(stockOn && canManage ? [{ value: 'tools' as Tab, label: t('stock.tab_tools') }] : []),
   ]
   const [tab, setTab] = useState<Tab>(tabs[0].value)
   const [form, setForm] = useState<null | { product: any; startCode?: string }>(null)
@@ -64,7 +64,7 @@ export default function Stock() {
   return (
     <div>
       <PageHead kicker={t('stock.kicker')} title={t('nav.stock')} sub={stockOn ? t('stock.sub') : t('stock.sub_products')}
-        actions={<div className="max-w-full overflow-x-auto"><Seg value={tab} onChange={setTab} options={tabs} /></div>} />
+        actions={tabs.length > 1 ? <div className="max-w-full overflow-x-auto"><Seg value={tab} onChange={setTab} options={tabs} /></div> : undefined} />
       {tab === 'levels' && <Levels reloadKey={reloadKey} onNew={() => setForm({ product: {} })} />}
       {tab === 'products' && <ProductsTab reloadKey={reloadKey} />}
       {tab === 'count' && <CountTab />}
