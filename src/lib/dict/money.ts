@@ -14,8 +14,6 @@ export const MONEY: Record<string, Row> = {
   'cash.money_out': ['Sorties pour charges', 'المصاريف المؤداة من الصندوق', 'Paid out for charges'],
   'z.salaries': ['Avances et salaires', 'التسبيقات والأجور', 'Advances and wages'],
   // Count forms for two sentences of the till-days and customers screens (their base text is in screens.ts).
-  'cheques.in_drawer_sub.one': ['1 chèque à remettre', 'شيك واحد للإيداع', '1 cheque to deposit'],
-  'cheques.in_drawer_sub.two': ['2 chèques à remettre', 'شيكان للإيداع', '2 cheques to deposit'],
   'customers.of_n.one': ['sur 1 client', 'من أصل زبون واحد', 'out of 1 customer'],
   'customers.of_n.two': ['sur 2 clients', 'من أصل زبونين', 'out of 2 customers'],
   'customers.of_n.few': ['sur {n} clients', 'من أصل {n} زبناء', 'out of {n} customers'],
@@ -264,4 +262,15 @@ export const MONEY: Record<string, Row> = {
   'audit.staff.entry_cancelled': ['Ligne du personnel annulée', 'إلغاء سطر للمستخدمين', 'Staff line cancelled'],
   'audit.salary.paid': ['Salaire payé', 'أداء أجرة', 'Wage paid'],
   'audit.salary.reopened': ['Mois de salaire rouvert', 'إعادة فتح شهر الأجرة', 'Wage month reopened'],
+
+  // ── Round 3: the drawer holds cheques and bills of exchange (effets, LCN) alike. These replace the
+  //    texts of the same keys in screens.ts (this file is read after it).
+  'cash.tab_cheques': ['Chèques et effets', 'الشيكات والكمبيالات', 'Cheques and bills'],
+  'cheques.in_drawer': ['Chèques et effets en portefeuille', 'شيكات وكمبيالات في الحافظة', 'Cheques and bills in hand'],
+  'cheques.in_drawer_sub': ['{n} chèques et effets à remettre', 'العدد للإيداع: {n}', '{n} cheques and bills to deposit'],
+  'cheques.in_drawer_sub.one': ['1 chèque ou effet à remettre', 'ورقة واحدة للإيداع', '1 cheque or bill to deposit'],
+  'cheques.in_drawer_sub.two': ['2 chèques ou effets à remettre', 'ورقتان للإيداع', '2 cheques or bills to deposit'],
+  'cheques.in_drawer_sub.few': ['{n} chèques et effets à remettre', '{n} أوراق للإيداع', '{n} cheques and bills to deposit'],
+  'cheques.none': ['Aucun chèque ni effet ici', 'لا توجد شيكات ولا كمبيالات هنا', 'No cheques or bills here'],
+  'cash3.number': ['N°', 'الرقم', 'No.'],
 }
