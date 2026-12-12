@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createEvent } from '@testing-library/react'
 import {
-  api, check, dialogs, enterAs, fireEvent, latestSale, mountApp, open, org, payButton, problems, screen, settle, sleep, tap, topDialog, tx, typeInto,
+  api, check, closeDialogs, dialogs, enterAs, fireEvent, latestSale, mountApp, open, org, payButton, problems, screen, settle, sleep, tap, topDialog, tx, typeInto,
   waitFor, watchPage, within,
 } from './ui_helpers'
 
@@ -212,6 +212,109 @@ describe('a product that is not in the system, customer waiting', () => {
     typeInto(d.querySelector('td input')!, '1')
     fireEvent.click(within(topDialog()).getByRole('button', { name: tx('tickets.return_confirm') }))
     await waitFor(async () => expect(Number((await api('get_sale', { p_org: org(), p_sale_id: target.id })).lines[0].returned_qty)).toBe(1), { timeout: 30_000 })
+    await closeDialogs()
+    expect(problems).toEqual([])
+  })
+})
+
+describe('fast quantities on a long ticket', () => {
+  const SUGAR = '6111000000014'
+  // A person types: each key carries a time well apart from the one before (a scanner's are 8 ms apart).
+  let clock = 0
+  const typeKeys = (text: string | string[]) => {
+    clock = Math.max(clock, createEvent.keyDown(document.body, { key: 'Shift' }).timeStamp) + 1000
+    for (const k of Array.isArray(text) ? text : [...text]) {
+      const e = createEvent.keyDown(document.body, { key: k })
+      Object.defineProperty(e, 'timeStamp', { value: (clock += 150) })
+      fireEvent(document.body, e)
+    }
+  }
+  const enter = () => typeKeys(['Enter'])
+  const selectedIndex = () => ticketLines().findIndex((li) => li.getAttribute('aria-selected') === 'true')
+
+  it('adds 12 of the next article after 12*, scanned or tapped, and from the search box with 3x', async () => {
+    await open('till')
+    expect(lineText()).toHaveLength(0)
+    typeKeys('12*')
+    await sleep(100)
+    expect(document.querySelector('[data-testid=qty-keys]')!.textContent).toContain('12')
+    await sleep(300)                                                        // a person, then the scanner
+    scan(SUGAR)
+    await sleep(100)
+    expect(qtyOf(0).value).toBe('12')
+    expect(document.querySelector('[data-testid=qty-keys]')).toBeNull()
+    typeKeys('6x')
+    tap('Huile de table 1 L')
+    expect(qtyOf(1).value).toBe('6')
+    const search = screen.getByPlaceholderText(tx('till.search'))
+    typeInto(search, '3×')
+    expect((search as HTMLInputElement).value).toBe('')
+    tap('Thé vert 200 g')
+    expect(qtyOf(2).value).toBe('3')
+    expect(selectedIndex()).toBe(2)                                        // the last line added is in hand
+    check('till, fast quantities')
+  })
+
+  it('sets the quantity of the line in hand with a number and Enter, moves with the arrows, removes with Delete', async () => {
+    key('ArrowUp')
+    expect(selectedIndex()).toBe(1)
+    typeKeys('24')
+    await sleep(100)
+    expect(document.querySelector('[data-testid=qty-keys]')!.textContent).toContain('24')
+    enter()
+    await sleep(20)
+    expect(qtyOf(1).value).toBe('24')
+    key('+')
+    expect(qtyOf(1).value).toBe('25')
+    key('-')
+    key('-')
+    expect(qtyOf(1).value).toBe('23')
+    key('ArrowUp')
+    key('ArrowUp')                                                          // stays on the first line
+    expect(selectedIndex()).toBe(0)
+    key('ArrowDown')
+    key('Delete')
+    expect(lineText()).toHaveLength(2)
+    expect(lineText().join()).not.toContain('Huile de table 1 L')
+    // In the search box, a number and Enter does the same.
+    key('ArrowUp')
+    const search = screen.getByPlaceholderText(tx('till.search'))
+    typeInto(search, '7')
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(qtyOf(0).value).toBe('7')
+  })
+
+  it('never takes keys from a field the person types in, nor a scanner’s digits', async () => {
+    const before = lineText().length
+    const discount = document.querySelector<HTMLInputElement>('main input[placeholder="0"]')!
+    for (const k of '50') fireEvent.keyDown(discount, { key: k })
+    fireEvent.keyDown(discount, { key: 'Delete' })
+    await sleep(300)
+    expect(document.querySelector('[data-testid=qty-keys]')).toBeNull()
+    expect(lineText()).toHaveLength(before)
+    scan(SUGAR)                                                             // a scan is one more, not a quantity
+    await sleep(100)
+    expect(qtyOf(0).value).toBe('8')
+    expect(document.querySelector('[data-testid=qty-keys]')).toBeNull()
+    emptyTicket()
+    await settle()
+  })
+
+  it('keeps decimal quantities for goods sold by weight', async () => {
+    tap('Pois chiches (vrac)')
+    await settle()
+    typeInto(within(topDialog()).getByPlaceholderText('0,000'), '1')
+    fireEvent.keyDown(within(topDialog()).getByPlaceholderText('0,000'), { key: 'Enter' })
+    await settle()
+    typeKeys('2,5')
+    enter()
+    expect(qtyOf(0).value).toBe('2.5')
+    typeKeys('1,250*')
+    tap('Pois chiches (vrac)')                                              // no scale window: the weight was typed
+    expect(dialogs()).toHaveLength(0)
+    expect(qtyOf(0).value).toBe('3.75')
+    emptyTicket()
+    await settle()
     expect(problems).toEqual([])
   })
 })

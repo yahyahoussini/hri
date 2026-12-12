@@ -25,6 +25,7 @@ import { useKeys } from './till/keys'
 import { Keycap, PayModal, amountText, type Part } from './till/PayModal'
 import { draftKey, readDraft, writeDraft, type Draft, type DraftLine } from './till/draft'
 import { MiscDialog, QuickProduct, UnknownCode, type Misc } from './till/Misc'
+import { parseQty, parseTimes, useQtyKeys } from './till/qtyKeys'
 
 type Pack = CatalogProduct['packagings'][number]
 /** The till's product: `cost` (purchase cost per base unit) comes only to those allowed to see costs. */
@@ -226,9 +227,14 @@ function Selling() {
     setSelected(key)
   }
   const canMisc = s.can('sales.misc_line')
-  // A loose product sold by weight asks for the kilos; everything else goes in one at a time.
+  // A loose product sold by weight asks for the kilos; everything else goes in one at a time,
+  // or as many as were typed before it ("12*").
   const add = (product: CatalogProduct, pack: Pack | null = null) => {
-    if (product.sold_by_weight && !pack) setWeighing({ product, price: product.prices[level] })
+    const times = timesRef.current
+    if (times !== null) {
+      qk.setTimes(null)
+      addQty(product, pack, product.sold_by_weight && !pack ? times : Math.max(1, Math.floor(times)))
+    } else if (product.sold_by_weight && !pack) setWeighing({ product, price: product.prices[level] })
     else addQty(product, pack, 1)
   }
   const setQty = (key: string, value: number) => setLines((cur) => value <= 0 ? cur.filter((l) => l.key !== key) : cur.map((l) => l.key === key ? { ...l, qty: value } : l))
@@ -245,6 +251,7 @@ function Selling() {
   }
   // A scan anywhere on the till: a product's code adds it, a pack's code adds the pack, anything else is said.
   const onScan = (raw: string) => {
+    qk.scanned()                                           // the scan's digits were not a quantity
     const code = cleanCode(raw)
     if (!code || !catalog.data) return
     if (receipt) setReceipt(null)                          // the next customer's first article closes the last ticket
@@ -261,6 +268,9 @@ function Selling() {
     if (!code) return
     const hit = byCode(cleanCode(code))
     if (hit) { add(hit.product, hit.pack); setSearch(''); return }
+    // A number alone, with a line in hand: its quantity.
+    const n = parseQty(code)
+    if (n !== null && setSelectedQty(n)) { setSearch(''); return }
     if (shown.length === 1) { add(shown[0]); setSearch(''); return }
     if (/^\d{6,}$/.test(code)) { setUnknown(code); setSearch('') }
   }
@@ -271,6 +281,35 @@ function Selling() {
     setSelected(l.key)
     setQty(l.key, r2(l.qty + sign * (byWeight(l) ? 0.5 : 1)))
   }
+  // Fast quantities (see till/qtyKeys.ts): 12* then an article, a number then Enter, arrows, Delete.
+  const setSelectedQty = (n: number): boolean => {
+    const l = lines.find((x) => x.key === selected)
+    if (!l) return false
+    setQty(l.key, byWeight(l) || l.misc ? Math.round(n * 1000) / 1000 : Math.max(1, Math.floor(n)))
+    return true
+  }
+  const qk = useQtyKeys({
+    enabled: !receipt && !anyDialog,
+    onSetQty: setSelectedQty,
+    onMove: (step) => {
+      if (!lines.length) return
+      const i = lines.findIndex((x) => x.key === selected)
+      const next = i < 0 ? lines.length - 1 : Math.min(Math.max(i + step, 0), lines.length - 1)
+      setSelected(lines[next].key)
+    },
+    onDelete: () => {
+      const i = lines.findIndex((x) => x.key === selected)
+      if (i < 0) return
+      const rest = lines.filter((_, n) => n !== i)
+      setQty(lines[i].key, 0)
+      setSelected(rest.length ? rest[Math.min(i, rest.length - 1)].key : null)      // the next line comes in hand
+    },
+  })
+  const timesRef = useRef<number | null>(null)
+  timesRef.current = qk.times
+  useEffect(() => {
+    if (selected) document.querySelector<HTMLElement>(`[data-line="${selected}"]`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [selected])
   useKeys({
     F2: () => searchRef.current?.focus(),
     F4: () => setModal('customer'),
@@ -366,7 +405,8 @@ function Selling() {
         <div className="min-w-0">
           <div className="relative">
             <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
-            <input ref={searchRef} className="input ps-9 pe-16" placeholder={t('till.search')} value={search} data-keys="pass" onChange={(e) => setSearch(e.target.value)}
+            <input ref={searchRef} className="input ps-9 pe-16" placeholder={t('till.search')} value={search} data-keys="pass"
+              onChange={(e) => { const n = parseTimes(e.target.value); if (n !== null) { qk.setTimes(n); setSearch('') } else setSearch(e.target.value) }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.defaultPrevented) onSearchEnter() }} />
             <span className="pointer-events-none absolute end-3 top-1/2 flex -translate-y-1/2 items-center text-mute"><ScanBarcode className="h-4 w-4" /><Keycap k="F2" /></span>
           </div>
@@ -387,7 +427,7 @@ function Selling() {
                 const low = p.stock !== null && p.stock > 0 && p.stock <= p.min_stock
                 return (
                   <div key={p.id} className="group flex flex-col rounded-card border border-line bg-white p-3 text-start shadow-card transition hover:border-brand">
-                    <button type="button" className="flex-1 text-start" onClick={() => add(p)}>
+                    <button type="button" className="flex-1 text-start" onClick={(e) => { add(p); e.currentTarget.blur() }}>
                       <div className="line-clamp-2 min-h-[38px] text-[14px] font-bold leading-snug text-ink">{nm(p)}</div>
                       <div className="num mt-1.5 text-[18px] font-extrabold tracking-tight text-brand">{money(p.prices[level], false)}
                         <span className="ms-1 text-[11px] font-bold text-mute">{lang === 'ar' ? 'درهم' : 'DH'}{p.sold_by_weight ? ` / ${t('unit.kg')}` : ''}</span>
@@ -436,13 +476,20 @@ function Selling() {
                 </div>
               </div>
             )}
+            {(qk.times !== null || qk.typed !== '') && (
+              <div data-testid="qty-keys" className="flex items-center gap-2 border-b border-line bg-brand-tint/60 px-4 py-2 text-[13.5px] font-bold text-brand">
+                <span className="num rounded-btn bg-brand px-2 py-0.5 text-[16px] font-extrabold text-white" dir="ltr">{qk.typed !== '' ? qk.typed : `× ${qty(qk.times!)}`}</span>
+                <span className="min-w-0 flex-1 truncate">{qk.typed !== '' ? t('till.qty_typed') : t('till.qty_times', { n: qty(qk.times!) })}</span>
+                {qk.times !== null && qk.typed === '' && <button type="button" onClick={() => qk.setTimes(null)} className="rounded-btn p-1 hover:bg-white/60" aria-label={t('common.cancel')}><X className="h-4 w-4" /></button>}
+              </div>
+            )}
             {lines.length === 0 ? <Empty icon={<ShoppingCart className="h-5 w-5" />} title={t('till.ticket_empty')} sub={t('till.ticket_empty_sub')} /> : (
               <ul className="max-h-[46vh] divide-y divide-line overflow-y-auto">
                 {lines.map((l) => {
                   const weight = byWeight(l)
                   const step = weight ? 0.5 : 1
                   return (
-                    <li key={l.key} className={cx('px-4 py-2.5', l.key === selected && 'bg-brand-tint/40')} onClick={() => setSelected(l.key)}>
+                    <li key={l.key} data-line={l.key} aria-selected={l.key === selected} className={cx('px-4 py-2.5', l.key === selected && 'bg-brand-tint/40 shadow-[inset_3px_0_0_var(--tw-shadow-color)] shadow-brand')} onClick={() => setSelected(l.key)}>
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[14px] font-bold text-ink">
@@ -470,6 +517,7 @@ function Selling() {
                 })}
               </ul>
             )}
+            {lines.length > 1 && <div className="hidden px-4 pb-2 pt-1 text-[11.5px] text-mute lg:block">{t('till.keys_hint')}</div>}
 
             <div className="space-y-2 border-t border-line bg-panel/50 px-4 py-3">
               <div className="flex items-center justify-between gap-3 text-[13.5px] text-body">
