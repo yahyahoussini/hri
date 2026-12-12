@@ -98,13 +98,18 @@ export async function heal(db: PGlite, shipped = shippedDefinitions()): Promise<
       // shipped version's arguments are known for sure.
       for (const s of shipped.values()) {
         if (!s.types) continue
-        const versions = (await tx.query<{ oid: number; sig: string; types: string }>(
-          `select p.oid, p.oid::regprocedure::text as sig, oidvectortypes(p.proargtypes) as types
+        const versions = (await tx.query<{ oid: number; types: string }>(
+          `select p.oid, oidvectortypes(p.proargtypes) as types
              from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
             where n.nspname || '.' || p.proname = $1`, [s.name])).rows
         const want = s.types.join(', ')
         if (!versions.some((v) => v.types === want)) continue
-        for (const v of versions) if (v.types !== want) await tx.exec(`drop function ${v.sig}`)
+        for (const v of versions) {
+          if (v.types === want) continue
+          // The function is named by its number; Postgres itself writes its name back, quoted, for the drop.
+          await tx.query(`select pg_catalog.set_config('hri.guard_drop', $1::oid::regprocedure::text, true)`, [v.oid])
+          await tx.exec(`do $$ begin execute 'drop function ' || current_setting('hri.guard_drop')::regprocedure::text; end $$`)
+        }
       }
       const after = await per(tx)
       repaired = names.filter((n) => before.get(n) !== after.get(n)).sort()

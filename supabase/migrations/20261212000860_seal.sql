@@ -63,8 +63,11 @@ begin
   return new;
 end $$;
 
-drop trigger if exists audit_seal on hri.audit_log;
-create trigger audit_seal before insert on hri.audit_log for each row execute function hri.audit_seal();
+do $$
+begin
+  execute 'drop trigger if exists audit_seal on hri.audit_log';
+  execute 'create trigger audit_seal before insert on hri.audit_log for each row execute function hri.audit_seal()';
+end $$;
 
 -- The short code of the chain's end (8 characters, as XXXX-XXXX), for the day's closing report.
 -- Any later change to an earlier line changes every code after it, so a code printed on paper or sent

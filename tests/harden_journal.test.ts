@@ -94,7 +94,7 @@ describe('the chain', () => {
     await sql(db, 'update hri.audit_log set seal = null')
     expect(await check()).toMatchObject({ ok: false })
     const file = readFileSync(join(__dirname, '../supabase/migrations/20261212000860_seal.sql'), 'utf8')
-    const backfill = /do \$\$[\s\S]*?end \$\$;/.exec(file)![0]
+    const backfill = [...file.matchAll(/do \$\$[\s\S]*?end \$\$;/g)].map((m) => m[0]).find((b) => b.includes('audit_reseal'))!
     await db.exec(backfill)
     expect(await check()).toMatchObject({ ok: true })
     expect(await check(other.org)).toMatchObject({ ok: true })
