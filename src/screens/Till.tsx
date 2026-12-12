@@ -25,7 +25,7 @@ import { deviceSentence, usePaperWords } from './till/deviceText'
 import { useKeys } from './till/keys'
 import { Keycap, PayModal, amountText, type Part } from './till/PayModal'
 import { draftKey, readDraft, writeDraft, type Draft, type DraftLine } from './till/draft'
-import { MiscDialog, QuickProduct, UnknownCode, type Misc } from './till/Misc'
+import { MiscDialog, QuickProduct, UnknownCode, miscShown, type Misc } from './till/Misc'
 import { parseQty, parseTimes, useQtyKeys } from './till/qtyKeys'
 import { DeviceStatus } from '../lib/devices/status'
 
@@ -584,7 +584,7 @@ function Selling() {
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[14px] font-bold text-ink">
-                            {l.misc ? l.misc.name : `${nm(l.product!)}${l.pack ? ` · ${nm(l.pack)}` : ''}`}
+                            {l.misc ? miscShown(l.misc.name, t('till.misc')) : `${nm(l.product!)}${l.pack ? ` · ${nm(l.pack)}` : ''}`}
                             {l.misc && <span className="ms-1.5 rounded-full bg-warn-tint px-1.5 py-px text-[10.5px] font-bold text-warn">{t('till.misc_badge')}</span>}
                           </div>
                           {l.misc ? <div className="num mt-0.5 text-[12.5px] text-body">{money(l.misc.price, false)}</div>

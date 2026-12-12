@@ -202,3 +202,34 @@ describe('the Z report of the open till day', () => {
     }
   })
 })
+
+describe('a "divers" line in another language', () => {
+  it('shows the word "Divers" in the language of the screen, the shop\'s own words kept', async () => {
+    await open('till')
+    fireEvent.click(screen.getByRole('button', { name: tx('till.misc') }))
+    await settle()
+    const d = topDialog()
+    typeInto(within(d).getByPlaceholderText(tx('till.misc')), 'Bougies')
+    typeInto(within(d).getByLabelText(tx('till.misc_price')), '3')
+    fireEvent.click(within(d).getByRole('button', { name: new RegExp(tx('till.weight_add')) }))
+    await settle()
+    expect(ticketLines()[0].textContent).toContain('Divers · Bougies')
+    const aside = document.querySelector('aside') as HTMLElement
+    try {
+      for (const [l, label] of [['en', 'EN'], ['ar', 'ع']] as const) {
+        fireEvent.click(within(aside).getByRole('button', { name: label }))
+        setTestLang(l)
+        await settle()
+        expect(ticketLines()[0].textContent).toContain(`${tx('till.misc')} · Bougies`)
+        expect(ticketLines()[0].textContent).not.toContain('Divers')
+      }
+    } finally {
+      fireEvent.click(within(aside).getByRole('button', { name: 'FR' }))
+      setTestLang('fr')
+      await settle()
+    }
+    expect(ticketLines()[0].textContent).toContain('Divers · Bougies')
+    fireEvent.click(screen.getByText(tx('till.empty_ticket')))
+    await settle()
+  })
+})

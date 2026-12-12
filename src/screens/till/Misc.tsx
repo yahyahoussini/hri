@@ -7,7 +7,7 @@
 import { useRef, useState } from 'react'
 import { PackagePlus, Tag } from 'lucide-react'
 import { rpc } from '../../lib/api'
-import { useI18n } from '../../lib/i18n'
+import { translate, useI18n } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import { Button, Field, Modal, Note, useAction } from '../../ui/kit'
 import { useKeys } from './keys'
@@ -21,6 +21,20 @@ const num = (s: string) => Number(s.replace(',', '.').replace(/\s/g, ''))
 export function miscLabel(name: string, divers: string): string {
   const n = name.trim()
   return !n || n.toLowerCase() === divers.toLowerCase() ? divers : `${divers} · ${n}`
+}
+
+/**
+ * A "divers" line's name shown in the till's own language: the word "Divers" the line was given when it was
+ * entered (in whatever language the till was then) is put in today's language; the shop's own words stay.
+ */
+export function miscShown(name: string, divers: string): string {
+  for (const l of ['fr', 'ar', 'en'] as const) {
+    const w = translate(l, 'till.misc')
+    if (!w) continue
+    if (name === w) return divers
+    if (name.startsWith(`${w} · `)) return `${divers} · ${name.slice(w.length + 3)}`
+  }
+  return name
 }
 
 /** Name, price and quantity of an article "divers". */
