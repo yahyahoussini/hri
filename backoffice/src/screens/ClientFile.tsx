@@ -341,12 +341,12 @@ export function ClientFile({ id }: { id: string }) {
       <PageHead title={c.shop_name}
         sub={<span className="inline-flex flex-wrap items-center gap-2"><StateBadge state={c.state} /><TodoBadge todo={c.todo} />{c.is_demo && <Badge>{t('bo.demo.badge')}</Badge>}<span>{[c.owner_name, c.city].filter(Boolean).join(' · ')}</span></span>}
         actions={<>
-          {s.can('licences') && !c.lost_on && <Button icon={<KeyRound className="h-4 w-4" />} onClick={() => setBox('make')}>{t('bo.code.make')}</Button>}
+          {s.can('licences.sign') && !c.lost_on && <Button icon={<KeyRound className="h-4 w-4" />} onClick={() => setBox('make')}>{t('bo.code.make')}</Button>}
           {s.can('contract') && sub && !c.lost_on && <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} onClick={() => setBox('renew')}>{t('bo.renew.title')}</Button>}
           {s.can('payments') && <Button variant="secondary" onClick={() => setBox('payment')}>{t('bo.money.record')}</Button>}
         </>} />
 
-      {c.licence_status === 'outdated' && s.can('licences') && <div className="mb-3"><Note tone="warn">{t('bo.client.outdated')}</Note></div>}
+      {c.licence_status === 'outdated' && s.can('licences') && <div className="mb-3"><Note tone="warn">{t(s.can('licences.sign') ? 'bo.client.outdated' : 'bo.client.outdated_ask')}</Note></div>}
       {c.lost_on && <div className="mb-3"><Note tone="bad">{t('bo.client.lost_note', { date: date(c.lost_on), reason: c.lost_reason ?? '—' })}</Note></div>}
 
       <Tabs value={tab} onChange={setTab} options={tabs} />
@@ -413,7 +413,8 @@ export function ClientFile({ id }: { id: string }) {
               ))}
             </ul>
           )}
-          {s.can('licences') && devices.length > 0 && <div className="mt-3"><Note tone="brand">{t('bo.device.move')}</Note></div>}
+          {s.can('licences.sign') && devices.length > 0 && <div className="mt-3"><Note tone="brand">{t('bo.device.move')}</Note></div>}
+          {s.can('licences') && !s.can('licences.sign') && devices.length > 0 && <div className="mt-3"><Note tone="brand">{t('bo.code.owner_only')}</Note></div>}
         </Card>
       )}
 
@@ -462,7 +463,8 @@ export function ClientFile({ id }: { id: string }) {
 
       {tab === 'licences' && licences && (
         <Card className="p-4">
-          <SectionTitle right={!c.lost_on && <Button size="sm" icon={<KeyRound className="h-4 w-4" />} onClick={() => setBox('make')}>{t('bo.code.make')}</Button>}>{t('bo.client.tab_licences')}</SectionTitle>
+          <SectionTitle right={!c.lost_on && s.can('licences.sign') && <Button size="sm" icon={<KeyRound className="h-4 w-4" />} onClick={() => setBox('make')}>{t('bo.code.make')}</Button>}>{t('bo.client.tab_licences')}</SectionTitle>
+          {!s.can('licences.sign') && <div className="mb-2"><Note tone="brand">{t('bo.code.owner_only')}</Note></div>}
           {licences.length === 0 ? <Empty title={t('bo.licences.empty')} sub={t('bo.licences.empty_sub')} /> : (
             <ul className="divide-y divide-line">
               {licences.map((l: Row) => (
@@ -499,7 +501,7 @@ export function ClientFile({ id }: { id: string }) {
       {box === 'device' && <DeviceForm client={c} device={device} onClose={close} onSaved={saved} />}
       {box === 'payment' && <PaymentForm client={c} onClose={close} onSaved={saved} />}
       {box === 'extra' && <ExtraForm client={c} onClose={close} onSaved={saved} />}
-      {box === 'renew' && <RenewForm client={c} onClose={close} onSaved={() => { saved(); if (s.can('licences')) setBox('make') }} />}
+      {box === 'renew' && <RenewForm client={c} onClose={close} onSaved={() => { saved(); if (s.can('licences.sign')) setBox('make') }} />}
       {box === 'consent' && <ConsentForm client={c} onClose={close} onSaved={saved} />}
       {box === 'make' && <MakeCode client={c} devices={devices} onClose={close} onMade={(l) => { setBox(null); q.reload(); setCode(l) }} />}
       {box === 'import' && <BackupImport client={c} onClose={close} onDone={saved} />}

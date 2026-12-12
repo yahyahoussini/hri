@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useI18n } from '../../../src/lib/i18n'
 import { Button, Card, Field, Note } from '../../../src/ui/kit'
-import { passHash } from '../lib/pass'
+import { newSecret, passHash, weakRounds } from '../lib/pass'
 import { call } from '../lib/store'
 import { PassInput } from '../ui/bits'
 import { LangSwitch, Wordmark } from '../ui/Frame'
@@ -23,6 +23,13 @@ export function SignIn({ email: start, onIn }: { email: string; onIn: (id: strin
       const hash = await passHash(pass, salt.salt, salt.iterations)
       const r = await call<{ ok: boolean; id?: string; code?: string; left?: number; minutes?: number }>('bo_sign_in', { p_email: mail, p_hash: hash })
       if (r.ok && r.id) {
+        if (weakRounds(salt.iterations)) {
+          // Saved by an older version with fewer rounds: kept again the new, slower way (same passphrase).
+          try {
+            const secret = await newSecret(pass)
+            await call('bo_passphrase_upgrade', { p_actor: r.id, p_old_hash: hash, p_salt: secret.salt, p_iterations: secret.iterations, p_hash: secret.hash })
+          } catch { /* the next sign-in tries again */ }
+        }
         setPass('')
         await onIn(r.id, mail)
         return

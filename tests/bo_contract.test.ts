@@ -47,8 +47,17 @@ describe('the back office dictionary', () => {
 
   it('keeps no text that nothing shows', () => {
     const fams = { ...FAMILIES, 'err.': refusals }
-    const reachable = (k: string) => used.has(k) || Object.entries(fams).some(([p, codes]) => k.startsWith(p) && codes.includes(k.slice(p.length)))
+    const direct = (k: string) => used.has(k) || Object.entries(fams).some(([p, codes]) => k.startsWith(p) && codes.includes(k.slice(p.length)))
+    // A count form (`.one`, `.two`, `.few`) is shown wherever its sentence is.
+    const reachable = (k: string) => direct(k) || (/\.(one|two|few)$/.test(k) && direct(k.replace(/\.(one|two|few)$/, '')))
     expect(Object.keys(TEXTS).filter((k) => !reachable(k)).sort()).toEqual([])
+  })
+
+  it('gives every count form its plain sentence, and no "(s)" anywhere', () => {
+    const forms = Object.keys(TEXTS).filter((k) => /\.(one|two|few)$/.test(k))
+    expect(forms.length).toBeGreaterThan(10)
+    expect(forms.filter((k) => !TEXTS[k.replace(/\.(one|two|few)$/, '')])).toEqual([])
+    expect(Object.entries(TEXTS).filter(([, row]) => row.some((s) => /\(s\)|\(e\)s?\b/.test(s))).map(([k]) => k)).toEqual([])
   })
 
   it('gives three texts with the same blanks, and real Arabic', () => {
