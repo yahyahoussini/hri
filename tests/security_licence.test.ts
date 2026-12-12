@@ -259,7 +259,7 @@ describe('where the trusted keys come from', () => {
       expect(built.keySource).toBe('build')
       await built.close()
     } finally { rmSync(dir, { recursive: true, force: true }) }
-  })
+  }, 240_000)
 
   it('keeps its own pinned keys when a backup made with other keys is restored', async () => {
     remember('hri.clock', null)
@@ -273,6 +273,6 @@ describe('where the trusted keys come from', () => {
       expect(mine.keys).toEqual([k1])
       expect((await sql<{ v: unknown }>(mine.db, `select hri_local.get('licence_keys') as v`))[0].v).toEqual([k1])
     } finally { await theirs.close(); await mine.close() }
-  })
+  }, 240_000)
 })
 

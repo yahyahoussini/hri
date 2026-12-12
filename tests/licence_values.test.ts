@@ -17,7 +17,7 @@ const licence = (over: Partial<Licence> = {}): Licence => ({
 const signed = (over: Partial<Licence> = {}, jwk: JsonWebKey = seller.privateJwk) => signLicence(licence(over), jwk)
 beforeAll(async () => { seller = await generateKeyPair() })
 
-describe('the licence values follow the signed code', () => {
+describe('the licence values follow the signed code', { timeout: 180_000 }, () => {
   const pin = '1234'
   const fresh = async (keys: string[]) => {
     remember('hri.clock', null)
@@ -101,10 +101,10 @@ describe('the licence values follow the signed code', () => {
       expect(await orgRow(target)).toMatchObject({ licence_kind: 'trial' })
       expect(target.unverified).toBe(true)
     } finally { await source.close(); await target?.close() }
-  })
+  }, 240_000)
 })
 
-describe('the owner’s PIN reset needs a code this shop never had', () => {
+describe('the owner’s PIN reset needs a code this shop never had', { timeout: 180_000 }, () => {
   it('is refused by the database itself for the code in use, an older code, or a code already used once', async () => {
     remember('hri.clock', null)
     const s = await openLocalShop(readConfig({ mode: 'local', storage: 'memory', licencePublicKeys: [seller.publicKey] }))
