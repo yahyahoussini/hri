@@ -7,7 +7,7 @@ import { useSession } from '../../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Refused, Spinner, Stat, Toggle, cx, useLoad } from '../../ui/kit'
 import { PayModal } from './Pay'
 import { ReturnModal } from './Return'
-import { StateBadge } from './shared'
+import { OwedLine, StateBadge } from './shared'
 
 export function DeliveriesTab({ suppliers, version, onReceive, onChanged }: { suppliers: any[]; version: number; onReceive: () => void; onChanged: () => void }) {
   const { t, money, date } = useI18n()
@@ -18,6 +18,7 @@ export function DeliveriesTab({ suppliers, version, onReceive, onChanged }: { su
   const [to, setTo] = useState('')
   const list = useLoad(() => rpc('list_purchases', { p_org: s.org, p_limit: 200, p_filter: { supplier_id: supplier || undefined, unpaid, from: from || undefined, to: to || undefined } }),
     [s.org, supplier, unpaid, from, to, version])
+  const dues = useLoad(() => rpc('supplier_dues', { p_org: s.org }), [s.org, version])
   const [open, setOpen] = useState<string | null>(null)
   const rows: any[] = list.data ?? []
   const sum = rows.reduce((n, p) => n + Number(p.total), 0)
@@ -26,9 +27,10 @@ export function DeliveriesTab({ suppliers, version, onReceive, onChanged }: { su
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat tone="brand" label={t('purchases.bought')} value={money(sum)} sub={t('purchases.n_deliveries', { n: rows.length })} />
-        <Stat label={t('purchases.left_to_pay')} value={money(left)} sub={t('purchases.on_these')} />
+        <Stat label={t('buy3.left_on_shown')} value={money(left)} sub={t('purchases.on_these')} />
         <Stat label={t('purchases.state_overdue')} value={rows.filter((p) => p.state === 'overdue').length} sub={t('purchases.overdue_sub')} />
       </div>
+      <OwedLine d={dues.data} />
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-end gap-3 border-b border-line p-3">
           <Field label={t('purchases.supplier')} className="min-w-[180px] flex-1">

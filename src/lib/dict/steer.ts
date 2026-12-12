@@ -195,4 +195,10 @@ export const STEER: Record<string, Row> = {
   'todo.supplier_week.one': ['Fournisseur à payer cette semaine', 'مورد للأداء هذا الأسبوع', 'Supplier to pay this week'],
   'todo.report_ready': ['Rapports à envoyer', 'تقارير للإرسال', 'Reports to send'],
   'todo.report_ready.one': ['Rapport à envoyer', 'تقرير للإرسال', 'Report to send'],
+
+  // ── Round 3: the dashboard's stock alerts ──
+  'dash3.more_alerts': ['+ {n} autres', 'منتجات أخرى: {n}', '+ {n} more'],
+  'dash3.more_alerts.one': ['+ 1 autre', '+ منتج آخر', '+ 1 more'],
+  'dash3.more_alerts.two': ['+ 2 autres', '+ منتجان آخران', '+ 2 more'],
+  'dash3.more_alerts.few': ['+ {n} autres', '+ {n} منتجات أخرى', '+ {n} more'],
 }

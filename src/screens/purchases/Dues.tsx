@@ -7,7 +7,7 @@ import { useSession } from '../../lib/session'
 import { Button, Card, Empty, Refused, Spinner, Stat, useLoad } from '../../ui/kit'
 import { DeliveryModal } from './Deliveries'
 import { PayModal } from './Pay'
-import { DueText, StateBadge } from './shared'
+import { DueText, OwedLine, StateBadge } from './shared'
 
 export function DuesTab({ version, onChanged }: { version: number; onChanged: () => void }) {
   const { t, money, date } = useI18n()
@@ -28,6 +28,7 @@ export function DuesTab({ version, onChanged }: { version: number; onChanged: ()
         <Stat label={t('purchases.cheques_week')} value={money(d.cheques.amount)} sub={t('purchases.n_cheques', { n: d.cheques.count })} />
         <Stat label={t('purchases.owed_total')} value={money(d.total)} sub={Number(d.opening.amount) > 0 ? t('purchases.old_debt_line', { amount: money(d.opening.amount) }) : t('purchases.all_suppliers')} />
       </div>
+      <OwedLine d={d} />
       <Card className="overflow-hidden">
         <div className="border-b border-line p-3 text-[14px] font-extrabold text-ink">{t('purchases.dues_title')}</div>
         {rows.length === 0 ? <Empty icon={<CalendarClock className="h-5 w-5" />} title={t('purchases.dues_none')} sub={t('purchases.dues_none_sub')} /> : (
@@ -61,3 +62,4 @@ export function DuesTab({ version, onChanged }: { version: number; onChanged: ()
     </div>
   )
 }
+

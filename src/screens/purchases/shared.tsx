@@ -216,3 +216,27 @@ export function CashLimitNote({ supplierId, amount, method }: { supplierId: stri
     </div>
   )
 }
+
+/** What is owed to suppliers, in parts that add up: invoices + old notebook − credit and advances = the reports' total. */
+export function OwedLine({ d }: { d: any }) {
+  const { t, money } = useI18n()
+  if (!d?.invoices) return null
+  const open = Number(d.opening?.amount ?? 0)
+  const adv = Number(d.advance ?? 0)
+  const part = (label: string, value: string, sign?: string, strong?: boolean) => (
+    <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+      {sign && <span className="font-extrabold text-mute" aria-hidden>{sign}</span>}
+      <span className={strong ? 'font-extrabold text-ink' : 'text-body'}>{label}</span>
+      <b className="num text-ink">{value}</b>
+    </span>
+  )
+  return (
+    <div role="group" aria-label={t('buy3.owed_parts')} data-owed-line
+      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-card border border-line bg-white px-4 py-3 text-[13.5px] shadow-card">
+      {part(t('buy3.invoices_left'), money(d.invoices.amount))}
+      {open > 0 && part(t('buy3.old_book'), money(open), '+')}
+      {adv > 0 && part(t('buy3.advances_held'), money(adv), '−')}
+      {part(t('purchases.owed_total'), money(d.total), '=', true)}
+    </div>
+  )
+}
