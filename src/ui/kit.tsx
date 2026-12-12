@@ -80,12 +80,12 @@ export function Badge({ tone = 'neutral', children, className }: { tone?: Tone; 
 export function PageHead({ kicker, title, sub, actions }: { kicker?: ReactNode; title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0">
+      <div className="min-w-0 max-w-full">
         {kicker && <div className="mb-2"><Kicker>{kicker}</Kicker></div>}
         <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-ink sm:text-[30px]">{title}</h1>
         {sub && <p className="mt-1 max-w-2xl text-[14px] text-body">{sub}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )
 }
@@ -128,17 +128,37 @@ export function Field({ label, hint, children, className }: { label: ReactNode; 
   )
 }
 
+/**
+ * Brings the selected tab of a row that is wider than its box into view, by scrolling the box
+ * only (scrollIntoView would also move the page). Works left to right and right to left.
+ */
+export function revealSelected(box: HTMLElement | null) {
+  const el = box?.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (!box || !el || box.scrollWidth <= box.clientWidth) return
+  const b = box.getBoundingClientRect(), e = el.getBoundingClientRect()
+  if (e.left < b.left) box.scrollLeft -= b.left - e.left + 8
+  else if (e.right > b.right) box.scrollLeft += e.right - b.right + 8
+}
+
+/** Tabs. When they do not fit (a phone), the row scrolls sideways inside its own box, never the page. */
 export function Seg<V extends string>({ value, onChange, options, className }: { value: V; onChange: (v: V) => void; options: Array<{ value: V; label: ReactNode }>; className?: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { revealSelected(box.current) }, [value, options.length])
   return (
-    <div className={cx('inline-flex rounded-btn border border-line bg-panel p-1', className)} role="tablist">
+    <div ref={box} className={cx('inline-flex max-w-full overflow-x-auto overscroll-x-contain rounded-btn border border-line bg-panel p-1 [scrollbar-width:thin]', className)} role="tablist">
       {options.map((o) => (
         <button key={o.value} type="button" role="tab" aria-selected={o.value === value} onClick={() => onChange(o.value)}
-          className={cx('rounded-[7px] px-3 py-1.5 text-[13px] font-bold transition', o.value === value ? 'bg-white text-brand shadow-sm' : 'text-body hover:text-ink')}>
+          className={cx('shrink-0 whitespace-nowrap rounded-[7px] px-3 py-1.5 text-[13px] font-bold transition', o.value === value ? 'bg-white text-brand shadow-sm' : 'text-body hover:text-ink')}>
           {o.label}
         </button>
       ))}
     </div>
   )
+}
+
+/** A table that is wider than a phone scrolls sideways inside this box, never the page. */
+export function TableBox({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cx('max-w-full overflow-x-auto overscroll-x-contain', className)}>{children}</div>
 }
 
 export function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange?: (v: boolean) => void; disabled?: boolean; label?: string }) {

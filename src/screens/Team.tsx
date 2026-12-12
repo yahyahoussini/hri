@@ -10,7 +10,7 @@ import { useRuntime } from '../lib/local/runtime'
 import type { LocalShop } from '../lib/local/shop'
 import { useSession } from '../lib/session'
 import type { Role } from '../lib/types'
-import { Badge, Button, Card, Empty, Field, Modal, Note, NumPad, PageHead, Refused, Seg, Spinner, Toggle, cx, useAction, useLoad } from '../ui/kit'
+import { Badge, Button, Card, Empty, Field, Modal, Note, NumPad, PageHead, Refused, Seg, Spinner, TableBox, Toggle, cx, useAction, useLoad } from '../ui/kit'
 
 type Tab = 'members' | 'rights' | 'journal' | 'shop'
 const ROLE_TONE = { owner: 'brand', gerant: 'ok', caissier: 'neutral' } as const
@@ -275,7 +275,7 @@ function Rights() {
     <div className="space-y-4">
       <Note tone="brand">{canEdit ? t('team.rights_owner_note') : t('team.rights_read_note')}</Note>
       <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+        <TableBox>
           <table className="w-full min-w-[640px]">
             <thead><tr>
               <th className="th">{t('team.right')}</th>
@@ -301,7 +301,7 @@ function Rights() {
               ])}
             </tbody>
           </table>
-        </div>
+        </TableBox>
       </Card>
     </div>
   )
@@ -309,7 +309,7 @@ function Rights() {
 
 // ───────── Journal of sensitive actions ─────────
 function Journal() {
-  const { t, tt, date } = useI18n()
+  const { t, tt, date, money } = useI18n()
   const s = useSession()
   const list = useLoad(() => rpc('list_audit', { p_org: s.org, p_limit: 120 }), [s.org])
   const rows: any[] = list.data ?? []
@@ -322,15 +322,15 @@ function Journal() {
     if (d.permission) parts.push(tt(`perm.${d.permission}`, String(d.permission)))
     if (Array.isArray(d.permissions)) parts.push(d.permissions.map((p: string) => tt(`perm.${p}`, p)).join(', '))
     if (d.role) parts.push(tt(`role.${d.role}`, String(d.role)))
-    if (d.number) parts.push(`n° ${d.number}`)
-    if (typeof d.amount === 'number') parts.push(String(d.amount))
-    if (typeof d.difference === 'number') parts.push(String(d.difference))
+    if (d.number) parts.push(t('team.number', { no: String(d.number) }))
+    if (typeof d.amount === 'number') parts.push(money(d.amount))
+    if (typeof d.difference === 'number') parts.push(money(d.difference))
     return parts.join(' · ')
   }
   return (
     <Card className="overflow-hidden">
       {list.error ? <Refused error={list.error} /> : list.loading && !list.data ? <Spinner /> : rows.length === 0 ? <Empty icon={<ScrollText className="h-5 w-5" />} title={t('team.journal_none')} /> : (
-        <div className="overflow-x-auto">
+        <TableBox>
           <table className="w-full min-w-[620px]">
             <thead><tr><th className="th">{t('common.date')}</th><th className="th">{t('team.who')}</th><th className="th">{t('team.action')}</th><th className="th">{t('team.details')}</th></tr></thead>
             <tbody>
@@ -344,7 +344,7 @@ function Journal() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableBox>
       )}
     </Card>
   )

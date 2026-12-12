@@ -48,7 +48,7 @@ export const SHELL: Record<string, Row> = {
   'err.module_off': ['Cette partie du programme n’est pas comprise dans votre licence.', 'هذا الجزء من البرنامج غير مشمول في رخصتك.', 'This part of the program is not included in your licence.'],
   'err.licence_ended': ['La licence est terminée : le magasin est en lecture seule. Renouvelez-la dans Réglages.', 'انتهت الرخصة: المتجر في وضع القراءة فقط. جدّدها من الإعدادات.', 'The licence has ended: the shop is read only. Renew it in Settings.'],
   'err.licence_invalid': ['Ce code de licence n’est pas valable.', 'رمز الرخصة هذا غير صالح.', 'This licence code is not valid.'],
-  'err.till_limit': ['Votre licence permet {max} caisse(s), et elles sont toutes déjà là : pas une de plus.', 'رخصتك كتسمح بـ {max} صندوق، وكلهم كاينين: ما يمكنش تزيد واحد آخر.', 'Your licence allows {max} till(s), and they are all there already: not one more.'],
+  'err.till_limit': ['Caisses permises par votre licence : {max}. Elles sont toutes déjà en place : impossible d’en ajouter une.', 'عدد الصناديق المسموح به في رخصتك: {max}. وكلها موجودة بالفعل، فلا يمكن إضافة صندوق آخر.', 'Tills allowed by your licence: {max}. They are all in place already: no more can be added.'],
   'err.till_limit.plain': ['Votre licence ne permet pas une caisse de plus.', 'رخصتك لا تسمح بصندوق إضافي.', 'Your licence does not allow one more till.'],
   'audit.licence.applied': ['Licence enregistrée', 'تسجيل الرخصة', 'Licence saved'],
   'move.supplier_return': ['Retour au fournisseur', 'إرجاع إلى المورّد', 'Return to supplier'],
