@@ -24,6 +24,16 @@ export interface BackupLabel {
 export interface BackupFile extends BackupLabel {
   /** base64url of the database archive (a gzip tar of the data directory), or its sealed box. */
   data: string | Sealed
+  /** 1: the label is tied to the sealed box (AES-GCM additional data). Files made before had no such tie. */
+  bound?: 1
+}
+
+/** The label's text that a sealed box is tied to: every field but the data, keys in a fixed order. */
+function labelText(file: Record<string, unknown>): string {
+  const sort = (v: unknown): unknown => Array.isArray(v) ? v.map(sort)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, sort((v as Record<string, unknown>)[k])])) : v
+  const { data: _data, ...rest } = file
+  return JSON.stringify(sort(rest))
 }
 
 export type BackupProblem = 'not_a_backup' | 'needs_passphrase' | 'wrong_passphrase' | 'damaged'
@@ -36,9 +46,10 @@ export class BackupError extends Error {
 /** Builds the file's text from the database archive. */
 export async function packBackup(label: Omit<BackupLabel, 'format' | 'sealed'>, archive: Uint8Array<ArrayBuffer>, passphrase?: string): Promise<string> {
   const sealed = !!passphrase
+  const head: Omit<BackupFile, 'data'> = { format: BACKUP_FORMAT, ...label, sealed, ...(sealed ? { bound: 1 as const } : {}) }
   const file: BackupFile = {
-    format: BACKUP_FORMAT, ...label, sealed,
-    data: sealed ? await sealBytes(archive, passphrase!) : toB64u(archive),
+    ...head,
+    data: sealed ? await sealBytes(archive, passphrase!, undefined, labelText(head as unknown as Record<string, unknown>)) : toB64u(archive),
   }
   return JSON.stringify(file)
 }
@@ -50,18 +61,20 @@ export function readBackupLabel(text: string): BackupLabel {
   if (!file || file.format !== BACKUP_FORMAT || typeof file.made_at !== 'string' || !file.shop || typeof file.shop.org_id !== 'string') {
     throw new BackupError('not_a_backup')
   }
-  const { data: _data, ...label } = file
+  const { data: _data, bound: _bound, ...label } = file
   return { ...label, migrations: Array.isArray(label.migrations) ? label.migrations : [], counts: label.counts ?? {}, sealed: !!label.sealed } as BackupLabel
 }
 
 /** Gives the database archive back. A sealed file needs its passphrase. */
 export async function unpackBackup(text: string, passphrase?: string): Promise<{ label: BackupLabel; archive: Uint8Array<ArrayBuffer> }> {
   const label = readBackupLabel(text)
-  const data = (JSON.parse(text) as BackupFile).data
+  const file = JSON.parse(text) as BackupFile
+  const data = file.data
   if (label.sealed) {
     if (!passphrase) throw new BackupError('needs_passphrase')
     try {
-      return { label, archive: await openBytes(data as Sealed, passphrase) }
+      // A file made with the tie must open with its label exactly as written; taking the tie away breaks the seal too.
+      return { label, archive: await openBytes(data as Sealed, passphrase, file.bound === 1 ? labelText(file as unknown as Record<string, unknown>) : undefined) }
     } catch (e: any) {
       throw new BackupError(e?.message === 'wrong_passphrase' ? 'wrong_passphrase' : 'damaged')
     }

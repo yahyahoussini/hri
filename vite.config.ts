@@ -32,9 +32,26 @@ function serviceWorkerFiles(): Plugin {
   }
 }
 
+/**
+ * Builds the seller's public keys into the page: HRI_LICENCE_KEYS (keys separated by commas or spaces)
+ * fills <meta name="hri-licence-keys">. A shop program built this way trusts those keys and no other.
+ */
+export function licenceKeys(value = process.env.HRI_LICENCE_KEYS ?? ''): Plugin {
+  const items = value.split(/[\s,]+/).filter(Boolean)
+  const bad = items.filter((k) => !/^[A-Za-z0-9_-]{40,200}$/.test(k))
+  if (bad.length) throw new Error(`HRI_LICENCE_KEYS holds something that is not a public key: ${bad[0].slice(0, 20)}…`)
+  return {
+    name: 'hri-licence-keys',
+    transformIndexHtml(html) {
+      if (!items.length) return html
+      return html.replace(/(<meta name="hri-licence-keys" content=")[^"]*(")/, `$1${[...new Set(items)].join(',')}$2`)
+    },
+  }
+}
+
 export default defineConfig({
   base: './',
-  plugins: [react(), serviceWorkerFiles()],
+  plugins: [react(), serviceWorkerFiles(), licenceKeys()],
   // PGlite ships its own WebAssembly files; Vite must leave the package as it is.
   optimizeDeps: { exclude: ['@electric-sql/pglite'] },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },

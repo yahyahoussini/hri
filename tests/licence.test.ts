@@ -86,6 +86,12 @@ describe('licence codes', () => {
     expect(daysLeft('2026-12-13', noon)).toBe(1)
     expect(daysLeft('2026-12-11', noon)).toBe(-1)      // over since last night
     expect(daysLeft(null, noon)).toBeNull()
+    // an exact instant counts by calendar days: a trial made now for 14 days has 14 days left
+    expect(daysLeft(new Date(noon.getTime() + 14 * 86400000).toISOString(), noon)).toBe(14)
+    expect(daysLeft(new Date(noon.getTime() + 14 * 86400000 - 1000).toISOString(), noon)).toBe(14)
+    expect(daysLeft(new Date(2026, 11, 13, 0, 0, 0).toISOString(), noon)).toBe(0)        // ends at midnight tonight
+    expect(daysLeft(new Date(2026, 11, 12, 18, 0, 0).toISOString(), noon)).toBe(0)       // ends this evening
+    expect(daysLeft(new Date(2026, 11, 12, 8, 0, 0).toISOString(), noon)).toBe(-1)       // ended this morning
     expect(addPeriod('2026-12-12', 'monthly')).toBe('2027-01-12')
     expect(addPeriod('2027-01-31', 'monthly')).toBe('2027-02-28')
     expect(addPeriod('2026-12-12', 'yearly')).toBe('2027-12-12')

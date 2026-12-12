@@ -48,7 +48,7 @@ function BackupNow({ shop }: { shop: LocalShop }) {
   const last = shop.summary?.last_backup
   const old = !last || Date.now() - Date.parse(last.at) > 3 * DAY
   const mismatch = pass !== '' && pass2 !== '' && pass !== pass2
-  const short = pass !== '' && pass.length < 6
+  const short = pass !== '' && pass.length < 8
   return (
     <Card className="p-5">
       <div className="flex items-center gap-2 text-[15px] font-extrabold text-ink"><HardDriveDownload className="h-4 w-4 text-brand" />{t('local.backup_now_title')}</div>
@@ -220,7 +220,7 @@ function AutoBackup({ shop }: { shop: LocalShop }) {
         <div className="text-[13px] font-semibold text-ink">{t(state.data?.sealed ? 'local.auto_sealed' : 'local.auto_plain')}</div>
         <div className="mt-2 flex flex-wrap items-end gap-2">
           <Field label={t('local.passphrase')} className="min-w-[200px] flex-1"><input className="input" type="password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} /></Field>
-          <Button size="sm" variant="secondary" busy={busy} disabled={pass.length < 6} onClick={() => run(async () => {
+          <Button size="sm" variant="secondary" busy={busy} disabled={pass.length < 8} onClick={() => run(async () => {
             await shop.mayManage()
             await shop.setBackupPassphrase(pass)
             setPass('')

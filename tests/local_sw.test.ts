@@ -31,7 +31,9 @@ describe('installable program', () => {
     expect(raw.licencePublicKeys).toEqual([])
     const c = readConfig(raw)
     expect(c.mode).toBe('local')
-    expect(c.demoKey).toBe(true)
+    expect(c.demoKey).toBe(false)
+    expect(c.keySource).toBe('none')
+    expect(c.licencePublicKeys).toEqual([])
     expect(c.trialDays).toBe(14)
   })
 

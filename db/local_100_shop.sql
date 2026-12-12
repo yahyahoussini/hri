@@ -221,36 +221,7 @@ begin
 end $$;
 
 -- ───────────────────────── Licence ─────────────────────────
--- Saves a licence code whose signature, computer and date the program has just checked.
--- Asked by the owner from the settings; or, with nobody signed in, by an owner who forgot
--- their PIN and proves who they are with the shop's licence code (p_owner_pin is the new PIN).
-create or replace function hri_local.apply_licence(p_org uuid, p_code text, p_licence jsonb, p_owner_pin text default null) returns jsonb
-language plpgsql as $$
-declare
-  v_r     jsonb;
-  v_owner uuid;
-  v_salt  text := gen_random_uuid()::text;
-begin
-  if auth.uid() is not null then
-    perform hri.require(p_org, 'org.manage');
-  elsif p_owner_pin is null then
-    perform hri.fail('not_signed_in');
-  end if;
-  if p_owner_pin is not null and p_owner_pin !~ '^[0-9]{4,6}$' then perform hri.fail('bad_pin'); end if;
-
-  v_r := hri.apply_licence(p_org, p_licence);
-  perform hri_local.put('licence', jsonb_build_object('code', p_code, 'licence', p_licence, 'applied_at', now()));
-  perform hri_local.forget('stopped');
-
-  if auth.uid() is null then
-    update hri.memberships
-       set pin_salt = v_salt, pin_hash = hri.pin_hash(v_salt, p_owner_pin), pin_failed = 0, pin_locked_until = null
-     where org_id = p_org and role = 'owner'
-    returning id into v_owner;
-    perform hri.audit(p_org, 'signin.owner_pin_reset', 'membership', v_owner, jsonb_build_object('licence', p_licence->>'id'));
-  end if;
-  return v_r;
-end $$;
+-- Saving a licence code (hri_local.apply_licence) and checking the shop against it: db/local_110_keys.sql.
 
 -- The seller's list of stopped licences said this shop's licence is stopped, or no longer is.
 -- Only a stop that came from a list is lifted when a later list no longer names the licence.

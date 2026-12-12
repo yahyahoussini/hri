@@ -240,18 +240,25 @@ export type LicenceState = 'trial' | 'trial_ended' | 'ok' | 'grace' | 'ended' | 
 
 /**
  * Whole days still paid after today: 0 = it ends tonight, negative = it is over.
- * Takes a day (YYYY-MM-DD, the last paid day) or the exact instant the period ends.
+ * Takes a day (YYYY-MM-DD, the last paid day) or the exact instant the period ends. An instant counts by
+ * calendar days: a trial that ends in 14 days at this hour has 14 days left, not 13 and a bit.
  */
 export function daysLeft(until: string | null, now = new Date()): number | null {
   if (!until) return null
-  let end: number
+  let lastDay: Date
   if (until.length <= 10) {
     const [y, m, d] = until.split('-').map(Number)
-    end = new Date(y, m - 1, d + 1).getTime()
+    lastDay = new Date(y, m - 1, d)
   } else {
-    end = Date.parse(until)
+    const end = Date.parse(until)
+    if (Number.isNaN(end)) return null
+    if (end <= now.getTime()) return Math.floor((end - now.getTime()) / 86400000)
+    // An end at midnight belongs to the day before it.
+    const e = new Date(end - 1)
+    lastDay = new Date(e.getFullYear(), e.getMonth(), e.getDate())
   }
-  return Math.floor((end - now.getTime()) / 86400000)
+  const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.round((lastDay.getTime() - today0.getTime()) / 86400000)
 }
 
 /** The same day one or more months (or years) later; the 31st becomes the last day of a shorter month. */
