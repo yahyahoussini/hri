@@ -1,0 +1,476 @@
+// The program installed on the shop's own computer.
+//
+// It answers the screens' calls from a database kept on this device, so everything works
+// with no internet. Around that it looks after what a hosted service would otherwise do:
+// who is at the keyboard (a PIN each), the licence (a signed code, checked here), the
+// clock (so that a licence is not stretched by setting the date back), the seller's list
+// of stopped licences (read when there is internet), and backups.
+//
+// Two doors to the database:
+//   rpc(…)    the shared API, as the signed-in person, exactly as on Supabase;
+//   local(…)  the installed program's own functions (schema hri_local), which no screen
+//             role can reach and which run as the database's owner.
+import type { PGlite } from '@electric-sql/pglite'
+import { HriError, type Driver } from '../api'
+import { backupFileName, packBackup, readBackupLabel, unpackBackup, type BackupLabel } from '../backupFile'
+import type { Config } from '../config'
+import {
+  daysLeft, newDeviceCode, normalizeCode, readLicence, readStatusList, STATUS_FILE, stoppedBy, wrongDevice,
+  type Licence, type LicenceState, type StatusList,
+} from '../licence'
+import { callFn, isReadOnlyRefusal } from '../pgrpc'
+import type { Role } from '../types'
+import { EngineError, openEngine, wipeStorage, type SqlFile } from './engine'
+import { blobBytes, folderPermission, pruneFolder, writeToFolder, type FolderHandle } from './files'
+import { memoryVault, openVault, recall, remember, type Vault } from './vault'
+
+export const APP_VERSION = '1.0.0'
+export const DB_NAME = 'hri-shop-v1'
+export const KEEP_BACKUPS = 14
+const DAY = 86_400_000
+
+/** Why the shop may look but not write, apart from the licence's own dates. */
+export type Hold = 'clock' | 'device' | 'unverified'
+const HOLD_CODE: Record<Hold, string> = { clock: 'clock_back', device: 'wrong_device', unverified: 'licence_unverified' }
+
+export interface Person { user_id: string; full_name: string; role: Role; has_pin: boolean; locked_until: string | null }
+
+export type SignInResult =
+  | { ok: true; role: Role }
+  | { ok: false; reason: 'wrong_pin'; attempts_left: number }
+  | { ok: false; reason: 'locked'; until: string }
+  | { ok: false; reason: 'no_pin' | 'paused' }
+
+export type CodeProblem = 'format' | 'signature' | 'version' | 'device' | 'older' | 'expired'
+export type CodeResult = { ok: true; licence: Licence; state?: LicenceState } | { ok: false; problem: CodeProblem; licence?: Licence }
+
+export interface AutoStatus {
+  at: string
+  reason: 'day_closed' | 'daily' | 'asked'
+  name: string
+  folder: 'saved' | 'none' | 'permission' | 'failed'
+  server: 'sent' | 'off' | 'needs_passphrase' | 'failed'
+}
+
+export interface Summary {
+  shop: { id: string; name: string; city: string | null; status: string; licence_id: string | null; licence_kind: string; state: LicenceState; backup_part: boolean } | null
+  licence: { code: string; licence: Licence; applied_at: string } | null
+  stopped: { serial: number; reason: string | null; licence_id: string | null; at: string } | null
+  stop_list: { serial: number; text: string; checked_at: string } | null
+  clock: { at: string } | null
+  last_backup: { at: string; kind: 'manual' | 'auto' | 'restored' } | null
+  auto_backup: AutoStatus | null
+  idle_minutes: number
+  counts: Record<string, number>
+  migrations: string[]
+}
+
+export interface NewShop { name: string; city: string; phone: string; owner: string; pin: string }
+
+export interface OpenOptions {
+  /** Where the database is kept. Left out: the browser's storage, or memory when the settings say so. */
+  dataDir?: string
+  files?: SqlFile[]
+  vault?: Vault
+  onStep?: (step: 'engine' | 'schema') => void
+}
+
+const dump = async (db: PGlite) => blobBytes(await db.dumpDataDir('gzip'))
+
+export class LocalShop implements Driver {
+  readonly kind = 'local' as const
+  db: PGlite
+  /** The shop kept on this computer; null until one is created or restored. */
+  org: string | null = null
+  userId: string | null = null
+  /** This computer's code, which a licence can be made for. */
+  device = ''
+  summary: Summary | null = null
+  /** The clock the program trusts; a test may replace it. */
+  now: () => number = () => Date.now()
+  /** Grows with every change, for screens that follow this object. */
+  version = 0
+
+  private clockBack = false
+  private licenceProblem: 'device' | 'unverified' | null = null
+  private listeners = new Set<() => void>()
+  private timer: ReturnType<typeof setInterval> | null = null
+
+  constructor(db: PGlite, readonly config: Config, readonly vault: Vault, private readonly where: { dataDir?: string; files?: SqlFile[] }) {
+    this.db = db
+  }
+
+  // ───────── Following changes ─────────
+  subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
+  getVersion = (): number => this.version
+  private emit(): void { this.version += 1; for (const fn of this.listeners) fn() }
+
+  get hold(): Hold | null { return this.clockBack ? 'clock' : this.licenceProblem }
+  get hasData(): boolean { const c = this.summary?.counts; return !!c && (c.sales ?? 0) + (c.products ?? 0) + (c.customers ?? 0) > 0 }
+
+  // ───────── The two doors ─────────
+  async rpc<T = any>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+    const hold = this.hold
+    try {
+      const r = await callFn<T>(this.db, this.userId, fn, args, { readOnly: hold !== null })
+      if (fn === 'close_cash_session') void this.autoBackup('day_closed').catch(() => { /* reported in the backup's status line */ })
+      return r
+    } catch (e) {
+      if (hold && isReadOnlyRefusal(e)) throw new HriError(HOLD_CODE[hold])
+      throw e
+    }
+  }
+
+  local<T = any>(fn: string, args: Record<string, unknown> = {}, asUser: string | null = this.userId): Promise<T> {
+    return callFn<T>(this.db, asUser, fn, args, { schema: 'hri_local', role: null })
+  }
+
+  private async put(key: string, value: unknown): Promise<void> {
+    await this.db.query('select hri_local.put($1, $2)', [key, JSON.stringify(value)])
+  }
+
+  /** Reads again what this installation knows about itself. */
+  async refresh(): Promise<void> {
+    this.summary = this.org ? await this.local<Summary>('summary', { p_org: this.org }) : null
+    this.emit()
+  }
+
+  /** Finds the shop in the database and checks its licence and the clock. Called at start and after a restore. */
+  async adopt(): Promise<void> {
+    const shop = (await this.db.query<{ r: { id: string } | null }>('select hri_local.shop() as r')).rows[0]?.r
+    this.org = shop?.id ?? null
+    await this.refresh()
+    await this.verifyLicence()
+    await this.checkClock()
+  }
+
+  // ───────── First start ─────────
+  async createShop(input: NewShop): Promise<{ org_id: string; user_id: string }> {
+    const r = await this.local<{ org_id: string; user_id: string }>('create_shop', {
+      p_name: input.name, p_city: input.city, p_phone: input.phone, p_owner: input.owner, p_pin: input.pin, p_trial_days: this.config.trialDays,
+    }, null)
+    this.org = r.org_id
+    this.userId = r.user_id
+    await this.setClockMark(this.now())
+    await this.refresh()
+    return r
+  }
+
+  // ───────── Who is at the keyboard ─────────
+  people(): Promise<Person[]> {
+    return this.org ? this.local<Person[]>('people', { p_org: this.org }, null) : Promise.resolve([])
+  }
+
+  async signIn(user: string, pin: string): Promise<SignInResult> {
+    const r = await this.local<SignInResult>('sign_in', { p_org: this.org, p_user: user, p_pin: pin }, null)
+    if (r.ok) { this.userId = user; this.emit() }
+    return r
+  }
+
+  setUser(id: string | null): void { this.userId = id; this.emit() }
+
+  async setIdle(minutes: number): Promise<void> {
+    await this.local('set_idle', { p_org: this.org, p_minutes: minutes })
+    await this.refresh()
+  }
+
+  // ───────── Licence ─────────
+  /** Reads a code and says whether this shop, on this computer, today, may use it. Changes nothing. */
+  async readCode(code: string): Promise<CodeResult> {
+    const r = await readLicence(code, this.config.licencePublicKeys)
+    if (!r.ok) return { ok: false, problem: r.reason }
+    const licence = r.licence
+    if (wrongDevice(licence, this.device)) return { ok: false, problem: 'device', licence }
+    const inUse = this.summary?.licence?.licence
+    if (inUse && licence.issued < inUse.issued) return { ok: false, problem: 'older', licence }
+    if (licence.until && (daysLeft(licence.until, new Date(this.now())) ?? 0) + (licence.kind === 'trial' ? 0 : licence.grace) < 0) {
+      return { ok: false, problem: 'expired', licence }
+    }
+    return { ok: true, licence }
+  }
+
+  /**
+   * Saves a good code: the shop's dates, parts and number of tills follow at once.
+   * With `ownerPin` and nobody signed in, it also gives the owner that new PIN (the way back in for an owner who forgot theirs).
+   */
+  async applyCode(code: string, ownerPin?: string): Promise<CodeResult> {
+    if (!this.org) throw new HriError('no_shop')
+    const r = await this.readCode(code)
+    if (!r.ok) return r
+    const res = await this.local<{ state: LicenceState }>('apply_licence', {
+      p_org: this.org, p_code: normalizeCode(code), p_licence: r.licence, ...(ownerPin ? { p_owner_pin: ownerPin } : {}),
+    }, ownerPin ? null : this.userId)
+    // A fresh code from the seller is also their word that today's date is right.
+    await this.setClockMark(this.now())
+    this.clockBack = false
+    await this.refresh()
+    await this.verifyLicence()
+    await this.evaluateStopList()
+    return { ok: true, licence: r.licence, state: this.summary?.shop?.state ?? res.state }
+  }
+
+  /** The code in use must still be the seller's and must be for this computer (a restored backup may come from another one). */
+  async verifyLicence(): Promise<void> {
+    const saved = this.summary?.licence
+    if (!saved) this.licenceProblem = null
+    else {
+      const r = await readLicence(saved.code, this.config.licencePublicKeys)
+      this.licenceProblem = !r.ok ? 'unverified' : wrongDevice(r.licence, this.device) ? 'device' : null
+    }
+    this.emit()
+  }
+
+  // ───────── The clock ─────────
+  private clockMark(): number {
+    return Math.max(Number(recall('hri.clock')) || 0, Date.parse(this.summary?.clock?.at ?? '') || 0)
+  }
+
+  private async setClockMark(at: number): Promise<void> {
+    remember('hri.clock', String(at))
+    if (this.org) {
+      await this.put('clock', { at: new Date(at).toISOString() })
+      if (this.summary) this.summary.clock = { at: new Date(at).toISOString() }
+    }
+  }
+
+  /** The latest instant ever seen is remembered; a clock more than a day behind it stops all writing until it is right again. */
+  async checkClock(): Promise<boolean> {
+    const now = this.now(), mark = this.clockMark()
+    const back = now < mark - DAY
+    if (!back && (mark === 0 || now > mark + 5 * 60_000)) await this.setClockMark(now)
+    if (back !== this.clockBack) { this.clockBack = back; this.emit() }
+    return !back
+  }
+
+  // ───────── The seller's list of stopped licences ─────────
+  /** Fetches the list (it sits next to the program's own page) and follows it. No internet or no file changes nothing. */
+  async checkStopList(fetcher: typeof fetch | undefined = globalThis.fetch): Promise<'unreachable' | 'invalid' | 'stale' | 'checked'> {
+    if (!this.org || !fetcher) return 'unreachable'
+    let text: string
+    try {
+      const res = await fetcher(STATUS_FILE, { cache: 'no-store' })
+      if (!res.ok) return 'unreachable'
+      text = await res.text()
+    } catch { return 'unreachable' }
+    const r = await readStatusList(text, this.config.licencePublicKeys)
+    if (!r.ok) return 'invalid'
+    // A list older than the last one seen is a replay: it cannot bring a stopped licence back.
+    if (r.list.serial < (this.summary?.stop_list?.serial ?? -1)) return 'stale'
+    await this.put('stop_list', { serial: r.list.serial, text: text.trim(), checked_at: new Date(this.now()).toISOString() })
+    await this.refresh()
+    await this.evaluateStopList(r.list)
+    return 'checked'
+  }
+
+  private async evaluateStopList(list?: StatusList): Promise<void> {
+    if (!this.org) return
+    if (!list) {
+      const saved = this.summary?.stop_list
+      if (!saved) return
+      const r = await readStatusList(saved.text, this.config.licencePublicKeys)
+      if (!r.ok) return
+      list = r.list
+    }
+    const hit = stoppedBy(list, this.summary?.shop?.licence_id ?? null)
+    const res = await this.local<{ changed: boolean }>('set_stopped', { p_org: this.org, p_stopped: !!hit, p_serial: list.serial, p_reason: hit?.reason ?? null })
+    if (res.changed) await this.refresh()
+  }
+
+  // ───────── Backups ─────────
+  /** The whole shop as one file's text. With a passphrase the data is sealed and only the label stays readable. */
+  async makeBackup(passphrase?: string): Promise<{ name: string; text: string; label: BackupLabel }> {
+    if (!this.org) throw new HriError('no_shop')
+    await this.refresh()
+    const s = this.summary!, shop = s.shop!
+    const at = new Date()
+    const text = await packBackup({
+      made_at: at.toISOString(), app_version: APP_VERSION,
+      shop: { org_id: shop.id, name: shop.name, city: shop.city },
+      device: this.device, licence_id: shop.licence_id, migrations: s.migrations, counts: s.counts,
+    }, await dump(this.db), passphrase || undefined)
+    return { name: backupFileName(shop.name, at), text, label: readBackupLabel(text) }
+  }
+
+  /** Writes down that a backup file was handed over, so the "no recent backup" bar goes away. */
+  async backupDone(at: string, kind: 'manual' | 'auto' | 'restored' = 'manual'): Promise<void> {
+    await this.put('last_backup', { at, kind })
+    await this.refresh()
+  }
+
+  /** May the signed-in person make or restore backups? (The owner; a refusal otherwise.) */
+  async mayManage(): Promise<void> {
+    if (this.org && this.userId) await this.local('guard', { p_org: this.org, p_permission: 'org.manage' })
+  }
+
+  private async reopen(archive: Uint8Array<ArrayBuffer> | null): Promise<void> {
+    await wipeStorage(this.where.dataDir)
+    const engine = await openEngine({ dataDir: this.where.dataDir, files: this.where.files, ...(archive ? { loadDataDir: new Blob([archive]) } : {}) })
+    this.db = engine.db
+  }
+
+  /**
+   * Replaces everything on this computer by the content of a backup file.
+   * The data in place is kept aside first and put back if the file turns out unusable.
+   * A file from another shop is refused while this shop has data, unless `replaceOtherShop` says the person confirmed it.
+   */
+  async restore(text: string, o: { passphrase?: string; replaceOtherShop?: boolean } = {}): Promise<BackupLabel> {
+    const { label, archive } = await unpackBackup(text, o.passphrase)
+    await this.mayManage()
+    if (this.org && label.shop.org_id !== this.org && this.hasData && !o.replaceOtherShop) {
+      throw new HriError('other_shop', { name: label.shop.name })
+    }
+    const before = await dump(this.db)
+    await this.vault.set('safety:restore', { at: new Date().toISOString(), shop: this.summary?.shop?.name ?? null, archive: before })
+    await this.db.close()
+    let problem: string | null = null
+    try {
+      await this.reopen(archive)
+      const shop = (await this.db.query<{ r: { id: string } | null }>('select hri_local.shop() as r')).rows[0]?.r
+      if (!shop) problem = 'backup_unusable'
+    } catch (e) {
+      problem = e instanceof EngineError && e.problem === 'newer_data' ? 'backup_newer' : 'backup_unusable'
+      if (e instanceof EngineError) await e.db.close().catch(() => { /* already gone */ })
+    }
+    if (problem) {
+      if (!this.db.closed) await this.db.close().catch(() => { /* already gone */ })
+      await this.reopen(before)
+      await this.adopt()
+      throw new HriError(problem)
+    }
+    this.userId = null
+    await this.adopt()
+    await this.db.query(`select hri.audit($1, 'backup.restored', 'organization', $1, $2)`, [this.org, JSON.stringify({ made_at: label.made_at, device: label.device })])
+    await this.backupDone(label.made_at, 'restored')
+    return label
+  }
+
+  /** The copy kept aside before the last upgrade or restore, as a backup file's text (for the "get my data out" button). */
+  async safetyCopy(kind: 'upgrade' | 'restore'): Promise<{ name: string; text: string } | null> {
+    const kept = await this.vault.get<{ at: string; shop: string | null; archive: Uint8Array<ArrayBuffer> }>(`safety:${kind}`)
+    if (!kept) return null
+    const text = await packBackup({
+      made_at: kept.at, app_version: APP_VERSION, shop: { org_id: this.org ?? '', name: kept.shop ?? 'magasin', city: null },
+      device: this.device, licence_id: null, migrations: [], counts: {},
+    }, kept.archive)
+    return { name: backupFileName(`${kept.shop ?? 'magasin'}-avant`, new Date(kept.at)), text }
+  }
+
+  // The automatic copies: into the folder the owner chose, and to the seller's server when the settings name one.
+  async backupFolder(): Promise<FolderHandle | null> { return (await this.vault.get<FolderHandle>('backup:folder')) ?? null }
+  async setBackupFolder(folder: FolderHandle | null): Promise<void> {
+    if (folder) await this.vault.set('backup:folder', folder); else await this.vault.del('backup:folder')
+    this.emit()
+  }
+  async backupPassphrase(): Promise<string | null> { return (await this.vault.get<string>('backup:passphrase')) ?? null }
+  async setBackupPassphrase(passphrase: string | null): Promise<void> {
+    if (passphrase) await this.vault.set('backup:passphrase', passphrase); else await this.vault.del('backup:passphrase')
+    this.emit()
+  }
+
+  /** Is an automatic copy owed? (The part is on, somewhere to put it is set, and the last one is more than a day old.) */
+  async autoBackupDue(): Promise<boolean> {
+    if (!this.org || !this.summary?.shop?.backup_part) return false
+    if (!(await this.backupFolder()) && !this.config.backupUrl) return false
+    const last = Date.parse(this.summary.auto_backup?.at ?? '') || 0
+    return this.now() - last > DAY
+  }
+
+  async autoBackup(reason: AutoStatus['reason'], fetcher: typeof fetch | undefined = globalThis.fetch): Promise<AutoStatus | null> {
+    if (!this.org) return null
+    await this.refresh()
+    if (!this.summary?.shop?.backup_part) return null
+    const folder = await this.backupFolder()
+    const url = this.config.backupUrl
+    if (!folder && !url) return null
+    const passphrase = await this.backupPassphrase()
+    const b = await this.makeBackup(passphrase ?? undefined)
+    const status: AutoStatus = { at: b.label.made_at, reason, name: b.name, folder: 'none', server: 'off' }
+
+    if (folder) {
+      try {
+        if ((await folderPermission(folder)) !== 'granted') status.folder = 'permission'
+        else {
+          await writeToFolder(folder, b.name, b.text)
+          await pruneFolder(folder, KEEP_BACKUPS)
+          status.folder = 'saved'
+        }
+      } catch { status.folder = 'failed' }
+    }
+    if (url) {
+      // Only a sealed file ever leaves the shop.
+      if (!passphrase) status.server = 'needs_passphrase'
+      else {
+        try {
+          const id = this.summary.shop.licence_id ?? this.org
+          const to = new URL(url)
+          to.pathname = `${to.pathname.replace(/\/+$/, '')}/${encodeURIComponent(id)}/${encodeURIComponent(b.name)}`
+          const res = await fetcher!(to.toString(), { method: 'PUT', body: b.text, headers: { 'content-type': 'application/octet-stream', 'x-hri-licence': id, 'x-hri-device': this.device } })
+          status.server = res.ok ? 'sent' : 'failed'
+        } catch { status.server = 'failed' }
+      }
+    }
+    await this.put('auto_backup', status)
+    if (status.folder === 'saved' || status.server === 'sent') await this.backupDone(status.at, 'auto')
+    else await this.refresh()
+    return status
+  }
+
+  // ───────── Looking after itself while the page stays open ─────────
+  /** Every few minutes: the clock; once a day, when there is internet, the list of stopped licences; an automatic backup when one is owed. */
+  startTimers(everyMs = 5 * 60_000): void {
+    if (this.timer) return
+    const tick = async () => {
+      if (this.db.closed) return
+      await this.checkClock()
+      const checked = Date.parse(this.summary?.stop_list?.checked_at ?? '') || 0
+      const online = (globalThis.navigator as { onLine?: boolean } | undefined)?.onLine !== false
+      if (online && this.now() - Math.max(checked, this.lastListTry) > DAY) { this.lastListTry = this.now(); await this.checkStopList() }
+      if (await this.autoBackupDue()) await this.autoBackup('daily')
+    }
+    this.timer = setInterval(() => { void tick().catch(() => { /* tried again at the next turn */ }) }, everyMs)
+    void tick().catch(() => { /* tried again at the next turn */ })
+  }
+  private lastListTry = 0
+
+  async close(): Promise<void> {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+    if (!this.db.closed) await this.db.close()
+  }
+}
+
+async function deviceCode(vault: Vault): Promise<string> {
+  const code = recall('hri.device') ?? (await vault.get<string>('device')) ?? newDeviceCode()
+  remember('hri.device', code)
+  await vault.set('device', code)
+  return code
+}
+
+/** Opens (or creates) the database of this computer and brings it to this program's version. */
+export async function openLocalShop(config: Config, o: OpenOptions = {}): Promise<LocalShop> {
+  const dataDir = 'dataDir' in o ? o.dataDir : config.storage === 'memory' ? undefined : `idb://${DB_NAME}`
+  const vault = o.vault ?? (dataDir?.startsWith('idb://') ? openVault() : memoryVault())
+  const engine = await openEngine({
+    dataDir, files: o.files, onStep: o.onStep,
+    beforeUpgrade: async (db) => {
+      const shop = (await db.query<{ name: string }>('select name from hri.organizations order by created_at limit 1').catch(() => ({ rows: [] as Array<{ name: string }> }))).rows[0]
+      await vault.set('safety:upgrade', { at: new Date().toISOString(), shop: shop?.name ?? null, archive: await dump(db) })
+    },
+  })
+  const shop = new LocalShop(engine.db, config, vault, { dataDir, files: o.files })
+  shop.device = await deviceCode(vault)
+  await shop.adopt()
+  return shop
+}
+
+/** When the database could not be upgraded: its content, untouched, as a backup file the person can keep. */
+export async function rescueBackup(db: PGlite): Promise<{ name: string; text: string }> {
+  const shop = (await db.query<{ id: string; name: string; city: string | null }>('select id, name, city from hri.organizations order by created_at limit 1').catch(() => ({ rows: [] as Array<{ id: string; name: string; city: string | null }> }))).rows[0]
+  const had = (await db.query<{ name: string }>('select name from hri_local.migrations where not repeatable order by name').catch(() => ({ rows: [] as Array<{ name: string }> }))).rows.map((r) => r.name)
+  const at = new Date()
+  const text = await packBackup({
+    made_at: at.toISOString(), app_version: APP_VERSION, shop: { org_id: shop?.id ?? '', name: shop?.name ?? 'magasin', city: shop?.city ?? null },
+    device: recall('hri.device'), licence_id: null, migrations: had, counts: {},
+  }, await dump(db))
+  return { name: backupFileName(shop?.name ?? 'magasin', at), text }
+}
