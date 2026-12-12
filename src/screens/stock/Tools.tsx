@@ -46,7 +46,7 @@ const ALIASES: Record<Column, string[]> = {
   price_gros: ['gros', 'prixgros', 'wholesale', 'الجملة'],
   cost_price: ['prixachat', 'pa', 'cout', 'cost', 'costprice', 'ثمنالشراء'],
   stock: ['stock', 'quantite', 'qte', 'qty', 'quantity', 'المخزون', 'الكمية'],
-  min_stock: ['stockmin', 'minimum', 'seuil', 'alerte', 'minstock', 'الحدالأدنى'],
+  min_stock: ['stockmin', 'minimum', 'seuil', 'alerte', 'minstock', 'stockminimum', 'minimumstock', 'seuildalerte', 'الحدالأدنى'],
 }
 function columnOf(cell: string): Column | null {
   const k = squash(cell)

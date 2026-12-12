@@ -120,7 +120,7 @@ export function CountTab() {
                       <td className="td"><div className="font-bold">{h.warehouse_name}</div>{h.note && <div className="text-[12px] text-body">{h.note}</div>}</td>
                       <td className="td num hidden text-end sm:table-cell">{h.lines}</td>
                       <td className="td num text-end">{Number(h.gaps) > 0 ? <Badge tone="warn">{h.gaps}</Badge> : <Badge tone="ok">0</Badge>}</td>
-                      {history.some((x) => x.value_gap != null) && <td className={cx('td num hidden text-end font-bold sm:table-cell', Number(h.value_gap) < 0 ? 'text-bad' : 'text-ink')}>{h.value_gap == null ? '—' : money(h.value_gap)}</td>}
+                      {history.some((x) => x.value_gap != null) && <td className={cx('td num hidden text-end font-bold sm:table-cell', Number(h.value_gap) < 0 ? 'text-bad' : 'text-ink')}>{h.value_gap == null ? '—' : signed(money, Number(h.value_gap))}</td>}
                       <td className="td hidden text-body sm:table-cell">{h.by_name ?? '—'}</td>
                     </tr>
                   ))}
@@ -144,6 +144,9 @@ export function CountTab() {
 }
 
 type View = 'left' | 'done' | 'gaps' | 'all'
+
+/** A sum of money that may be below zero, with the same true minus sign ("−") as the quantities' gaps beside it. */
+const signed = (money: (n: number) => string, n: number) => (n < 0 ? `\u200E−${money(-n)}` : money(n))
 
 /** The product's own barcode; a product known only by its pack's code shows that code with what the pack holds. */
 function CodeOf({ p }: { p: any }) {
@@ -240,7 +243,7 @@ function CountSheet({ id, onClose }: { id: string; onClose: () => void }) {
         <Stat tone="brand" label={t('count.counted')} value={`${done.length} / ${products.length}`} sub={t('count.left', { n: products.length - done.length })} />
         <Stat label={t('count.gaps')} value={gaps.length} sub={t('count.gaps_sub')} />
         {seeCost
-          ? <Stat label={t('count.value_gap')} value={money(valueGap)} sub={t('count.value_gap_sub')} />
+          ? <Stat label={t('count.value_gap')} value={signed(money, valueGap)} sub={t('count.value_gap_sub')} />
           : <Stat label={t('count.scan_title')} value={last ? qty(last.qty, last.unit) : '—'} sub={last ? last.name : t('count.scan_sub')} />}
       </div>
       {last && seeCost && <Note tone="ok">{t('count.last_scan', { product: last.name, n: qty(last.qty, last.unit) })}</Note>}
@@ -296,7 +299,7 @@ function CountSheet({ id, onClose }: { id: string; onClose: () => void }) {
                       <td className={cx('td num text-end font-bold', gap == null ? 'text-mute' : gap < 0 ? 'text-bad' : gap > 0 ? 'text-ok' : 'text-body')} dir="ltr">
                         {gap == null ? '—' : gap === 0 ? '0' : `${gap > 0 ? '+' : '−'}${qty(Math.abs(gap), p.unit)}`}
                       </td>
-                      {seeCost && <td className={cx('td num hidden text-end md:table-cell', gap != null && gap < 0 ? 'text-bad' : 'text-body')}>{gap == null || gap === 0 ? '—' : money(gap * Number(p.cost_price ?? 0))}</td>}
+                      {seeCost && <td className={cx('td num hidden text-end md:table-cell', gap != null && gap < 0 ? 'text-bad' : 'text-body')}>{gap == null || gap === 0 ? '—' : signed(money, gap * Number(p.cost_price ?? 0))}</td>}
                     </tr>
                   )
                 })}
@@ -343,7 +346,7 @@ function ApplyCount({ id, counted, left, gaps, valueGap, onClose, onDone }: { id
           <div className="rounded-btn bg-panel p-3"><div className="text-[11px] font-bold uppercase tracking-wider text-mute">{t('count.counted')}</div><div className="num mt-1 text-[22px] font-extrabold">{counted}</div></div>
           <div className="rounded-btn bg-panel p-3"><div className="text-[11px] font-bold uppercase tracking-wider text-mute">{t('count.gaps')}</div><div className="num mt-1 text-[22px] font-extrabold">{gaps}</div></div>
         </div>
-        {valueGap !== null && valueGap !== 0 && <Note tone={valueGap < 0 ? 'warn' : 'brand'}>{t('count.value_gap_note', { value: money(valueGap) })}</Note>}
+        {valueGap !== null && valueGap !== 0 && <Note tone={valueGap < 0 ? 'warn' : 'brand'}>{t('count.value_gap_note', { value: signed(money, valueGap) })}</Note>}
         {left > 0 && (
           <Field label={t('count.uncounted', { n: left })}>
             <Seg value={uncounted} onChange={setUncounted} options={[{ value: 'keep', label: t('count.uncounted_keep') }, { value: 'zero', label: t('count.uncounted_zero') }]} />
@@ -381,7 +384,7 @@ function PastCount({ count, onClose }: { count: any; onClose: () => void }) {
                     <td className="td num text-end text-body">{qty(l.expected_qty, l.unit)}</td>
                     <td className="td num text-end">{qty(l.counted_qty, l.unit)}</td>
                     <td className={cx('td num text-end font-bold', gap < 0 ? 'text-bad' : gap > 0 ? 'text-ok' : 'text-body')} dir="ltr">{gap === 0 ? '0' : `${gap > 0 ? '+' : '−'}${qty(Math.abs(gap), l.unit)}`}</td>
-                    {seeCost && <td className="td num text-end text-body">{l.value == null || gap === 0 ? '—' : money(l.value)}</td>}
+                    {seeCost && <td className="td num text-end text-body">{l.value == null || gap === 0 ? '—' : signed(money, Number(l.value))}</td>}
                   </tr>
                 )
               })}

@@ -374,4 +374,11 @@ export const BUY: Record<string, Row> = {
   'expiry.throw_sub': ['La quantité sort du stock comme perte pour péremption.', 'تخرج الكمية من المخزون كخسارة بسبب انتهاء الصلاحية.', 'The quantity leaves the stock as a loss for expiry.'],
   'expiry.thrown_qty': ['Quantité jetée', 'الكمية المرمية', 'Quantity thrown away'],
   'expiry.in_stock_now': ['En stock maintenant : {qty}', 'في المخزون الآن: {qty}', 'In stock now: {qty}'],
+
+  // ── Round 3: what is owed, in parts that add up ──
+  'buy3.owed_parts': ['Ce que vous devez aux fournisseurs', 'ما تدين به للمورّدين', 'What you owe suppliers'],
+  'buy3.invoices_left': ['Factures à payer', 'فواتير للأداء', 'Invoices to pay'],
+  'buy3.old_book': ['Ancien carnet', 'الدفتر القديم', 'Old notebook'],
+  'buy3.advances_held': ['Avoirs et avances', 'أرصدة وتسبيقات', 'Credit notes and advances'],
+  'buy3.left_on_shown': ['Reste à payer (réceptions affichées)', 'الباقي للأداء (الاستلامات المعروضة)', 'Left to pay (deliveries shown)'],
 }

@@ -4,6 +4,18 @@ import { useSession } from '../../lib/session'
 import { TriangleAlert } from 'lucide-react'
 import { rpc } from '../../lib/api'
 import { Badge, Field, cx, useLoad } from '../../ui/kit'
+import type { Lang } from '../../lib/types'
+
+/**
+ * A number put back into an edit box, written as the rest of the program writes it there: the language's decimal
+ * sign ("10,40" in French and Arabic, "10.40" in English), with `dec` decimals when given. num() reads both back.
+ */
+export const inBox = (n: number, lang: Lang, dec?: number): string => {
+  const s = dec === undefined ? String(n) : n.toFixed(dec)
+  return lang === 'en' ? s : s.replace('.', ',')
+}
+/** A percentage shown in a sentence: one decimal at most, with the language's decimal sign ("25,4"). */
+export const pctText = (n: number, lang: Lang): string => inBox(Math.round(n * 10) / 10, lang)
 
 /** A number typed by a person ("12,5" or "12.5"); null when empty or not a number. */
 export const num = (v: string | number | null | undefined): number | null => {
@@ -213,6 +225,30 @@ export function CashLimitNote({ supplierId, amount, method }: { supplierId: stri
       <span>{day > CASH_LIMIT_DAY
         ? t('purchases.cash_limit_day', { amount: money(day), limit: money(CASH_LIMIT_DAY) })
         : t('purchases.cash_limit_month', { amount: money(month), limit: money(CASH_LIMIT_MONTH) })}</span>
+    </div>
+  )
+}
+
+/** What is owed to suppliers, in parts that add up: invoices + old notebook − credit and advances = the reports' total. */
+export function OwedLine({ d }: { d: any }) {
+  const { t, money } = useI18n()
+  if (!d?.invoices) return null
+  const open = Number(d.opening?.amount ?? 0)
+  const adv = Number(d.advance ?? 0)
+  const part = (label: string, value: string, sign?: string, strong?: boolean) => (
+    <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+      {sign && <span className="font-extrabold text-mute" aria-hidden>{sign}</span>}
+      <span className={strong ? 'font-extrabold text-ink' : 'text-body'}>{label}</span>
+      <b className="num text-ink">{value}</b>
+    </span>
+  )
+  return (
+    <div role="group" aria-label={t('buy3.owed_parts')} data-owed-line
+      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-card border border-line bg-white px-4 py-3 text-[13.5px] shadow-card">
+      {part(t('buy3.invoices_left'), money(d.invoices.amount))}
+      {open > 0 && part(t('buy3.old_book'), money(open), '+')}
+      {adv > 0 && part(t('buy3.advances_held'), money(adv), '−')}
+      {part(t('purchases.owed_total'), money(d.total), '=', true)}
     </div>
   )
 }

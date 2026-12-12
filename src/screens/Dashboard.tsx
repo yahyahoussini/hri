@@ -83,10 +83,15 @@ export default function Dashboard() {
           head={<div className="flex flex-wrap gap-2 px-4 pt-3"><Badge tone="bad">{t('dash.n_out', { n: d.stock.out })}</Badge><Badge tone="warn">{t('dash.n_low', { n: d.stock.low })}</Badge>{d.stock.value != null && <Badge tone="brand">{t('stock.value')} {money(d.stock.value)}</Badge>}</div>}
           rows={(d.stock.alerts as any[]).map((a, i) => ({
             key: i, main: nm(a), sub: t('dash.min', { n: qty(a.min_stock, a.unit) }),
-            value: qty(a.total, a.unit), badge: <Badge tone={a.total <= 0 ? 'bad' : 'warn'}>{a.total <= 0 ? t('stock.level_out') : t('stock.level_low')}</Badge> }))} />
+            value: qty(a.total, a.unit), badge: <Badge tone={a.total <= 0 ? 'bad' : 'warn'}>{a.total <= 0 ? t('stock.level_out') : t('stock.level_low')}</Badge> }))}
+          foot={Number(d.stock.out) + Number(d.stock.low) > (d.stock.alerts as any[]).length
+            ? <button type="button" onClick={() => go('stock')} className="block w-full border-t border-line px-4 py-2.5 text-start text-[13px] font-bold text-brand hover:bg-panel/60" data-more-alerts>
+                {t('dash3.more_alerts', { n: Number(d.stock.out) + Number(d.stock.low) - (d.stock.alerts as any[]).length })}
+              </button>
+            : undefined} />
 
         <Panel title={t('dash.by_cashier')} empty={t('dash.nothing_yet')} rows={(d.by_cashier as any[]).map((c, i) => ({
-          key: i, main: c.name, sub: String(c.tickets), value: money(c.total) }))} subLabel={t('z.tickets')} />
+          key: i, main: c.name, sub: t('rep.n_tickets', { n: Number(c.tickets) }), value: money(c.total) }))} />
 
         <Panel title={t('dash.open_tills')} icon={<Store className="h-4 w-4 text-brand" />} empty={t('dash.no_open_till')} rows={(d.open_sessions as any[]).map((o) => ({
           key: o.session_id, main: o.register, sub: o.cashier, value: time(o.opened_at), badge: <Badge tone="ok">{t('cash.open')}</Badge> }))} />
@@ -143,7 +148,7 @@ function Rank({ n }: { n: number }) {
 }
 
 interface Row { key: string | number; lead?: React.ReactNode; main: string; sub?: string; value: string; badge?: React.ReactNode }
-function Panel({ title, rows, empty, action, icon, head, subLabel }: { title: string; rows: Row[]; empty: string; action?: { label: string; go: () => void }; icon?: React.ReactNode; head?: React.ReactNode; subLabel?: string }) {
+function Panel({ title, rows, empty, action, icon, head, subLabel, foot }: { title: string; rows: Row[]; empty: string; action?: { label: string; go: () => void }; icon?: React.ReactNode; head?: React.ReactNode; subLabel?: string; foot?: React.ReactNode }) {
   return (
     <Card className="overflow-hidden">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
@@ -169,6 +174,7 @@ function Panel({ title, rows, empty, action, icon, head, subLabel }: { title: st
           ))}
         </ul>
       )}
+      {foot}
     </Card>
   )
 }

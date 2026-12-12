@@ -137,7 +137,7 @@ function Cheques() {
         {list.error ? <Refused error={list.error} /> : list.loading && !list.data ? <Spinner /> : rows.length === 0 ? <Empty icon={<Landmark className="h-5 w-5" />} title={t('cheques.none')} /> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px]">
-              <thead><tr><th className="th">{t('acct.kind')}</th><th className="th">{t('cheque.number')}</th><th className="th">{t('ticket.customer')}</th><th className="th">{t('cheque.bank')}</th><th className="th">{t('cheque.due')}</th><th className="th text-end">{t('common.amount')}</th><th className="th">{t('stock.state')}</th><th className="th" /></tr></thead>
+              <thead><tr><th className="th">{t('acct.kind')}</th><th className="th">{t('cash3.number')}</th><th className="th">{t('ticket.customer')}</th><th className="th">{t('cheque.bank')}</th><th className="th">{t('cheque.due')}</th><th className="th text-end">{t('common.amount')}</th><th className="th">{t('stock.state')}</th><th className="th" /></tr></thead>
               <tbody>
                 {rows.map((c) => (
                   <tr key={c.id} className="row" data-cheque={c.number}>

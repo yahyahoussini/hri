@@ -10,7 +10,7 @@ import { useSession } from '../../lib/session'
 import { Button, Field, Modal, Note, Seg, Spinner, useAction, useLoad } from '../../ui/kit'
 import {
   CashLimitNote, DEFAULT_MARGIN, MARGIN_KEY, PRICE_LEVELS, PayMethodFields, addDays, cents, emptyCheque, isoDay, num, paperTotals,
-  payMethodReady, paymentPayload, priceAdvice, type ChequeInput, type PayMethod, type PriceLevel,
+  pctText, payMethodReady, paymentPayload, priceAdvice, type ChequeInput, type PayMethod, type PriceLevel,
 } from './shared'
 
 export const DRAFT_KEY = 'hri.buy.draft'
@@ -55,7 +55,7 @@ const readMargin = () => {
 }
 
 export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: any[]; draft: Draft | null; onClose: () => void; onDone: () => void }) {
-  const { t, money, nm, qty, date } = useI18n()
+  const { t, money, nm, qty, date, lang } = useI18n()
   const s = useSession()
   const { busy, run } = useAction()
   const prods = useLoad(() => rpc('purchase_products', { p_org: s.org }), [s.org])
@@ -248,10 +248,12 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
             <Field label={t('purchases.into')}>
               <select className="input" value={d.wh} onChange={(e) => set({ wh: e.target.value })}>{s.m.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
             </Field>
-            <Field label={t('purchases.prices_are')} className="sm:col-span-2">
+            {/* Not a <label>: a label around the two tabs would give its whole text to the first one as its name. */}
+            <div role="group" aria-labelledby="buy-prices-are" className="block sm:col-span-2">
+              <span id="buy-prices-are" className="mb-1 block text-[12.5px] font-bold text-ink">{t('purchases.prices_are')}</span>
               <Seg value={d.ht ? 'ht' : 'ttc'} onChange={(v) => set({ ht: v === 'ht' })}
                 options={[{ value: 'ttc', label: t('purchases.prices_ttc') }, { value: 'ht', label: t('purchases.prices_ht') }]} />
-            </Field>
+            </div>
           </div>
           {dup && (
             <Note tone="warn">
@@ -330,7 +332,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
                       </label>
                       <label className="text-[12px] font-bold text-body">{t('purchases.vat_rate')}
                         <select className="input mt-1" value={l.rate === '' ? String(Number(p.vat_rate)) : l.rate} onChange={(e) => setLine(l.key, { rate: e.target.value })}>
-                          {[...new Set([...VAT_RATES, Number(p.vat_rate)])].sort((a, b) => a - b).map((r) => <option key={r} value={String(r)}>{r} %</option>)}
+                          {[...new Set([...VAT_RATES, Number(p.vat_rate)])].sort((a, b) => a - b).map((r) => <option key={r} value={String(r)}>{pctText(r, lang)} %</option>)}
                         </select>
                       </label>
                       <label className="text-[12px] font-bold text-body">{t('purchases.expiry')}
@@ -338,7 +340,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
                       </label>
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-body">
-                      <span>{t('purchases.last_cost')} <b className="num">{p.last_cost !== null ? money(Number(p.last_cost) * units) : '—'}</b></span>
+                      <span data-last-cost>{t('purchases.last_cost')} <b className="num">{p.last_cost !== null ? money(Number(p.last_cost) * units) : Number(p.cost_price) > 0 ? money(Number(p.cost_price) * units) : '—'}</b></span>
                       <span>{t('purchases.sell_price')} <b className="num">{money(Number(p.price) * units)}</b></span>
                       {typed !== null && Math.abs(real.unitCost - typed) >= 0.00005 && (
                         <span data-real-cost>{t('purchases.real_cost', { cost: money(real.unitCost), unit: t(`unit.${p.unit}`) })}</span>
@@ -347,7 +349,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
                     {above && <p className="mt-1.5 flex items-center gap-1.5 text-[13px] font-bold text-bad"><TriangleAlert className="h-4 w-4" />{t('purchases.cost_above_price')}</p>}
                     {advice.length > 0 && (
                       <div className="mt-2 rounded-btn border border-warn/40 bg-warn-tint p-2.5" data-advice={p.id}>
-                        <div className="text-[12.5px] font-bold text-warn">{t('purchases.prices_follow', { margin })}</div>
+                        <div className="text-[12.5px] font-bold text-warn">{t('purchases.prices_follow', { margin: pctText(margin, lang) })}</div>
                         <div className="mt-1.5 space-y-1.5">
                           {advice.map((a) => {
                             const value = l.prices[a.level] ?? String(a.suggested)
@@ -359,7 +361,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
                                 <span className="text-mute">→</span>
                                 <input className="input num h-9 w-[110px]" dir="ltr" inputMode="decimal" aria-label={t('purchases.new_price', { level: priceLabel(a.level) })}
                                   value={value} disabled={!canPrice} onChange={(e) => setLine(l.key, { prices: { ...l.prices, [a.level]: e.target.value } })} />
-                                {v !== null && v > 0 && <span className="text-[12px] text-body">{t('purchases.margin_after', { pct: Math.round(((v - real.unitCost) / real.unitCost) * 1000) / 10 })}</span>}
+                                {v !== null && v > 0 && <span className="text-[12px] text-body">{t('purchases.margin_after', { pct: pctText(((v - real.unitCost) / real.unitCost) * 100, lang) })}</span>}
                                 {canPrice && (
                                   <label className="ms-auto flex items-center gap-1.5 text-[12.5px] font-bold text-body">
                                     <input type="checkbox" className="h-4 w-4" aria-label={t('purchases.apply_price_of', { level: priceLabel(a.level) })} checked={!!l.apply[a.level]}
