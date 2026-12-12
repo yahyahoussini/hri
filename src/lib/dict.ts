@@ -3,6 +3,9 @@
 import { BASE, type Row } from './dict/base'
 import { BUY } from './dict/buy'
 import { CODES } from './dict/codes'
+import { CREDITX } from './dict/creditx'
+import { DEVX } from './dict/devx'
+import { GUARDX } from './dict/guardx'
 import { LOCAL } from './dict/local'
 import { MONEY } from './dict/money'
 import { SCREENS } from './dict/screens'
@@ -12,4 +15,4 @@ import { STOCKX } from './dict/stockx'
 import { TILLX } from './dict/tillx'
 
 export type { Row }
-export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES, ...SHELL, ...BUY, ...MONEY, ...STEER, ...STOCKX, ...TILLX, ...LOCAL }
+export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES, ...SHELL, ...BUY, ...MONEY, ...STEER, ...STOCKX, ...TILLX, ...LOCAL, ...CREDITX, ...DEVX, ...GUARDX }
