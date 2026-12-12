@@ -20,6 +20,8 @@ export interface Draft {
   saved_at: string
   lines: DraftLine[]
   customer: { id: string; name: string } & Record<string, unknown> | null
+  /** The level chosen for this ticket, when it is not the customer's own. */
+  level?: Level | null
   discount: string
   note: string
 }

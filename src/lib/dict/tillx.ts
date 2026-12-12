@@ -276,6 +276,15 @@ export const TILLX: Record<string, Row> = {
   'till.reason_needed': ['Obligatoire : écrivez le motif pour pouvoir enregistrer.', 'إلزامي: اكتب السبب لتتمكن من الحفظ.', 'Required: write the reason to be able to save.'],
   'till.keys_hint': ['12* puis l’article : 12 d’un coup · un nombre puis Entrée : quantité de la ligne · ↑ ↓ · Suppr', '12* ثم السلعة: 12 دفعة واحدة · رقم ثم مفتاح الإدخال: كمية السطر · ↑ ↓ · مفتاح الحذف', '12* then the article: 12 at once · a number then Enter: the line’s quantity · ↑ ↓ · Del'],
   'till.line_level': ['Niveau de prix de la ligne', 'مستوى ثمن هذا السطر', 'Price level of the line'],
+  'till.ticket_level': ['Prix du ticket', 'ثمن التذكرة', 'Price level of the ticket'],
+  'till.step_earned': ['{level} · par quantité', '{level} · حسب الكمية', '{level} · by quantity'],
+  'till.step_next': ['Encore {n} pour le prix {level}', 'للحصول على ثمن {level}، أضف: {n}', '{n} more for the {level} price'],
+  'perm.sales.price_level': ['Choisir le prix détail, demi-gros ou gros à la caisse', 'اختيار ثمن التقسيط أو نصف الجملة أو الجملة في الصندوق', 'Choose the retail, semi-wholesale or wholesale price at the till'],
+  'catalog.steps': ['Prix par quantité', 'الثمن حسب الكمية', 'Price by quantity'],
+  'catalog.steps_hint': ['À la caisse, le prix baisse tout seul dès que le ticket atteint cette quantité. Vide : pas de palier.', 'في الصندوق، ينخفض الثمن تلقائيا عندما تبلغ التذكرة هذه الكمية. فارغ: بدون عتبة.', 'At the till the price drops by itself once the ticket reaches this quantity. Empty: no step.'],
+  'catalog.step_from': ['{level} à partir de', '{level} ابتداء من', '{level} from'],
+  'catalog.step_needs_price': ['Prix non renseigné', 'الثمن غير مدخل', 'No price entered'],
+  'catalog.from_qty': ['dès {n}', 'من {n}', 'from {n}'],
 
   // ── Loose goods ──
   'till.weight_amount': ['Ou pour un montant (DH)', 'أو بمبلغ (درهم)', 'Or for an amount (DH)'],

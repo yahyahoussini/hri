@@ -72,6 +72,8 @@ export interface CatalogProduct {
   min_stock: number
   stock: number | null
   prices: Record<Level, number>
+  /** From how many units the demi-gros and the gros price apply by themselves (null: no such step). */
+  steps?: { demi_gros: number | null; gros: number | null }
   barcodes: string[]
   packagings: Array<{ id: string; label: string; label_ar: string | null; units: number; prices: Record<Level, number>; barcodes: string[] }>
 }

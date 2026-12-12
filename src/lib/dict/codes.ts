@@ -66,6 +66,7 @@ export const CODES: Record<string, Row> = {
   'err.bad_pin': ['Le code doit compter de 4 à 6 chiffres.', 'يجب أن يتكون الرمز من 4 إلى 6 أرقام.', 'The PIN must be 4 to 6 digits.'],
   'err.bad_email': ['L’adresse e-mail n’est pas valable.', 'البريد الإلكتروني غير صالح.', 'The email address is not valid.'],
   'err.bad_packaging': ['Un colisage a besoin d’un nom et d’un nombre d’unités.', 'التعبئة تحتاج اسماً وعدد وحدات.', 'A pack needs a name and a number of units.'],
+  'err.price_steps_order': ['Le palier du gros ne peut pas être plus petit que celui du demi-gros.', 'عتبة الجملة لا يمكن أن تكون أصغر من عتبة نصف الجملة.', 'The wholesale step cannot be smaller than the semi-wholesale step.'],
   'err.price_levels_order': ['Le prix de gros ne peut pas dépasser le demi-gros, ni le demi-gros dépasser le détail.', 'ثمن الجملة لا يمكن أن يفوق نصف الجملة، ولا نصف الجملة أن يفوق التقسيط.', 'Wholesale cannot be above semi-wholesale, nor semi-wholesale above retail.'],
   'err.duplicate': ['Cette référence est déjà utilisée.', 'هذا المرجع مستعمل من قبل.', 'This reference is already in use.'],
   'err.code_taken': ['Ce code est déjà utilisé.', 'هذا الرمز مستعمل من قبل.', 'This code is already in use.'],

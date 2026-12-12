@@ -322,11 +322,11 @@ describe('fast quantities on a long ticket', () => {
 describe('a price level per line', () => {
   const levelBox = (i: number) => ticketLines()[i].querySelector<HTMLSelectElement>('select')
 
-  it('is not offered to a caissier', async () => {
+  it('is offered to a caissier, who holds the right to choose levels by default', async () => {
     await enterAs('caissier')
     await open('till')
     tap('Sucre pain 2 kg')
-    expect(levelBox(0)).toBeNull()
+    expect(levelBox(0)!.value).toBe('detail')
     emptyTicket()
     await settle()
   })

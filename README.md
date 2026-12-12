@@ -32,7 +32,7 @@ You need Node 22 or newer.
 npm install
 npm run dev               # the shop program
 npm run dev:backoffice    # the back office (port 5174)
-npx vitest run            # the automatic tests: 768 tests in 95 files
+npx vitest run            # the automatic tests: 857 tests in 102 files
 npm run typecheck
 npm run build             # the shop program, into dist/
 npm run build:backoffice  # the back office, into dist-backoffice/
@@ -59,6 +59,7 @@ Everything in it is made up: "Hri Al Baraka" in Casablanca, with a dépôt, two 
 | [docs/whats-built.md](docs/whats-built.md) | Each screen, what the tests cover, what is proven in code only, what is not built. |
 | [docs/hosting.md](docs/hosting.md) | Hosting both programs, the web-server files in `deploy/`, the licence key, the first client. |
 | [docs/server.md](docs/server.md) | The seller's online server: shops linked to it, codes renewed by themselves, payments, the day's totals, mailed reports, sealed backups. |
+| [docs/market-study.md](docs/market-study.md) | The shop programs already sold in Morocco, where each was read, what HRI does the same way and what it changed because of them. |
 | [docs/security.md](docs/security.md) | What protects what, and what is not protected. |
 | [docs/hardening.md](docs/hardening.md) | The locks against getting round the licence, one by one. |
 | [docs/system-plan.md](docs/system-plan.md) | The plan of the whole system. |
@@ -66,7 +67,7 @@ Everything in it is made up: "Hri Al Baraka" in Casablanca, with a dépôt, two 
 
 ## State of the build
 
-All 768 tests pass; the type check is clean; both builds succeed. Not built: several computers sharing one shop, a live view on the owner's phone, reports or backups sent with nobody at the computer, a desktop installer. Never tried: real printers, drawers, scanners and card terminals; creating a shop from scratch in a real browser; the back office in any browser. Details in [docs/whats-built.md](docs/whats-built.md) and [docs/fit-check.md](docs/fit-check.md).
+All 857 tests pass; the type check is clean; the three builds succeed (shop program, back office, online server). Not built: several computers sharing one shop, a live view on the owner's phone, a real card-payment provider on the server, a desktop installer. The online server has only run on the build machine. Never tried: real printers, drawers, scanners and card terminals; creating a shop from scratch in a real browser; the back office in any browser. Details in [docs/whats-built.md](docs/whats-built.md) and [docs/fit-check.md](docs/fit-check.md).
 
 ## Layout of the repository
 

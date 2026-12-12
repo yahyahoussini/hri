@@ -38,7 +38,7 @@ What matters most:
 | 3. Sell a product with no barcode, or one not in the system, while the customer waits | "Divers" button: name, price, quantity, no stock movement. An unknown scanned code offers: sell as Divers now, create the product on the spot (for people who manage the catalogue), or cancel. Divers lines show on the closing window and the Z report so the owner tidies up later. The owner can switch the right off. | Matched |
 | 4. (new) Never lose a ticket halfway: another screen, a reload, a power cut | The open ticket (lines, prices, level, customer, discount, note) is saved on the computer and comes back. A ticket left from an earlier day shows as a banner: take it back or throw it away. | Matched |
 | 5. Price level per customer (détail, demi-gros, gros) | The level comes from the customer (tested). | Matched |
-| 6. Gros price for a walk-in who buys cartons | Price level per line. Choosing the customer late keeps prices edited by hand. | Matched |
+| 6. Gros price for a walk-in who buys cartons | The ticket's level in one tap (Détail, Demi-gros, Gros), a level per line, and a price by quantity that drops by itself from the quantities written on the product. Choosing the customer late keeps prices edited by hand. | Matched |
 | 7. Bargaining: change a line's price, and who may | Price edit needs a right; a caissier needs a manager's PIN; a journal line is written (tested). | Matched |
 | 8. Round the total down | Ticket discount in DH; above 5 % (by default) needs a manager. | Matched |
 | 9. Cartons and units on one ticket | Packs have their own lines and prices; stock moves in base units (tested). | Matched |

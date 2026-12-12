@@ -75,8 +75,10 @@ export function ProductsTab({ reloadKey = 0 }: { reloadKey?: number }) {
                         : <Badge tone="warn" className="ms-1">{t('catalog.no_code')}</Badge>}</div>
                       <div className="num text-[12px] text-body sm:hidden">{t('level.demi_gros')} {p.price_demi_gros == null ? '—' : money(p.price_demi_gros, false)} · {t('level.gros')} {p.price_gros == null ? '—' : money(p.price_gros, false)}</div></td>
                     <td className="td num whitespace-nowrap text-end font-bold">{money(p.price_detail, false)}</td>
-                    <td className="td num hidden text-end sm:table-cell">{p.price_demi_gros == null ? '—' : money(p.price_demi_gros, false)}</td>
-                    <td className="td num hidden text-end sm:table-cell">{p.price_gros == null ? '—' : money(p.price_gros, false)}</td>
+                    <td className="td num hidden text-end sm:table-cell">{p.price_demi_gros == null ? '—' : money(p.price_demi_gros, false)}
+                      {p.price_demi_gros != null && p.demi_gros_from != null && <span className="block text-[11px] font-normal text-body">{t('catalog.from_qty', { n: qty(Number(p.demi_gros_from)) })}</span>}</td>
+                    <td className="td num hidden text-end sm:table-cell">{p.price_gros == null ? '—' : money(p.price_gros, false)}
+                      {p.price_gros != null && p.gros_from != null && <span className="block text-[11px] font-normal text-body">{t('catalog.from_qty', { n: qty(Number(p.gros_from)) })}</span>}</td>
                     {seeCost && <td className="td num hidden text-end text-body sm:table-cell">{p.cost_price == null ? '—' : money(p.cost_price, false)}</td>}
                     {seeStock && <td className="td num whitespace-nowrap text-end">{p.track_stock ? qty(p.stock_total, p.unit) : '—'}</td>}
                     <td className="td hidden md:table-cell"><span className="flex flex-wrap gap-1">{(p.packagings as any[]).map((k) => <Badge key={k.id} tone="brand">{packLabel(nm(k), k.units)}</Badge>)}</span></td>
@@ -101,6 +103,8 @@ interface PackDraft { id?: string; label: string; units: string; price_detail: s
 interface FormState {
   name: string; name_ar: string; family_id: string; unit: string; weight: boolean; vat: string
   price_detail: string; price_demi_gros: string; price_gros: string; cost_price: string; min_stock: string; is_active: boolean
+  /** The price by quantity: from how many units the demi-gros, then the gros price, apply by themselves at the till. */
+  demi_gros_from: string; gros_from: string
 }
 
 export interface ProductFormProps {
@@ -130,7 +134,8 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
     name: str(product.name), name_ar: str(product.name_ar), family_id: str(product.family_id), unit: product.unit ?? 'piece',
     weight: product.sold_by_weight ?? false, vat: str(product.vat_rate ?? s.m.settings.default_vat_rate ?? 20),
     price_detail: str(product.price_detail), price_demi_gros: str(product.price_demi_gros), price_gros: str(product.price_gros),
-    cost_price: str(product.cost_price), min_stock: str(product.min_stock ?? ''), is_active: product.is_active ?? true, ...keep,
+    cost_price: str(product.cost_price), min_stock: str(product.min_stock ?? ''), is_active: product.is_active ?? true,
+    demi_gros_from: str(product.demi_gros_from), gros_from: str(product.gros_from), ...keep,
   })
   const [f, setF] = useState<FormState>(() => start())
   const [codes, setCodes] = useState<string[]>(() => product.barcodes ?? (startCode ? [startCode] : []))
@@ -182,11 +187,13 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
   }
   const d = num(f.price_detail), dg = num(f.price_demi_gros), g = num(f.price_gros)
   const order = d !== null && ((dg !== null && dg > d) || (g !== null && g > (dg ?? d)))
+  const df = dg === null ? null : num(f.demi_gros_from), gf = g === null ? null : num(f.gros_from)
+  const stepsOrder = df !== null && gf !== null && gf < df
   // Only a code entered now is questioned: one already saved is what the product carries.
   const wrongCheck = codes.find((c) => codeKind(c) === 'wrong_check' && !(product.barcodes ?? []).includes(c))
 
   const save = () => run(async () => {
-    if ([f.price_detail, f.price_demi_gros, f.price_gros, f.cost_price, f.min_stock, f.vat, ...Object.values(opening),
+    if ([f.price_detail, f.price_demi_gros, f.price_gros, f.demi_gros_from, f.gros_from, f.cost_price, f.min_stock, f.vat, ...Object.values(opening),
       ...packs.flatMap((k) => [k.units, k.price_detail, k.price_demi_gros, k.price_gros])].some(notNumber)) {
       toast(t('catalog.bad_number'), 'bad')
       return
@@ -199,6 +206,7 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
       await rpc('upsert_product', { p_org: s.org, p_product: {
         id: product.id, name: f.name, name_ar: f.name_ar, family_id: familyId, unit: f.unit, sold_by_weight: f.weight, vat_rate: num(f.vat),
         price_detail: num(f.price_detail), price_demi_gros: num(f.price_demi_gros), price_gros: num(f.price_gros),
+        demi_gros_from: df, gros_from: gf,
         ...(seeCost ? { cost_price: num(f.cost_price) } : {}),
         min_stock: num(f.min_stock) ?? 0, is_active: f.is_active, barcodes,
         packagings: packs.filter((k) => k.label.trim() || k.units.trim()).map((k) => ({
@@ -217,7 +225,7 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
     toast(t('common.saved'))
     if (chain && isNew) {
       // Next product: the family, the unit and the VAT rate usually stay the same along a shelf.
-      setF({ ...start(), name: '', name_ar: '', price_detail: '', price_demi_gros: '', price_gros: '', cost_price: '', min_stock: '',
+      setF({ ...start(), name: '', name_ar: '', price_detail: '', price_demi_gros: '', price_gros: '', demi_gros_from: '', gros_from: '', cost_price: '', min_stock: '',
         family_id: familyId ?? '', unit: f.unit, weight: f.weight, vat: f.vat })
       setCodes([]); setCodeInput(''); setPacks([]); setOpening({}); setNewFamily(null); setTaken(null)
       setDone((n) => n + 1)
@@ -322,6 +330,24 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
             {seeCost && <Field label={t('catalog.cost')}><input className="input num" dir="ltr" inputMode="decimal" value={f.cost_price} onChange={(e) => set('cost_price', e.target.value)} /></Field>}
           </div>
           {order && <div className="mt-2"><Note tone="warn">{t('err.price_levels_order')}</Note></div>}
+          {/* The price by quantity: the till lowers the price by itself once the ticket holds that many. */}
+          <div className="mt-3 rounded-btn bg-panel/60 p-3">
+            <div className="text-[13px] font-bold text-ink">{t('catalog.steps')}</div>
+            <p className="mb-2 mt-0.5 text-[12.5px] text-body">{t('catalog.steps_hint')}</p>
+            <div className="grid grid-cols-2 gap-3">
+              {(['demi_gros', 'gros'] as const).map((lv) => {
+                const k = lv === 'demi_gros' ? 'demi_gros_from' : 'gros_from'
+                const off = (lv === 'demi_gros' ? dg : g) === null
+                return (
+                  <Field key={lv} label={t('catalog.step_from', { level: t(`level.${lv}`) })}>
+                    <input className="input num" dir="ltr" inputMode="decimal" disabled={off} value={off ? '' : f[k]} onChange={(e) => set(k, e.target.value)}
+                      placeholder={off ? t('catalog.step_needs_price') : t(`unit.${f.unit}`)} />
+                  </Field>
+                )
+              })}
+            </div>
+            {stepsOrder && <div className="mt-2"><Note tone="warn">{t('err.price_steps_order')}</Note></div>}
+          </div>
         </div>
 
         <div>

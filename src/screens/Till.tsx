@@ -1,5 +1,6 @@
 // La caisse: pick products (tap, search or scan anywhere), choose the customer (which sets the price
-// level: détail, demi-gros or gros), take the payment (several ways on one ticket), hand over the ticket.
+// level: détail, demi-gros or gros) or the ticket's level in one tap, take the payment (several ways on one
+// ticket), hand over the ticket. A quantity that reaches a product's own step takes the lower price by itself.
 // Function keys: F2 search, F3 put on hold, F4 customer, F7 tickets on hold, F8 goods back, F9 pay, + and −.
 // A ticket can wait on hold while its customer fetches something. The printer and the drawer act after
 // the sale is saved, so a device never holds up the next customer. (F6 is left alone: Chrome keeps it
@@ -105,6 +106,7 @@ function Selling() {
   const [lines, setLines] = useState<Line[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [customer, setCustomer] = useState<any | null>(null)
+  const [pick, setPick] = useState<Level | null>(null)
   const [discount, setDiscount] = useState('')
   const [note, setNote] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
@@ -128,9 +130,42 @@ function Selling() {
   const searchRef = useRef<HTMLInputElement>(null)
   const paperIds = useRef<string[]>([])           // the products of a ticket opened for goods back: read again after
 
-  const level: Level = customer?.price_level ?? 'detail'
+  // The ticket's level: the customer's, unless the till chose another one for this ticket (a shopkeeper with no card).
+  const baseLevel: Level = customer?.price_level ?? 'detail'
+  const level: Level = pick ?? baseLevel
   const levelOf = (l: Line): Level => l.level ?? level
-  const listPrice = (l: Line) => (l.misc ? l.misc.price : l.pack ? l.pack.prices[levelOf(l)] : l.product!.prices[levelOf(l)])
+  // How much of each product the ticket holds, in the product's own unit (a carton of 12 counts 12): the price
+  // by quantity looks at the whole ticket, exactly as the back end does at the sale.
+  const baseQty = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const l of lines) if (l.product) m.set(l.product.id, (m.get(l.product.id) ?? 0) + l.qty * (l.pack ? Number(l.pack.units) : 1))
+    return m
+  }, [lines])
+  const pricesOf = (l: Line) => (l.pack ? l.pack.prices : l.product!.prices)
+  const earnedLevel = (l: Line): Level => {
+    const st = l.product?.steps
+    const q = baseQty.get(l.product?.id ?? '') ?? 0
+    return st?.gros != null && q >= Number(st.gros) ? 'gros' : st?.demi_gros != null && q >= Number(st.demi_gros) ? 'demi_gros' : 'detail'
+  }
+  /** The level a line is really sold at: the chosen one, or the one its quantity earned when that is cheaper. */
+  const soldLevel = (l: Line): Level => {
+    const chosen = levelOf(l)
+    if (!l.product) return chosen
+    const earned = earnedLevel(l)
+    return earned !== chosen && pricesOf(l)[earned] < pricesOf(l)[chosen] ? earned : chosen
+  }
+  const listPrice = (l: Line) => (l.misc ? l.misc.price : pricesOf(l)[soldLevel(l)])
+  /** What is still missing on the ticket for this line's next lower price, when the product has such a step. */
+  const nextStep = (l: Line): { level: Level; missing: number } | null => {
+    const st = l.product?.steps
+    if (!st || l.price != null) return null
+    const q = baseQty.get(l.product!.id) ?? 0
+    for (const lv of ['demi_gros', 'gros'] as const) {
+      const from = st[lv] == null ? null : Number(st[lv])
+      if (from !== null && q < from && pricesOf(l)[lv] < listPrice(l)) return { level: lv, missing: Math.round((from - q) * 1000) / 1000 }
+    }
+    return null
+  }
   const priceOf = (l: Line) => l.price ?? listPrice(l)
   const subtotal = r2(lines.reduce((sum, l) => sum + r2(l.qty * priceOf(l)), 0))
   const disc = Math.min(Math.max(Number(discount) || 0, 0), subtotal)
@@ -199,6 +234,7 @@ function Selling() {
     setLines(r.lines)
     setSelected(r.lines.length ? r.lines[r.lines.length - 1].key : null)
     setCustomer(d.customer ?? null)
+    setPick(d.level ?? null)
     setDiscount(d.discount ?? '')
     setNote(d.note ?? '')
     if (d.note) setNoteOpen(true)
@@ -224,10 +260,10 @@ function Selling() {
   useEffect(() => {
     if (!ready.current) return
     writeDraft(key, {
-      v: 1, session: sessionId, saved_at: new Date().toISOString(), customer, discount, note,
+      v: 1, session: sessionId, saved_at: new Date().toISOString(), customer, level: pick, discount, note,
       lines: lines.map(toDraft),
     })
-  }, [key, sessionId, lines, customer, discount, note])
+  }, [key, sessionId, lines, customer, pick, discount, note])
   const takeOffer = () => { if (offer && lines.length === 0) { restore(offer); writeDraft(key + ':old', null); setOffer(null) } }
   const dropOffer = () => { writeDraft(key + ':old', null); setOffer(null) }
   const topIds: string[] = Array.isArray(top.data) ? top.data : []
@@ -260,9 +296,25 @@ function Selling() {
     setSelected(key)
   }
   const canMisc = s.can('sales.misc_line')
-  // A price level for one line (gros on the cartons of a walk-in): for those who set price levels, or who may
-  // change a price; the back end decides again at the sale.
-  const canLevel = s.can('customers.manage') || s.can('sales.price_override')
+  // A price level for the ticket or for one line (gros for a shopkeeper with no card, or on the cartons of a
+  // walk-in): for those who may choose levels, or who may change a price; the back end decides again at the sale.
+  const canLevel = s.can('sales.price_level') || s.can('sales.price_override')
+  const chooseLevel = (lvl: Level) => {
+    setPick(lvl === baseLevel ? null : lvl)
+    // A line that had this level as its own simply follows the ticket now; two lines that become the same are joined.
+    const moved = (l: Line): Line => (l.product && l.level === lvl ? { ...l, level: null, key: lineKey(l.product, l.pack, null) } : l)
+    const sel = lines.find((x) => x.key === selected)
+    setLines((cur) => {
+      const out: Line[] = []
+      for (const l of cur.map(moved)) {
+        const twin = out.findIndex((x) => x.key === l.key)
+        if (twin >= 0) out[twin] = { ...out[twin], qty: r2(out[twin].qty + l.qty) }
+        else out.push(l)
+      }
+      return out
+    })
+    if (sel) setSelected(moved(sel).key)
+  }
   const setLineLevel = (k: string, lvl: Level) => {
     setLines((cur) => {
       const l = cur.find((x) => x.key === k)
@@ -286,7 +338,7 @@ function Selling() {
     else addQty(product, pack, 1)
   }
   const setQty = (key: string, value: number) => setLines((cur) => value <= 0 ? cur.filter((l) => l.key !== key) : cur.map((l) => l.key === key ? { ...l, qty: value } : l))
-  const clear = () => { setLines([]); setSelected(null); setCustomer(null); setDiscount(''); setNote(''); setNoteOpen(false); saleId.current = newId() }
+  const clear = () => { setLines([]); setSelected(null); setCustomer(null); setPick(null); setDiscount(''); setNote(''); setNoteOpen(false); saleId.current = newId() }
   const askClear = () => {
     if (lines.length < 3 || sureClear) { setSureClear(false); clear(); return }
     setSureClear(true)
@@ -445,7 +497,7 @@ function Selling() {
 
   const pay = (payments: Part[]) => run(async () => {
     const sale = await approve((approvalId) => rpc('create_sale', { p_org: s.org, p_sale: {
-      client_uuid: saleId.current, register_id: reg.id, customer_id: customer?.id ?? null,
+      client_uuid: saleId.current, register_id: reg.id, customer_id: customer?.id ?? null, price_level: pick ?? undefined,
       lines: lines.map(saleLine),
       discount: disc, payments, approval_id: approvalId, note: note.trim() || null,
     } }))
@@ -462,7 +514,8 @@ function Selling() {
   const hold = (label: string) => run(async () => {
     await rpc('hold_ticket', { p_org: s.org, p_ticket: {
       client_uuid: holdId.current, register_id: reg.id, label, customer_id: customer?.id ?? null, discount: disc, total,
-      lines: lines.map((l) => ({ ...saleLine(l), unit_price: l.misc ? null : l.price })),
+      // A ticket on hold keeps no level of its own: the one chosen for this ticket is written on each line.
+      lines: lines.map((l) => ({ ...saleLine(l), unit_price: l.misc ? null : l.price, ...(l.product && pick && !l.level ? { price_level: pick } : {}) })),
     } })
     holdId.current = newId()
     setModal(null)
@@ -480,6 +533,7 @@ function Selling() {
     setLines(next)
     setSelected(next.length ? next[next.length - 1].key : null)
     setCustomer(r.customer ?? null)
+    setPick(null)
     setDiscount(Number(r.discount) > 0 ? amountText(Number(r.discount), 'en') : '')
     saleId.current = newId()
     setModal(null)
@@ -614,9 +668,19 @@ function Selling() {
                   {customer ? `${t('customers.owes')} ${money(customer.balance)} · ${t('customers.limit')} ${money(customer.credit_limit)}` : t('till.pick_customer')}
                 </span>
               </span>
-              <Badge tone="brand">{t(`level.${level}`)}</Badge>
+              {!canLevel && <Badge tone="brand">{t(`level.${level}`)}</Badge>}
               <Keycap k="F4" />
             </button>
+            {canLevel && (
+              <div role="radiogroup" aria-label={t('till.ticket_level')} className="grid grid-cols-3 gap-1.5 border-b border-line px-3 py-2">
+                {(['detail', 'demi_gros', 'gros'] as Level[]).map((v) => (
+                  <button key={v} type="button" role="radio" aria-checked={level === v} onClick={() => chooseLevel(v)}
+                    className={cx('h-9 truncate rounded-btn px-1 text-[13px] font-extrabold transition-colors', level === v ? 'bg-brand text-white' : 'border border-line bg-white text-body hover:border-brand hover:text-brand')}>
+                    {t(`level.${v}`)}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {offer && (
               <div className="border-b border-line bg-warn-tint/50 px-4 py-3">
@@ -674,6 +738,8 @@ function Selling() {
                             {(['detail', 'demi_gros', 'gros'] as Level[]).map((v) => <option key={v} value={v}>{t(`level.${v}`)}</option>)}
                           </select>
                         ) : l.level ? <span className="mt-0.5"><Badge tone="brand">{t(`level.${l.level}`)}</Badge></span> : null)}
+                        {!l.misc && l.price == null && soldLevel(l) !== levelOf(l) && <Badge tone="ok">{t('till.step_earned', { level: t(`level.${soldLevel(l)}`) })}</Badge>}
+                        {on && !l.misc && (() => { const n = nextStep(l); return n ? <span className="text-[12px] font-bold text-body">{t('till.step_next', { n: qty(n.missing), level: t(`level.${n.level}`) })}</span> : null })()}
                         {c !== null && priceOf(l) < c && <Badge tone="bad">{t('till.below_cost', { cost: money(c) })}</Badge>}
                       </div>
                       <div dir="ltr" className={cx('flex shrink-0 items-center', on ? 'col-start-2 row-start-2 gap-1.5' : 'col-start-1 row-span-2 row-start-1 gap-1 self-center')}>
@@ -745,7 +811,7 @@ function Selling() {
         </div>
       )}
 
-      {modal === 'customer' && <CustomerPicker onClose={() => setModal(null)} onPick={(c) => { setCustomer(c); setModal(null) }} />}
+      {modal === 'customer' && <CustomerPicker onClose={() => setModal(null)} onPick={(c) => { setCustomer(c); setPick(null); setModal(null) }} />}
       {modal === 'pay' && <PayModal total={total} customer={customer} busy={busy} refRequired={prefs.cardRefRequired} onClose={() => setModal(null)} onPay={pay} />}
       {modal === 'hold' && <HoldDialog suggestion={customer?.name ?? ''} lines={lines.length} total={total} busy={busy} onClose={() => setModal(null)} onHold={hold} />}
       {modal === 'held' && <HeldList registerId={reg.id} canTake={lines.length === 0} onClose={() => setModal(null)} onTake={take} onChanged={held.reload} />}

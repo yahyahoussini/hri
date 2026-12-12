@@ -94,7 +94,9 @@ describe('a price level per line', () => {
     }
   })
 
-  it('asks a manager’s code from a caissier, and keeps the customer’s level elsewhere', async () => {
+  it('asks a manager’s code from a caissier who may not choose levels, and keeps the customer’s level elsewhere', async () => {
+    // Since the levels migration the caissier holds sales.price_level by default; the owner takes it away here.
+    await s.owner('set_role_permission', { p_org: s.org, p_role: 'caissier', p_permission: 'sales.price_level', p_allowed: false })
     const e = await refused(s.caissier('create_sale', sale(s, [{ product_id: s.products.sugar, qty: 2, price_level: 'gros' }],
       { payments: [{ method: 'cash', amount: 14 }] })), 'approval_required')
     expect(e.detail.permissions).toEqual(['sales.price_override'])

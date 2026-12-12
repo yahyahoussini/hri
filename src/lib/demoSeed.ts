@@ -290,6 +290,16 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
       from ev e left join setup s on s.id = e.id
      where a.id = e.id and coalesce(s.at, e.at) is not null`, [org])
 
+  // The price by quantity, written once the history is in (the past tickets keep the prices they were sold at):
+  // the gros price from a carton's worth of units, the demi-gros price from half a dozen.
+  await q(`update hri.products p set gros_from = g.n,
+      demi_gros_from = case when p.price_demi_gros is null then null else least(case when p.sold_by_weight then 5 else 6 end, coalesce(g.n, 1000000)) end
+    from (select x.id, case when x.price_gros is null then null
+                            else coalesce((select min(k.units) from hri.product_packagings k where k.product_id = x.id and k.is_active),
+                                          case when x.sold_by_weight then 25 else 12 end) end as n
+            from hri.products x where x.org_id = $1) g
+   where p.id = g.id`, [org])
+
   // Dates were moved into the past above: seal the journal again so the demo shows it intact.
   await q('select hri.audit_reseal($1)', [org])
 
