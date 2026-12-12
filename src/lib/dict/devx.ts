@@ -78,4 +78,11 @@ export const DEVX: Record<string, Row> = {
   'devx.sum_scanner_none': ['pas de lecteur', 'بدون قارئ', 'no scanner'],
   'devx.sum_card_ok': ['montant tapé sur le TPE, numéro recopié dans HRI', 'المبلغ يُكتب في الجهاز، والرقم يُنقل إلى HRI', 'amount keyed on the terminal, number copied into HRI'],
   'devx.sum_card_none': ['pas de TPE', 'بدون جهاز البطاقة', 'no card terminal'],
+
+  // ── A ticket that did not come out ──
+  'devx.trouble_title': ['Le ticket n’est pas sorti', 'لم تخرج التذكرة', 'The ticket did not come out'],
+  'devx.trouble_saved': ['La vente est bien enregistrée. Le ticket n’est pas perdu : il se réimprime aussi depuis Tickets.', 'البيع مسجل. التذكرة غير ضائعة: يمكن إعادة طبعها أيضا من التذاكر.', 'The sale is saved. The ticket is not lost: it can also be printed again from Tickets.'],
+  'devx.trouble_retry': ['Réessayer', 'إعادة المحاولة', 'Try again'],
+  'devx.trouble_windows': ['Imprimer avec Windows', 'الطبع عبر ويندوز', 'Print with Windows'],
+  'devx.trouble_printed': ['Ticket imprimé', 'تم طبع التذكرة', 'Ticket printed'],
 }

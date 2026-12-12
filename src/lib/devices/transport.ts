@@ -43,6 +43,22 @@ interface Serial { getPorts(): Promise<SerialPort[]>; requestPort(o?: unknown): 
 const usbOf = (): Usb | null => (globalThis.navigator as unknown as { usb?: Usb } | undefined)?.usb ?? null
 const serialOf = (): Serial | null => (globalThis.navigator as unknown as { serial?: Serial } | undefined)?.serial ?? null
 
+/** The USB devices and serial ports this browser was already allowed to use (no question asked). */
+export async function allowedDevices(): Promise<{ usb: UsbDevice[] | null; serial: number | null }> {
+  const usb = usbOf(), serial = serialOf()
+  let devices: UsbDevice[] | null = null, ports: number | null = null
+  try { devices = usb ? await usb.getDevices() : null } catch { devices = [] }
+  try { ports = serial ? (await serial.getPorts()).length : null } catch { ports = 0 }
+  return { usb: devices, serial: ports }
+}
+
+/** Calls `fn` when a USB device or serial port is plugged in or pulled out. Returns the way to stop. */
+export function onPlug(fn: () => void): () => void {
+  const targets = [usbOf(), serialOf()].filter(Boolean) as unknown as Array<{ addEventListener?: (t: string, f: () => void) => void; removeEventListener?: (t: string, f: () => void) => void }>
+  for (const t of targets) { t.addEventListener?.('connect', fn); t.addEventListener?.('disconnect', fn) }
+  return () => { for (const t of targets) { t.removeEventListener?.('connect', fn); t.removeEventListener?.('disconnect', fn) } }
+}
+
 /** What this browser can do, to show the right choices and the right explanation. */
 export function deviceSupport(): { usb: boolean; serial: boolean } {
   return { usb: !!usbOf(), serial: !!serialOf() }

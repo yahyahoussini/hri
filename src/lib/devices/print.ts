@@ -7,14 +7,28 @@ import { textRows } from './textTicket'
 import { printRowsWithWindow } from './windowPrint'
 import type { DevicePrefs } from './prefs'
 import { drawRows, testRows, ticketRows, type PaperRow, type PaperWords } from './ticketPaper'
+import { reportTrouble, setPrinterState } from './live'
 import { DeviceError, deviceSupport, sendSerial, sendUsb } from './transport'
 
 export { DeviceError }
 
-async function send(bytes: Uint8Array, prefs: DevicePrefs): Promise<void> {
-  if (prefs.printer === 'usb') return sendUsb(bytes, { vendorId: prefs.usbVendor, productId: prefs.usbProduct })
-  if (prefs.printer === 'serial') return sendSerial(bytes, prefs.baud)
-  throw new DeviceError('not_chosen')
+/** Longest wait for a printer before giving up: a printer that hangs must never hold the till. */
+const PRINT_WAIT = 12_000
+const DRAWER_WAIT = 4_000
+
+async function send(bytes: Uint8Array, prefs: DevicePrefs, wait = PRINT_WAIT): Promise<void> {
+  const go = prefs.printer === 'usb' ? sendUsb(bytes, { vendorId: prefs.usbVendor, productId: prefs.usbProduct })
+    : prefs.printer === 'serial' ? sendSerial(bytes, prefs.baud)
+      : Promise.reject(new DeviceError('not_chosen'))
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new DeviceError('failed', 'no answer')), wait) })
+  try {
+    await Promise.race([go, late])
+    setPrinterState('ready')
+  } catch (e) {
+    if (e instanceof DeviceError && ['not_found', 'failed', 'busy'].includes(e.fault)) setPrinterState('off')
+    throw e
+  } finally { clearTimeout(timer) }
 }
 
 /** The system's own print dialog prints what the page marks with print-area or print-sheet. */
@@ -42,14 +56,23 @@ async function printRows(rows: PaperRow[], prefs: DevicePrefs, dir: 'ltr' | 'rtl
  */
 export async function printTicket(sale: unknown, words: PaperWords, prefs: DevicePrefs, opts: { drawer?: boolean; copies?: number } = {}): Promise<void> {
   if (prefs.printer === 'system') return systemPrint()
-  await printRows(ticketRows(sale, words), prefs, words.dir, !!opts.drawer, opts.copies ?? prefs.copies)
+  const rows = ticketRows(sale, words)
+  try {
+    await printRows(rows, prefs, words.dir, !!opts.drawer, opts.copies ?? prefs.copies)
+    reportTrouble(null)
+  } catch (e) {
+    // The sale is saved already: offer to try again or to print with Windows (see PrintTroubleDialog).
+    const fault = e instanceof DeviceError ? e.fault : 'failed'
+    reportTrouble({ fault, rows, paper: prefs.paper, dir: words.dir, retry: () => printTicket(sale, words, prefs, { copies: opts.copies }) })
+    throw e
+  }
 }
 
 /** Opens the cash drawer plugged into the receipt printer. Only a printer driven directly can do it. */
 export async function kickDrawer(prefs: DevicePrefs): Promise<void> {
   if (prefs.printer === 'system') throw new DeviceError('no_direct')
   if (!prefs.drawer) throw new DeviceError('no_drawer')
-  await send(buildJob({ drawer: true, drawerPin: prefs.drawerPin }), prefs)
+  await send(buildJob({ drawer: true, drawerPin: prefs.drawerPin }), prefs, DRAWER_WAIT)
 }
 
 /** A short page in both alphabets, to check the printer, the roll's width and the knife. */
