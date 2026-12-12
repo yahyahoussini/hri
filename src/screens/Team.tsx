@@ -306,10 +306,14 @@ function Rights() {
 }
 
 // ───────── Journal of sensitive actions ─────────
+/** Whether the journal's chain of seals is whole (public.audit_chain): each line sealed with the one before it. */
+interface Chain { ok: boolean; lines: number; broken_id: number | null; broken_at: string | null; last_code: string | null }
+
 function Journal() {
   const { t, tt, date, money } = useI18n()
   const s = useSession()
   const list = useLoad(() => rpc('list_audit', { p_org: s.org, p_limit: 120 }), [s.org])
+  const chain = useLoad(() => rpc<Chain>('audit_chain', { p_org: s.org }), [s.org])
   const rows: any[] = list.data ?? []
   const detail = (d: any): string => {
     if (!d || typeof d !== 'object') return ''
@@ -325,25 +329,39 @@ function Journal() {
     if (typeof d.difference === 'number') parts.push(money(d.difference))
     return parts.join(' · ')
   }
+  const c = chain.data
   return (
-    <Card className="overflow-hidden">
-      {list.error ? <Refused error={list.error} /> : list.loading && !list.data ? <Spinner /> : rows.length === 0 ? <Empty icon={<ScrollText className="h-5 w-5" />} title={t('team.journal_none')} /> : (
-        <TableBox>
-          <table className="w-full min-w-[620px]">
-            <thead><tr><th className="th">{t('common.date')}</th><th className="th">{t('team.who')}</th><th className="th">{t('team.action')}</th><th className="th">{t('team.details')}</th></tr></thead>
-            <tbody>
-              {rows.map((a) => (
-                <tr key={a.id} className="row">
-                  <td className="td num whitespace-nowrap text-body">{date(a.created_at, true)}</td>
-                  <td className="td font-semibold">{a.user_name ?? '—'}</td>
-                  <td className="td"><Badge tone={/wrong_pin|voided|difference|paused|bounced/.test(a.action) ? 'bad' : /exception|adjusted|returned|approval|permission/.test(a.action) ? 'warn' : 'neutral'}>{tt(`audit.${a.action}`, a.action)}</Badge></td>
-                  <td className="td text-[13px] text-body">{detail(a.data)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableBox>
-      )}
-    </Card>
+    <div className="space-y-3">
+      {c && (c.ok ? (
+        <Note tone="ok">
+          <span className="font-bold">{t('guardx.journal_ok')}</span>
+          {c.last_code && <span className="ms-2 text-body">{t('guardx.journal_code', { code: c.last_code })}</span>}
+        </Note>
+      ) : (
+        <Note tone="warn">
+          <div className="font-bold">{t('guardx.journal_broken')}</div>
+          <div>{t('guardx.journal_broken_at', { no: String(c.broken_id ?? '—'), date: c.broken_at ? date(c.broken_at, true) : '—' })}</div>
+        </Note>
+      ))}
+      <Card className="overflow-hidden">
+        {list.error ? <Refused error={list.error} /> : list.loading && !list.data ? <Spinner /> : rows.length === 0 ? <Empty icon={<ScrollText className="h-5 w-5" />} title={t('team.journal_none')} /> : (
+          <TableBox>
+            <table className="w-full min-w-[620px]">
+              <thead><tr><th className="th">{t('common.date')}</th><th className="th">{t('team.who')}</th><th className="th">{t('team.action')}</th><th className="th">{t('team.details')}</th></tr></thead>
+              <tbody>
+                {rows.map((a) => (
+                  <tr key={a.id} className="row">
+                    <td className="td num whitespace-nowrap text-body">{date(a.created_at, true)}</td>
+                    <td className="td font-semibold">{a.user_name ?? '—'}</td>
+                    <td className="td"><Badge tone={/wrong_pin|voided|difference|paused|bounced/.test(a.action) ? 'bad' : /exception|adjusted|returned|approval|permission/.test(a.action) ? 'warn' : 'neutral'}>{tt(`audit.${a.action}`, a.action)}</Badge></td>
+                    <td className="td text-[13px] text-body">{detail(a.data)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableBox>
+        )}
+      </Card>
+    </div>
   )
 }
