@@ -252,6 +252,8 @@ export function errorText(e: unknown, t: T, tt: (k: string, f: string) => string
     const d = e.detail ?? {}
     const vars: Record<string, string | number> = {}
     for (const [k, v] of Object.entries(d)) if (typeof v === 'string' || typeof v === 'number') vars[k] = v
+    // A refusal's limit counts like a count: `err.x.one` (and `.two`, `.few`) is chosen by it.
+    if (typeof vars.max === 'number' && vars.n === undefined && vars.count === undefined) vars.count = vars.max
     let s = t(`err.${e.code}`, vars)
     // The detail lacked a value the sentence names (an older refusal): its plain sentence, if it has one.
     if (/\{[a-z_]+\}/.test(s)) {

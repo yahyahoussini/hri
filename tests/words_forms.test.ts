@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest'
 import { DICT } from '../src/lib/dict'
 import { translate } from '../src/lib/i18n'
+import { HriError } from '../src/lib/api'
+import { errorText } from '../src/ui/kit'
 import { BASE } from '../src/lib/dict/base'
 import { CODES } from '../src/lib/dict/codes'
 import { SCREENS } from '../src/lib/dict/screens'
@@ -133,6 +135,16 @@ describe('the texts with a count', () => {
     expect(translate('ar', 'team.people', { n: 5 })).toBe('5 أشخاص')
     expect(translate('ar', 'team.people', { n: 25 })).toBe('عدد الأشخاص: 25')
     expect(translate('en', 'dash.owed_sub', { n: 1, over: 1 })).toBe('1 customer · over the limit: 1')
+  })
+
+  it('counts the tills a licence allows in a refusal', () => {
+    const say = (l: 'fr' | 'ar' | 'en', max: number) => errorText(new HriError('till_limit', { max }), (k, v) => translate(l, k, v) ?? k, (k, f) => translate(l, k) ?? f)
+    expect(say('fr', 1)).toContain('permet 1 caisse,')
+    expect(say('en', 1)).toContain('allows 1 till,')
+    expect(say('ar', 1)).toContain('بصندوق واحد')
+    expect(say('ar', 2)).toContain('بصندوقين')
+    expect(say('ar', 4)).toContain('4 صناديق')
+    expect(say('fr', 12)).toContain('12 caisses')
   })
 
   it('leaves no key in the pending list that is already right', () => {
