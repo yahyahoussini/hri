@@ -158,6 +158,7 @@ export function BackupList({ rows, onChange, showShop }: { rows: Row[]; onChange
   const give = (b: Row) => act.run(async () => {
     const r = await s.api<Row>('bo_backup_file', { p_id: b.id })
     download(r.file_name, r.content, 'application/json')
+    onChange()   // the journal has a new line
   })
   return (
     <>
@@ -180,7 +181,7 @@ export function BackupList({ rows, onChange, showShop }: { rows: Row[]; onChange
           </li>
         ))}
       </ul>
-      {view && <ShopView backup={view} onClose={() => setView(null)} />}
+      {view && <ShopView backup={view} onClose={() => { setView(null); onChange() }} />}
       {removing && <ConfirmBox danger title={t('bo.backups.remove_title')} text={t('bo.backups.remove_text')} okLabel={t('bo.common.remove')} onClose={() => setRemoving(null)}
         onOk={async () => { await s.api('bo_backup_remove', { p_id: removing.id }); onChange() }} />}
     </>
