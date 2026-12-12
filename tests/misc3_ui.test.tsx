@@ -58,3 +58,15 @@ describe('5. leaving, in the demonstration', () => {
     expect(screen.queryByRole('button', { name: tx('nav.sign_out') })).toBeNull()
   })
 })
+
+describe('6. Réglages › Appareils with nothing plugged in', () => {
+  it('says tickets go through the Windows print window and that no device is plugged in directly', async () => {
+    await open('settings')
+    await openTab(tx('settings.tab_devices'))
+    const box = await screen.findByTestId('devices-summary')
+    check('settings › devices summary')
+    expect(box.textContent).toContain(tx('devx.direct_none'))
+    expect(box.textContent).toContain(tx('devx.sum_system_print'))
+    expect(box.textContent).not.toContain(tx('devx.ready_count', { n: 0 }))
+  })
+})
