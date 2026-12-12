@@ -36,3 +36,12 @@ export function DeviceStatus() {
     </>
   )
 }
+
+/**
+ * For the program's frame, once: finds the printer again at start without a click (devices the browser
+ * already allows) and shows the window for a ticket that did not come out, on every screen (Tickets too).
+ */
+export function DevicesWatcher() {
+  usePrinterState()
+  return <PrintTroubleDialog />
+}

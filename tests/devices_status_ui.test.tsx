@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { DEFAULT_PREFS, savePrefs } from '../src/lib/devices/prefs'
 import { printTicket } from '../src/lib/devices/print'
-import { DeviceStatus } from '../src/lib/devices/status'
+import { DeviceStatus, DevicesWatcher } from '../src/lib/devices/status'
 import { I18nProvider, translate } from '../src/lib/i18n'
 import { SessionContext, type Session } from '../src/lib/session'
 import { settingsTab } from '../src/screens/Settings'
@@ -60,5 +60,17 @@ describe('the printer’s state in the till’s header', () => {
     fireEvent.click(pill())
     await waitFor(() => expect(document.querySelector('[aria-live=polite]')?.textContent).toContain(tx('devx.status_no_right')))
     expect(went).toEqual(['settings'])
+  })
+
+  it('watches from the program’s frame: one window, even with the header piece mounted too', async () => {
+    cleanup()
+    printer.off = true
+    render(<I18nProvider><ToastProvider><SessionContext.Provider value={session(true)}><DevicesWatcher /><DeviceStatus /></SessionContext.Provider></ToastProvider></I18nProvider>)
+    const sale = { org: { name: 'Épicerie' }, ticket_code: 'T-8', created_at: '2026-12-12T10:00:00Z', lines: [], payments: [], total: 0, vat_total: 0 }
+    const words = { t: (k: string) => translate('fr', k) ?? k, money: (n: number) => String(n), qty: String, date: (s: string) => s, dir: 'ltr' as const, lang: 'fr' }
+    await act(async () => { await printTicket(sale, words, { ...DEFAULT_PREFS, printer: 'usb', usbVendor: printer.vendorId, usbProduct: printer.productId }).catch(() => undefined) })
+    await screen.findByText(tx('devx.trouble_title'))
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    cleanup()
   })
 })
