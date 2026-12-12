@@ -1,12 +1,13 @@
 // Money: what each client owes and paid, revenue by month, recurring revenue, late payers, CSV.
 import { useState } from 'react'
-import { Download } from 'lucide-react'
+import { Download, Printer } from 'lucide-react'
 import { useI18n } from '../../../src/lib/i18n'
 import { Button, Card, PageHead, Refused, Spinner, Stat, useLoad } from '../../../src/ui/kit'
 import { boToday } from '../lib/store'
 import { csvText, download } from '../lib/share'
 import { ContractLine, SectionTitle, StateBadge, Tabs, useBo, type Row } from '../ui/bits'
 import { Columns, NumberTable, monthLabel } from '../ui/charts'
+import { ReceiptBox } from '../ui/Receipt'
 
 export function Money() {
   const { t, money, date } = useI18n()
@@ -14,6 +15,7 @@ export function Money() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [view, setView] = useState<'clients' | 'late' | 'payments'>('clients')
+  const [receipt, setReceipt] = useState<string | null>(null)
   const q = useLoad(() => s.api<Row>('bo_money', { p_filter: { from, to } }), [from, to])
   const d = q.data
   if (q.error) return <Refused error={q.error} />
@@ -105,6 +107,7 @@ export function Money() {
                     <td className="py-2"><button type="button" className="font-semibold hover:text-brand" onClick={() => s.go('client', p.client_id)}>{p.shop_name}</button></td>
                     <td className="py-2">{t(`bo.method.${p.method}`)}</td>
                     <td className="num py-2 text-end font-bold">{money(p.amount)}</td>
+                    <td className="py-2 text-end">{s.can('payments') && <Button size="sm" variant="ghost" icon={<Printer className="h-4 w-4" />} onClick={() => setReceipt(p.id)}>{t('bo.receipt.short')}</Button>}</td>
                   </tr>
                 ))}
               </tbody></table></div>
@@ -112,6 +115,7 @@ export function Money() {
           </Card>
         )}
       </div>
+      {receipt && <ReceiptBox paymentId={receipt} onClose={() => setReceipt(null)} />}
     </div>
   )
 }

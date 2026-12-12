@@ -236,4 +236,49 @@ describe('the routine work, by clicking', () => {
     await closeTop()
     expect(problems).toEqual([])
   }, 180_000)
+  it('records a payment, offers at once the renewal it covers with the new code, and prints the receipt', async () => {
+    const printed: number[] = []
+    window.print = () => { printed.push(1) }
+    await open('clients')
+    fireEvent.click(within(main()).getByText('Hanout Nour'))
+    await screen.findByRole('heading', { name: 'Hanout Nour' }, { timeout: 30_000 })
+    await settle()
+    fireEvent.click(within(main()).getByRole('tab', { name: tx('bo.client.tab_money') }))
+    await settle()
+    fireEvent.click(within(main()).getAllByRole('button', { name: tx('bo.money.record') })[0])
+    await settle()
+    let d = topDialog()
+    expect(field('amount', d).value).toBe('280')                // what he owes, proposed
+    typeInto(field('amount', d), '560')                          // he pays the next month too
+    fireEvent.click(button(tx('bo.common.save'), d))
+    const offer = await within(d).findByTestId('pay-renew', undefined, { timeout: 30_000 })
+    const until = (await sql(`select paid_until::text as u from platform.clients where shop_name = 'Hanout Nour'`))[0].u
+    expect(offer.textContent).toContain(tx('bo.pay.covers_months.one', { date: '' }).split(':')[0])
+    fireEvent.click(button(tx('bo.due.renew_send'), offer))
+    await settle()
+    d = topDialog()
+    if (d.querySelector('[name="sign-pass"]')) typeInto(field('sign-pass', d), SIGN_PASS)
+    fireEvent.click(button(tx('bo.due.renew_send'), d))
+    const msg = await within(d).findByTestId('code-message', undefined, { timeout: 30_000 })
+    const code = linkIn(msg.textContent ?? '', 'code').value
+    const read = await readLicence(code, [publicKey])
+    const after = (await sql(`select paid_until::text as u from platform.clients where shop_name = 'Hanout Nour'`))[0].u
+    expect(after > until).toBe(true)
+    expect(read.ok && read.licence).toMatchObject({ client: 'Hanout Nour', until: after, device: 'WXYZ-6789' })
+    expect(msg.textContent).toContain(translate('ar', 'bo.tpl.renewed')!.slice(0, 6))   // in his language
+    await closeTop()
+
+    // the receipt: numbered, with the seller's business, in the client's language, printable
+    const rows = [...main().querySelectorAll('tr')].filter((tr) => tr.textContent?.includes('R-2027-'))
+    expect(rows.length).toBeGreaterThan(0)
+    fireEvent.click(within(rows[0] as HTMLElement).getByRole('button', { name: tx('bo.receipt.short') }))
+    const sheet = await within(topDialog()).findByTestId('receipt', undefined, { timeout: 30_000 })
+    expect(sheet.textContent).toContain('Atlas Logiciels SARL')
+    expect(sheet.textContent).toContain(translate('ar', 'bo.receipt.title')!)
+    expect(sheet.className).toContain('print-sheet')
+    fireEvent.click(button(tx('bo.receipt.print'), topDialog()))
+    expect(printed).toHaveLength(1)
+    await closeTop()
+    expect(problems).toEqual([])
+  }, 180_000)
 })

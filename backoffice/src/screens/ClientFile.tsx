@@ -1,7 +1,7 @@
 // One client's file: the shop and its owner, the contract and the parts taken, the computers,
 // what was asked and paid, the codes made, the backups received, and what was done.
 import { useState } from 'react'
-import { ArrowLeft, KeyRound, Pencil, Plus, RefreshCw, Zap } from 'lucide-react'
+import { ArrowLeft, KeyRound, Pencil, Plus, Printer, RefreshCw, Zap } from 'lucide-react'
 import { newId } from '../../../src/lib/api'
 import { useI18n } from '../../../src/lib/i18n'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Spinner, Stat, Toggle, useAction, useLoad } from '../../../src/ui/kit'
@@ -13,6 +13,8 @@ import { BackupImport, BackupList } from './Backups'
 import { CodeSheet, licenceWords, MakeCode, StopBox } from './Licences'
 import { JournalLines } from './Journal'
 import { ActivateBox } from './Activate'
+import { periodsOf, RenewSend } from './RenewSend'
+import { ReceiptBox } from '../ui/Receipt'
 
 const DETAILS = ['shop_name', 'owner_name', 'phone', 'whatsapp', 'email', 'city', 'address', 'ice'] as const
 
@@ -167,8 +169,10 @@ function DeviceForm({ client, device, onClose, onSaved }: { client: Row; device?
   )
 }
 
-function PaymentForm({ client, onClose, onSaved }: { client: Row; onClose: () => void; onSaved: () => void }) {
-  const { t, money } = useI18n()
+function PaymentForm({ client, onClose, onSaved, onRenew, onReceipt }: {
+  client: Row; onClose: () => void; onSaved: () => void; onRenew: (fresh: Row) => void; onReceipt: (id: string) => void
+}) {
+  const { t, money, date } = useI18n()
   const s = useBo()
   const act = useAction()
   const [id] = useState(newId)
@@ -176,11 +180,45 @@ function PaymentForm({ client, onClose, onSaved }: { client: Row; onClose: () =>
   const [method, setMethod] = useState('cash')
   const [on, setOn] = useState(boToday())
   const [note, setNote] = useState('')
+  // Once recorded: the receipt, and for a subscription the renewal this payment already covers.
+  const [done, setDone] = useState<{ receipt_no: string; fresh: Row; preview: Row | null } | null>(null)
+  const [renewed, setRenewed] = useState(false)
   const save = () => act.run(async () => {
     const r = await s.api<Row>('bo_payment_record', { p_client: client.id, p_payment: { id, amount: Number(amount), method, paid_on: on, note } })
+    const fresh = (await s.api<Row>('bo_client', { p_id: client.id })).client
+    const covers = (fresh.kind === 'monthly' || fresh.kind === 'yearly') && !fresh.lost_on && Number(fresh.price) > 0
+      && Number(fresh.credit ?? 0) >= Number(fresh.price) && s.can('contract')
+    const preview = covers ? await s.api<Row>('bo_renew_preview', { p_client: client.id, p_periods: periodsOf(fresh) }) : null
+    setDone({ receipt_no: r.receipt_no, fresh, preview })
     onSaved()
-    return r
   }, t('bo.money.recorded'))
+  const renewOnly = () => act.run(async () => {
+    await s.api('bo_renew', { p_client: client.id, p_periods: periodsOf(done!.fresh) })
+    setRenewed(true)
+    onSaved()
+  }, t('bo.renew.done'))
+
+  if (done) {
+    const n = periodsOf(done.fresh)
+    return (
+      <Modal title={t('bo.pay.recorded_title', { no: done.receipt_no })} sub={client.shop_name} onClose={onClose} footer={<Button variant="ghost" onClick={onClose}>{t('bo.common.close')}</Button>}>
+        <div className="space-y-3">
+          <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => onReceipt(id)}>{t('bo.receipt.print')}</Button>
+          {done.preview && !renewed && (
+            <div className="space-y-2 rounded-card border border-brand-lav bg-brand-tint p-3" data-testid="pay-renew">
+              <p className="text-[13.5px] font-semibold text-ink">
+                {t(done.fresh.kind === 'yearly' ? 'bo.pay.covers_years' : 'bo.pay.covers_months', { n, date: date(done.preview.until) })}
+              </p>
+              {s.can('licences.sign')
+                ? <Button icon={<RefreshCw className="h-4 w-4" />} onClick={() => onRenew(done.fresh)}>{t('bo.due.renew_send')}</Button>
+                : <Button busy={act.busy} icon={<RefreshCw className="h-4 w-4" />} onClick={renewOnly}>{t('bo.renew.go')}</Button>}
+            </div>
+          )}
+          {renewed && <Note tone="ok">{t('bo.renew.done')}</Note>}
+        </div>
+      </Modal>
+    )
+  }
   return (
     <Modal title={t('bo.money.record')} sub={`${client.shop_name} · ${t('bo.money.owed_now', { amount: money(client.owed) })}`} onClose={onClose} footer={
       <>
@@ -189,7 +227,7 @@ function PaymentForm({ client, onClose, onSaved }: { client: Row; onClose: () =>
       </>
     }>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t('bo.money.amount')}><input className="input" type="number" min={0} step="0.01" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
+        <Field label={t('bo.money.amount')}><input className="input" type="number" name="amount" min={0} step="0.01" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
         <Field label={t('bo.money.method')}>
           <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
             {METHODS.map((m) => <option key={m} value={m}>{t(`bo.method.${m}`)}</option>)}
@@ -317,6 +355,8 @@ export function ClientFile({ id }: { id: string }) {
   const [cancelling, setCancelling] = useState<Row | null>(null)
   const [voiding, setVoiding] = useState<Row | null>(null)
   const [removingDevice, setRemovingDevice] = useState<Row | null>(null)
+  const [renewing, setRenewing] = useState<Row | null>(null)
+  const [receipt, setReceipt] = useState<string | null>(null)
 
   if (q.error) return <Refused error={q.error} />
   if (!q.data) return <Spinner />
@@ -454,7 +494,10 @@ export function ClientFile({ id }: { id: string }) {
                     <td className="py-2 font-mono text-[12.5px]" dir="ltr">{p.receipt_no}</td>
                     <td className="py-2">{t(`bo.method.${p.method}`)}{p.note ? ` · ${p.note}` : ''}{p.voided && p.void_reason ? ` · ${p.void_reason}` : ''}</td>
                     <td className="num py-2 text-end font-bold">{money(p.amount)}</td>
-                    <td className="py-2 text-end">{!p.voided && s.can('payments.void') && <Button size="sm" variant="ghost" onClick={() => setVoiding(p)}>{t('bo.money.void')}</Button>}</td>
+                    <td className="py-2 text-end">
+                      {s.can('payments') && <Button size="sm" variant="ghost" icon={<Printer className="h-4 w-4" />} onClick={() => setReceipt(p.id)}>{t('bo.receipt.short')}</Button>}
+                      {!p.voided && s.can('payments.void') && <Button size="sm" variant="ghost" onClick={() => setVoiding(p)}>{t('bo.money.void')}</Button>}
+                    </td>
                   </tr>
                 ))}
               </tbody></table></div>
@@ -501,7 +544,10 @@ export function ClientFile({ id }: { id: string }) {
       {box === 'details' && <ClientForm client={c} onClose={close} onSaved={saved} />}
       {box === 'contract' && <ContractForm client={c} onClose={close} onSaved={saved} />}
       {box === 'device' && <DeviceForm client={c} device={device} onClose={close} onSaved={saved} />}
-      {box === 'payment' && <PaymentForm client={c} onClose={close} onSaved={saved} />}
+      {box === 'payment' && <PaymentForm client={c} onClose={close} onSaved={q.reload}
+        onRenew={(fresh) => { setBox(null); setRenewing(fresh) }} onReceipt={setReceipt} />}
+      {renewing && <RenewSend client={renewing} renew onClose={() => setRenewing(null)} onDone={q.reload} />}
+      {receipt && <ReceiptBox paymentId={receipt} onClose={() => setReceipt(null)} />}
       {box === 'extra' && <ExtraForm client={c} onClose={close} onSaved={saved} />}
       {box === 'renew' && <RenewForm client={c} onClose={close} onSaved={() => { saved(); if (s.can('licences.sign')) setBox('make') }} />}
       {box === 'consent' && <ConsentForm client={c} onClose={close} onSaved={saved} />}

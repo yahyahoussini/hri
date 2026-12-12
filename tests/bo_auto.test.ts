@@ -229,3 +229,50 @@ describe('what is due today, prepared', () => {
     expect(support.flags).toMatchObject({ export_due: false, publish_list: false, last_export_at: null })
   })
 })
+
+describe('receipts', () => {
+  let bo: Bo
+  let id = ''
+  beforeAll(async () => {
+    bo = await freshBo('2027-03-10')
+    await bo.as(bo.owner, 'bo_setup_save', { p_setup: { biz_name: 'Atlas Logiciels SARL', biz_ice: '001234567000089', biz_address: '12 rue Allal, Fès', biz_phone: '0535000000' } })
+    id = await addClient(bo, 'Hanout Nour', { kind: 'monthly', price: 300, started_on: '2027-03-01', grace_days: 7, tills: 1, modules: ALL }, { lang: 'ar', ice: '002222222000011' })
+  })
+
+  it('numbers the receipts in order, never skipping one, even when one is voided', async () => {
+    const nos: string[] = []
+    for (let i = 1; i <= 3; i++) {
+      const r = await bo.as(i === 2 ? bo.sales : bo.owner, 'bo_payment_record', { p_client: id, p_payment: { id: `00000000-0000-4000-8000-00000000c00${i}`, amount: 100 } })
+      nos.push(r.receipt_no)
+      if (i === 1) await bo.as(bo.owner, 'bo_payment_void', { p_id: '00000000-0000-4000-8000-00000000c001', p_reason: 'erreur de saisie' })
+    }
+    expect(nos).toEqual(['R-2027-00001', 'R-2027-00002', 'R-2027-00003'])
+    // the same payment sent twice keeps its first number
+    const again = await bo.as(bo.owner, 'bo_payment_record', { p_client: id, p_payment: { id: '00000000-0000-4000-8000-00000000c003', amount: 100 } })
+    expect(again).toMatchObject({ receipt_no: 'R-2027-00003', again: true })
+  })
+
+  it('gives the receipt with the seller\'s business and the client, to who records payments', async () => {
+    for (const who of [bo.owner, bo.sales]) {
+      const r = await bo.as(who, 'bo_receipt', { p_id: '00000000-0000-4000-8000-00000000c002' })
+      expect(r).toMatchObject({
+        payment: { receipt_no: 'R-2027-00002', amount: 100, method: 'cash', voided: false, made_by: 'Commerciale' },
+        client: { shop_name: 'Hanout Nour', lang: 'ar', ice: '002222222000011' },
+        biz: { name: 'Atlas Logiciels SARL', ice: '001234567000089', address: '12 rue Allal, Fès', phone: '0535000000' },
+      })
+    }
+    expect((await bo.as(bo.owner, 'bo_receipt', { p_id: '00000000-0000-4000-8000-00000000c001' })).payment).toMatchObject({ voided: true, void_reason: 'erreur de saisie' })
+    await refused(bo.as(bo.support, 'bo_receipt', { p_id: '00000000-0000-4000-8000-00000000c002' }), 'bo_not_allowed')
+    await refused(bo.as(bo.owner, 'bo_receipt', { p_id: '00000000-0000-4000-8000-00000000cfff' }), 'bo_not_found')
+  })
+
+  it('lets a payment on a subscription renew the periods it covers, with no second charge', async () => {
+    // 300 owed for March, 200 paid so far (one voided): 400 more pays March and April
+    await bo.as(bo.owner, 'bo_payment_record', { p_client: id, p_payment: { id: '00000000-0000-4000-8000-00000000c004', amount: 400 } })
+    let c = (await bo.as(bo.owner, 'bo_client', { p_id: id })).client
+    expect(c).toMatchObject({ owed: 0, credit: 300, paid_until: '2027-04-01' })
+    await bo.as(bo.sales, 'bo_renew', { p_client: id, p_periods: 1 })
+    c = (await bo.as(bo.owner, 'bo_client', { p_id: id })).client
+    expect(c).toMatchObject({ owed: 0, credit: 0, paid_until: '2027-05-01' })
+  })
+})

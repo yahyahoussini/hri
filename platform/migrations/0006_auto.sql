@@ -555,3 +555,25 @@ begin
                     and (s.last_export_at is null or s.last_export_at < platform.now() - interval '7 days'),
       'last_export_at', case when a.role = 'owner' then s.last_export_at end));
 end $$;
+
+-- ── 5. Receipts ───────────────────────────────────────────────────────────────────────────
+
+-- One payment as its receipt shows it: its number (given in order, never twice, never skipped: a voided
+-- payment keeps its number and its receipt says it was voided), the seller's business, the client, the period.
+create or replace function public.bo_receipt(p_actor uuid, p_id uuid) returns jsonb
+language plpgsql as $$
+declare a platform.accounts; p platform.payments; c platform.clients; s platform.settings;
+begin
+  a := platform.actor(p_actor, 'payments');
+  select * into p from platform.payments where id = p_id;
+  if p.id is null then perform platform.fail('bo_not_found'); end if;
+  select * into c from platform.clients where id = p.client_id;
+  select * into s from platform.settings;
+  return jsonb_build_object(
+    'payment', jsonb_build_object('id', p.id, 'receipt_no', p.receipt_no, 'paid_on', p.paid_on, 'amount', p.amount, 'method', p.method,
+      'period_from', p.period_from, 'period_to', p.period_to, 'note', p.note, 'voided', p.voided_at is not null, 'void_reason', p.void_reason,
+      'made_by', (select name from platform.accounts where id = p.created_by)),
+    'client', jsonb_build_object('id', c.id, 'ref', c.ref, 'lang', c.lang, 'shop_name', c.shop_name, 'owner_name', c.owner_name, 'city', c.city,
+      'address', c.address, 'ice', c.ice, 'phone', coalesce(c.phone, c.whatsapp), 'kind', c.kind, 'currency', c.currency),
+    'biz', platform.setup_of(s)->'biz');
+end $$;

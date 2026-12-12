@@ -275,6 +275,8 @@ describe('the back office, screen by screen', () => {
     fireEvent.click(button(tx('bo.common.save'), topDialog()))
     await waitFor(() => expect(document.body.textContent).toContain(tx('bo.money.recorded')), { timeout: 30_000 })
     await settle()
+    fireEvent.click(button(tx('bo.common.close'), topDialog()))   // the receipt and the renewal it may cover are offered
+    await settle()
     await openTab('bo.client.tab_money')
     expect(main().textContent).toContain(tx('bo.method.cash'))
     check('the client after a payment')
