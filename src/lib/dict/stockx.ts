@@ -269,6 +269,7 @@ export const STOCKX: Record<string, Row> = {
   'import.err_bad_cost': ['prix d’achat faux', 'سعر الشراء خاطئ', 'wrong cost price'],
   'import.err_bad_stock': ['stock faux', 'المخزون خاطئ', 'wrong stock'],
   'import.err_bad_min': ['stock minimum faux', 'الحد الأدنى خاطئ', 'wrong minimum stock'],
+  'import.err_pack_barcode': ['code d’un conditionnement : mettez le code de l’unité', 'باركود تعبئة: ضع باركود الوحدة', 'a pack’s barcode: give the unit’s barcode'],
   'import.err_bad_unit': ['unité inconnue (pièce, kg, l, m)', 'وحدة غير معروفة (قطعة، كغ، ل، م)', 'unknown unit (piece, kg, l, m)'],
 
   // ── Rights, refusals and the journal ──

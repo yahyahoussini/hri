@@ -231,8 +231,11 @@ function TransferStock({ product, warehouses, onClose, onDone }: { product: any;
   const { t, qty, nm } = useI18n()
   const s = useSession()
   const { busy, run } = useAction()
-  // Most transfers refill the shop from the depot, so that is the starting direction.
-  const depot = warehouses.find((w) => w.kind === 'depot') ?? warehouses[0]
+  // Most transfers refill the shop from the depot, so that is the starting direction, unless the depot holds none
+  // of it: then from the place that holds the most.
+  const held = (w: any) => Number(product.stock[w.id] ?? 0)
+  const anyDepot = warehouses.find((w) => w.kind === 'depot' && held(w) > 0)
+  const depot = anyDepot ?? [...warehouses].sort((a, b) => held(b) - held(a))[0]
   const [from, setFrom] = useState<string>(depot.id)
   const [to, setTo] = useState<string>((warehouses.find((w) => w.id !== depot.id) ?? warehouses[0]).id)
   const [amount, setAmount] = useState('')

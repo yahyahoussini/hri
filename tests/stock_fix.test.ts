@@ -120,3 +120,18 @@ describe('a caissier sees no cost, value or margin', () => {
     await s.caissier('discard_count_draft', { p_org: s.org, p_draft: open.id })
   })
 })
+
+describe('the import and the packs', () => {
+  it('refuses a row carrying a pack’s barcode instead of putting the pack on the unit', async () => {
+    const rows = [{ barcode: '6111000000028', name: 'Sucre sac de 10', price_detail: '68' }]
+    const dry = await s.gerant('import_products', { p_org: s.org, p_rows: rows, p_dry_run: true })
+    expect(dry).toMatchObject({ errors: 1, created: 0, updated: 0 })
+    expect(dry.rows[0].errors).toContain('pack_barcode')
+    await refused(s.gerant('import_products', { p_org: s.org, p_rows: rows, p_dry_run: false }), 'import_has_errors')
+    const sugar = (await s.gerant('list_products', { p_org: s.org })).find((p: any) => p.id === s.products.sugar)
+    expect(sugar.name).toBe('Sucre 1 kg')
+    // The product's own code still updates it.
+    const ok = await s.gerant('import_products', { p_org: s.org, p_rows: [{ barcode: '6111000000011', name: 'Sucre 1 kg', price_detail: '8' }], p_dry_run: true })
+    expect(ok).toMatchObject({ errors: 0, updated: 1 })
+  })
+})
