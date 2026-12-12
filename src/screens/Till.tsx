@@ -13,6 +13,7 @@ import { useDevicePrefs } from '../lib/devices/prefs'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import { cleanCode, useScanner } from '../lib/scanner'
+import { readScaleLabel } from '../lib/barcode'
 import type { CatalogProduct, Level } from '../lib/types'
 import { useApproval } from '../ui/Approval'
 import { TicketView } from '../ui/Ticket'
@@ -264,6 +265,23 @@ function Selling() {
     const sku = products.find((p) => (p.sku ?? '').toLowerCase() === code.toLowerCase())
     return sku ? { product: sku, pack: null } : null
   }
+  // A label printed by the shop's scale (20…29, item code, value, check digit), read when no product carries the
+  // code itself. Per-product rule, as the scale is set up: a product sold by weight reads the value as grams;
+  // a product sold by the piece reads it as a price in centimes, which must make a whole number of pieces.
+  const byScale = (code: string): boolean => {
+    const label = readScaleLabel(code, 'weight')
+    if (!label) return false
+    const plain = String(Number(label.item))
+    const p = products.find((x) => [x.sku ?? '', ...x.barcodes].some((c) => c === label.item || c === plain))
+    if (!p) return false
+    if (p.sold_by_weight) { addQty(p, null, Math.round(label.grams!) / 1000); return true }
+    const amount = readScaleLabel(code, 'price')!.price!
+    const unit = p.prices[level]
+    const n = unit > 0 ? amount / unit : 0
+    if (Math.round(n) >= 1 && Math.abs(n - Math.round(n)) < 1e-6) addQty(p, null, Math.round(n))
+    else toast(t('till.scale_bad', { product: nm(p) }), 'bad')
+    return true
+  }
   // A scan anywhere on the till: a product's code adds it, a pack's code adds the pack, anything else is said.
   const onScan = (raw: string) => {
     qk.scanned()                                           // the scan's digits were not a quantity
@@ -272,6 +290,7 @@ function Selling() {
     if (receipt) setReceipt(null)                          // the next customer's first article closes the last ticket
     const hit = byCode(code)
     if (hit) { add(hit.product, hit.pack); return }
+    if (byScale(code)) return
     setUnknown(code)
   }
   const anyDialog = modal !== null || weighing !== null || unknown !== null || paper !== null || miscFor !== null || creating !== null
@@ -287,6 +306,7 @@ function Selling() {
     const n = parseQty(code)
     if (n !== null && setSelectedQty(n)) { setSearch(''); return }
     if (shown.length === 1) { add(shown[0]); setSearch(''); return }
+    if (byScale(cleanCode(code))) { setSearch(''); return }
     if (/^\d{6,}$/.test(code)) { setUnknown(code); setSearch('') }
   }
 

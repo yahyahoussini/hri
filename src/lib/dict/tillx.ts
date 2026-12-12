@@ -262,4 +262,9 @@ export const TILLX: Record<string, Row> = {
   'till.qty_times': ['Le prochain article entre × {n} : scannez-le ou touchez-le', 'السلعة التالية تُضاف بكمية {n}: امسحها أو المسها', 'The next article goes in × {n}: scan it or tap it'],
   'till.keys_hint': ['12* puis l’article : 12 d’un coup · un nombre puis Entrée : quantité de la ligne · ↑ ↓ · Suppr', '12* ثم السلعة: 12 دفعة واحدة · رقم ثم Entrée: كمية السطر · ↑ ↓ · Suppr', '12* then the article: 12 at once · a number then Enter: the line’s quantity · ↑ ↓ · Del'],
   'till.line_level': ['Niveau de prix de la ligne', 'مستوى ثمن هذا السطر', 'Price level of the line'],
+
+  // ── Loose goods ──
+  'till.weight_amount': ['Ou pour un montant (DH)', 'أو بمبلغ (درهم)', 'Or for an amount (DH)'],
+  'till.weight_both': ['{kg} {unit} pour', '{kg} {unit} مقابل', '{kg} {unit} for'],
+  'till.scale_bad': ['Étiquette de balance : la quantité ne tombe pas juste pour « {product} ». Ajoutez-le à la main.', 'ملصق الميزان: الكمية غير مضبوطة لـ «{product}». أضفها يدويا.', 'Scale label: the quantity does not come out right for “{product}”. Add it by hand.'],
 }

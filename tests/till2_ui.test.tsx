@@ -368,3 +368,46 @@ describe('a price level per line', () => {
     expect(problems).toEqual([])
   })
 })
+
+describe('loose goods', () => {
+  it('works out the weight to the gram for an amount ("10 DH de lentilles") and shows both', async () => {
+    tap('Lentilles (vrac)')                                                // 16 DH a kilo at the detail price
+    await settle()
+    const d = topDialog()
+    typeInto(within(d).getByLabelText(tx('till.weight_amount')), '10')
+    expect(within(d).getByLabelText<HTMLInputElement>(tx('till.weight')).value).toBe('0,625')
+    expect(d.textContent).toContain('10,00')
+    fireEvent.keyDown(within(d).getByLabelText(tx('till.weight_amount')), { key: 'Enter' })
+    await settle()
+    expect(qtyOf(0).value).toBe('0.625')
+    expect(lineText()[0]).toContain('10,00')
+    emptyTicket()
+    await settle()
+  })
+
+  it('reads a shop scale’s label when a product’s own code is its item code: weight for loose goods, price for pieces', async () => {
+    const fam = (await api('pos_catalog', { p_org: org(), p_register: (await ctx()).registers[0].id })).families[0].id
+    await api('upsert_product', { p_org: org(), p_product: { name: 'Olives noires (vrac)', sku: '12345', unit: 'kg', sold_by_weight: true, price_detail: 30, family_id: fam } })
+    await api('upsert_product', { p_org: org(), p_product: { name: 'Fromage portion', sku: '00777', price_detail: 2.5, family_id: fam } })
+    await open('tickets')
+    await open('till')
+    const { withCheckDigit } = await import('../src/lib/barcode')
+    scan(withCheckDigit('201234500750'))                                   // 750 g of olives
+    await sleep(60)
+    expect(dialogs()).toHaveLength(0)
+    expect(lineText()[0]).toContain('Olives noires (vrac)')
+    expect(qtyOf(0).value).toBe('0.75')
+    expect(lineText()[0]).toContain('22,50')
+    scan(withCheckDigit('210077700750'))                                   // 7,50 DH of cheese: 3 portions
+    await sleep(60)
+    expect(lineText()[1]).toContain('Fromage portion')
+    expect(qtyOf(1).value).toBe('3')
+    scan(withCheckDigit('210077700760'))                                   // 7,60 DH is no whole number of portions
+    await sleep(60)
+    expect(document.body.textContent).toContain(tx('till.scale_bad', { product: 'Fromage portion' }))
+    expect(qtyOf(1).value).toBe('3')
+    emptyTicket()
+    await settle()
+    expect(problems).toEqual([])
+  })
+})
