@@ -4,7 +4,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useI18n } from '../../../src/lib/i18n'
 import { Badge, Button, cx, Field, Modal, useAction } from '../../../src/ui/kit'
 
-export type Page = 'today' | 'clients' | 'client' | 'licences' | 'money' | 'backups' | 'analytics' | 'access' | 'journal' | 'settings'
+export type Page = 'today' | 'clients' | 'client' | 'licences' | 'money' | 'backups' | 'analytics' | 'access' | 'journal' | 'safety'
 
 export interface Me {
   id: string; name: string; email: string; role: 'owner' | 'sales' | 'support'; rights: string[]
@@ -62,7 +62,7 @@ export function LicenceBadge({ status }: { status: string }) {
 }
 
 /** "Mensuel · jusqu'au 01/02/2027" */
-export function ContractLine({ c }: { c: { kind: string; paid_until: string | null } }) {
+export function ContractLine({ c }: { c: Row }) {
   const { t, date } = useI18n()
   return (
     <span>
@@ -142,3 +142,14 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
 export function PassInput({ value, onChange, autoFocus, name }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; name?: string }) {
   return <input className="input" type="password" autoComplete="off" name={name} value={value} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />
 }
+
+/** Which right opens which page. */
+export const PAGE_RIGHT: Record<Page, string> = {
+  today: 'clients.read', clients: 'clients.read', client: 'clients.read', licences: 'licences', money: 'money',
+  backups: 'backups.read', analytics: 'analytics', access: 'accounts', journal: 'journal', safety: 'settings',
+}
+
+export const PARTS = ['credit', 'stock', 'purchases', 'charges', 'staff', 'reports', 'backup'] as const
+
+/** A list row, as the database sends it. */
+export type Row = Record<string, any>

@@ -10,6 +10,9 @@ import { openBytes, sealBytes, type Sealed } from '../../../src/lib/strongbox'
 export interface TestConfig { memory?: boolean; iterations?: number; today?: string }
 export const testConfig = (): TestConfig => (globalThis as { __HRI_BO_TEST__?: TestConfig }).__HRI_BO_TEST__ ?? {}
 
+/** The day as the back office sees it (tests fix it). */
+export const boToday = (): string => testConfig().today ?? localToday()
+
 const FILES = import.meta.glob('../../../platform/migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 export const MIGRATIONS = Object.keys(FILES).sort().map((path) => ({ name: path.slice(path.lastIndexOf('/') + 1), sql: FILES[path] }))
 
