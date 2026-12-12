@@ -338,7 +338,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
                       </label>
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-body">
-                      <span>{t('purchases.last_cost')} <b className="num">{p.last_cost !== null ? money(Number(p.last_cost) * units) : '—'}</b></span>
+                      <span data-last-cost>{t('purchases.last_cost')} <b className="num">{p.last_cost !== null ? money(Number(p.last_cost) * units) : Number(p.cost_price) > 0 ? money(Number(p.cost_price) * units) : '—'}</b></span>
                       <span>{t('purchases.sell_price')} <b className="num">{money(Number(p.price) * units)}</b></span>
                       {typed !== null && Math.abs(real.unitCost - typed) >= 0.00005 && (
                         <span data-real-cost>{t('purchases.real_cost', { cost: money(real.unitCost), unit: t(`unit.${p.unit}`) })}</span>
