@@ -5,7 +5,7 @@
 import { buildJob } from './escpos'
 import type { DevicePrefs } from './prefs'
 import { drawRows, testRows, ticketRows, type PaperRow, type PaperWords } from './ticketPaper'
-import { DeviceError, sendSerial, sendUsb } from './transport'
+import { DeviceError, deviceSupport, sendSerial, sendUsb } from './transport'
 
 export { DeviceError }
 
@@ -21,7 +21,15 @@ export function systemPrint(): void {
   globalThis.print()
 }
 
+/** Says what is missing before any work is done: a browser without the way to reach the chosen printer. */
+function reachable(prefs: DevicePrefs): void {
+  const can = deviceSupport()
+  if (prefs.printer === 'usb' && !can.usb) throw new DeviceError('no_usb')
+  if (prefs.printer === 'serial' && !can.serial) throw new DeviceError('no_serial')
+}
+
 async function printRows(rows: PaperRow[], prefs: DevicePrefs, dir: 'ltr' | 'rtl', drawer: boolean, copies = prefs.copies): Promise<void> {
+  reachable(prefs)
   const raster = drawRows(rows, prefs.paper, dir)
   await send(buildJob({ raster, copies, cut: true, drawer: drawer && prefs.drawer, drawerPin: prefs.drawerPin }), prefs)
 }

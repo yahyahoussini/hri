@@ -233,7 +233,11 @@ describe('a device that is not there', () => {
     expect(await fault(kickDrawer({ ...DEFAULT_PREFS, printer: 'system', drawer: true }))).toBe('no_direct')
     expect(await fault(kickDrawer({ ...DEFAULT_PREFS, printer: 'usb', drawer: false }))).toBe('no_drawer')
     expect(await fault(kickDrawer({ ...DEFAULT_PREFS, printer: 'usb', drawer: true, usbVendor: 1, usbProduct: 1 }))).toBe('no_usb')
+    // A browser without the way to reach the printer is said first, before any drawing.
+    expect(await fault(printTicket({ lines: [], payments: [] }, words, { ...DEFAULT_PREFS, printer: 'usb' }))).toBe('no_usb')
+    expect(await fault(printTestPage('Hri', words, { ...DEFAULT_PREFS, printer: 'serial' }))).toBe('no_serial')
     // Here (no browser) there is no canvas: drawing a ticket fails softly, before anything is sent.
+    vi.stubGlobal('navigator', { usb: {}, serial: {} })
     expect(await fault(printTicket({ lines: [], payments: [] }, words, { ...DEFAULT_PREFS, printer: 'usb' }))).toBe('no_canvas')
     expect(await fault(printTestPage('Hri', words, { ...DEFAULT_PREFS, printer: 'serial' }))).toBe('no_canvas')
     // The system's dialog is the browser's own print().
