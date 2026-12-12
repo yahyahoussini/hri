@@ -141,7 +141,8 @@ export function reportText(f: Figures, o: { lang: Lang; shop: string; kind: Kind
 export function reportCsv(f: Figures, o: { lang: Lang; shop: string; kind: Kind }): string {
   const t = tr(o.lang)
   const n = (x: number | null | undefined) => { const s = Number(x ?? 0).toFixed(2); return o.lang === 'en' ? s : s.replace('.', ',') }
-  const cell = (v: string | number) => { const s = String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
+  // A name that a spreadsheet would run as a formula (=, +, -, @ first) is kept as text by a leading apostrophe.
+  const cell = (v: string | number) => { let s = String(v); if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d[\d\s.,]*%?$/.test(s)) s = `'${s}`; return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
   const rows: Array<Array<string | number>> = []
   const name = (x: { name: string; name_ar?: string | null }) => (o.lang === 'ar' && x.name_ar) || x.name || '—'
   const h = f.headline, p = f.previous

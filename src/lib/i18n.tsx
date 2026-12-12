@@ -41,8 +41,14 @@ export function addTexts(rows: Record<string, Row>): void { Object.assign(EXTRA,
 const TITLE: Record<Lang, string> = { fr: 'HRI · Caisse, stock et crédit', ar: 'HRI · الصندوق والمخزون والكريدي', en: 'HRI · Till, stock and credit' }
 
 export function translate(lang: Lang, key: string, vars?: Record<string, string | number>): string | null {
-  const row = DICT[key] ?? EXTRA[key]
+  let row = DICT[key] ?? EXTRA[key]
   if (!row) return null
+  // A sentence with a count may have its own forms: `key.one` for 1, `key.two` for 2, `key.few` for 3 to 10.
+  const count = vars ? Number(vars.n ?? vars.count) : NaN
+  if (!Number.isNaN(count)) {
+    const form = count === 1 ? '.one' : count === 2 ? '.two' : count >= 3 && count <= 10 ? '.few' : null
+    if (form) row = DICT[key + form] ?? EXTRA[key + form] ?? row
+  }
   let s = row[IDX[lang]] ?? row[0]
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v))
   return s

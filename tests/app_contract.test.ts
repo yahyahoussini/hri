@@ -74,7 +74,7 @@ describe('texts', () => {
     const bad: string[] = []
     for (const [key, row] of Object.entries(DICT)) {
       if (row.length !== 3 || row.some((s) => typeof s !== 'string' || s.trim() === '')) bad.push(`${key}: a language is missing`)
-      else if (blanks(row[0]) !== blanks(row[1]) || blanks(row[0]) !== blanks(row[2])) bad.push(`${key}: blanks differ`)
+      else if (!/\.(one|two|few)$/.test(key) && (blanks(row[0]) !== blanks(row[1]) || blanks(row[0]) !== blanks(row[2]))) bad.push(`${key}: blanks differ`)
       else if (!/[؀-ۿ]/.test(row[1])) bad.push(`${key}: the Arabic text has no Arabic`)
     }
     expect(bad).toEqual([])
@@ -82,7 +82,9 @@ describe('texts', () => {
 
   it('keeps no text that nothing shows', () => {
     const dynamic = new Set(Object.entries(families).flatMap(([prefix, codes]) => codes.map((c) => prefix + c)))
-    expect(Object.keys(DICT).filter((k) => !literal.includes(k) && !dynamic.has(k))).toEqual([])
+    // `key.one`, `key.two` and `key.few` are the forms of `key` for a count of 1, 2 and 3 to 10: shown when `key` is.
+    const shown = (k: string) => literal.includes(k) || dynamic.has(k)
+    expect(Object.keys(DICT).filter((k) => !shown(k) && !shown(k.replace(/\.(one|two|few)$/, '')))).toEqual([])
   })
 })
 

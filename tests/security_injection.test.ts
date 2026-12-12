@@ -75,16 +75,16 @@ describe('no SQL is built from text', () => {
 })
 
 describe('CSV files opened in Excel', () => {
-  // FAULT (medium): a cell starting with = + - @ (or a tab / carriage return) is read by Excel as a formula.
+  // Was a fault, now fixed: a cell starting with = + - @ (or a tab / carriage return) is read by Excel as a formula.
   // A product, customer, family, cashier or client name typed as =HYPERLINK("http://…","Cliquez") or
   // =cmd|' /C calc'!A0 runs or phishes when the owner opens the catalogue, stock, report or back-office export.
   // A caissier may create customers; a gérant names products. Fix (in csvLine, csvText and reportCsv's cell):
   // put a ' before any text cell that starts with = + - @ \t or \r (leave real numbers alone).
   const evil = ['=HYPERLINK("http://x.example","Cliquez")', '+1+cmd|\' /C calc\'!A0', '-2+3', '@SUM(A1)']
-  it.fails('neutralises formulas in the shop program’s CSV (catalogue and stock exports)', () => {
+  it('neutralises formulas in the shop program’s CSV (catalogue and stock exports)', () => {
     for (const e of evil) expect(csvLine(['Sucre', e]).split(';')[1].replace(/^"/, '')).not.toMatch(/^[=+\-@]/)
   })
-  it.fails('neutralises formulas in the back office’s CSV', () => {
+  it('neutralises formulas in the back office’s CSV', () => {
     for (const e of evil) expect(csvText([['Client', e]]).replace(/^﻿/, '').split(';')[1].replace(/^"/, '')).not.toMatch(/^[=+\-@]/)
   })
   it('keeps numbers as numbers and quotes separators', () => {

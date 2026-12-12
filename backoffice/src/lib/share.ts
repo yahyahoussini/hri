@@ -43,7 +43,9 @@ export async function copyText(text: string): Promise<boolean> {
 export function csvText(rows: Array<Array<string | number | null | undefined>>): string {
   const cell = (v: string | number | null | undefined): string => {
     if (v === null || v === undefined) return ''
-    const s = typeof v === 'number' ? String(v).replace('.', ',') : String(v)
+    let s = typeof v === 'number' ? String(v).replace('.', ',') : String(v)
+    // A text that a spreadsheet would run as a formula (=, +, -, @ first) is kept as text by a leading apostrophe.
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d[\d\s.,]*%?$/.test(s)) s = `'${s}`
     return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
   return `﻿${rows.map((r) => r.map(cell).join(';')).join('\r\n')}\r\n`

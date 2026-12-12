@@ -214,7 +214,9 @@ export function parseTable(text: string): string[][] {
 /** One line of a CSV file: every cell quoted when it needs to be. Semicolons, as spreadsheets set to French expect. */
 export function csvLine(cells: Array<string | number | null | undefined>): string {
   return cells.map((c) => {
-    const s = c === null || c === undefined ? '' : String(c)
+    let s = c === null || c === undefined ? '' : String(c)
+    // A text that a spreadsheet would run as a formula (=, +, -, @ first) is kept as text by a leading apostrophe.
+    if (typeof c !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d[\d\s.,]*%?$/.test(s)) s = `'${s}`
     return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }).join(';')
 }

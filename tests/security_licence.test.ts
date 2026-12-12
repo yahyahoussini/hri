@@ -174,7 +174,7 @@ describe('what the shop computer can still change (FAULTS)', () => {
   // secret: it is sent by WhatsApp, kept in the shop's database and readable by the program) can give the
   // owner a new PIN, and so take over the owner's rights. Fix: accept an owner-PIN reset only with a code
   // issued for that purpose (signed, for this computer, newer than the one in use, used once).
-  it.fails('does not let the code already in use reset the owner’s PIN', async () => {
+  it('does not let the code already in use reset the owner’s PIN', async () => {
     const code = shop.summary!.licence!.code
     shop.setUser(null)
     const r = await shop.applyCode(code, '9999')
