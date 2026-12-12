@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+//
+// Round 3 fixes (misc3) on the screens of the demonstration shop.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Lang } from '../src/lib/types'
+import { check, enterAs, fireEvent, mountApp, open, openTab, screen, setTestLang, settle, tx, waitFor, watchPage, within } from './ui_helpers'
+
+watchPage()
+
+beforeAll(async () => {
+  mountApp()
+  await enterAs('owner')
+}, 180_000)
+
+const LABEL: Record<Lang, string> = { fr: 'FR', ar: 'ع', en: 'EN' }
+async function lang(l: Lang) {
+  fireEvent.click(within(document.querySelector('aside') as HTMLElement).getByRole('button', { name: LABEL[l] }))
+  setTestLang(l)
+  await settle()
+}
+afterAll(async () => { await lang('fr') })
+
+const showJournal = async () => {
+  await open('dashboard')
+  await open('team')
+  await openTab(tx('team.tab_journal'))
+  await waitFor(() => expect(document.querySelector('tbody tr')).toBeTruthy(), { timeout: 30_000 })
+}
+
+describe('1–2. the journal of sensitive actions', () => {
+  for (const l of ['fr', 'ar', 'en'] as Lang[]) {
+    it(`shows customer payments and reason codes in words (${l})`, async () => {
+      await lang(l)
+      await showJournal()
+      check(`team › journal (${l})`)
+      const body = document.querySelector('tbody')!.textContent ?? ''
+      expect(body).toContain(tx('audit.customer.payment'))
+      expect(body).toContain('Supérette Anfa')
+      // Codes from fixed lists are shown in words, never raw (English words may hold the same word, as “rebate”).
+      expect(body).toContain(tx('reason.breakage'))
+      expect(body).toContain(tx('reason.expiry'))
+      expect(body).toContain(tx('purchases.credit_reason_rebate'))
+      if (l !== 'en') for (const raw of ['breakage', 'expiry', 'rebate']) expect(body.split(/[\s·]+/)).not.toContain(raw)
+      // Free text stays as typed.
+      expect(body).toContain('Carton tombé de l’étagère')
+    })
+  }
+})
+
+export { screen }

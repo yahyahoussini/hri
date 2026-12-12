@@ -41,3 +41,23 @@ describe('1. a customer payment writes a journal line', () => {
     expect(list[0].action).toBe('customer.payment')
   })
 })
+
+describe('3. the demonstration shop’s journal', () => {
+  it('gives each line the time of its event, lists newest first, and the chain reads intact', async () => {
+    const { seedDemo } = await import('../src/lib/demoSeed')
+    const ddb = await freshDb()
+    const demo = await seedDemo(ddb)
+    const owner = demo.users[0]
+    const { as } = await import('./helpers')
+    const list: Array<{ action: string; created_at: string; data: any }> = await as(ddb, owner.id)('list_audit', { p_org: demo.org, p_limit: 500 })
+    const times = list.map((l) => Date.parse(l.created_at))
+    for (let i = 1; i < times.length; i++) expect(times[i]).toBeLessThanOrEqual(times[i - 1])
+    // Not all stamped with the minute the demo was made: they span weeks.
+    expect(times[0] - times.at(-1)!).toBeGreaterThan(20 * 86400000)
+    const loss = list.find((l) => l.action === 'stock.loss' && l.data.reason === 'breakage')!
+    expect(Date.now() - Date.parse(loss.created_at)).toBeGreaterThan(3 * 86400000)
+    expect(list.at(-1)!.action).toBe('org.created')
+    expect((await sql(ddb, 'select hri.audit_check($1) as r', [demo.org]))[0].r).toMatchObject({ ok: true })
+    await ddb.close()
+  }, 200_000)
+})
