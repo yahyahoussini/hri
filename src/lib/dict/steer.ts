@@ -64,6 +64,7 @@ export const STEER: Record<string, Row> = {
   'rep.prev': ['Période précédente', 'المدة السابقة', 'Previous period'],
   'rep.next': ['Période suivante', 'المدة التالية', 'Next period'],
   'rep.compared_with': ['comparé au {from} – {to}', 'مقارنة مع {from} – {to}', 'compared with {from} – {to}'],
+  'rep.compared_with_day': ['comparé au {day}', 'مقارنة مع {day}', 'compared with {day}'],
   'rep.from': ['Du', 'من', 'From'],
   'rep.to': ['Au', 'إلى', 'To'],
   'rep.go_to': ['Aller au', 'الذهاب إلى', 'Go to'],
@@ -130,7 +131,8 @@ export const STEER: Record<string, Row> = {
   'watch.ready.week': ['Le rapport de la semaine est prêt', 'تقرير الأسبوع جاهز', 'The week’s report is ready'],
   'watch.ready.month': ['Le rapport du mois est prêt', 'تقرير الشهر جاهز', 'The month’s report is ready'],
   'watch.ready.year': ['Le rapport de l’année est prêt', 'تقرير السنة جاهز', 'The year’s report is ready'],
-  'watch.others': ['{n} autres à envoyer', '{n} أخرى للإرسال', '{n} more to send'],
+  'watch.other_one': ['1 autre à envoyer', 'تقرير آخر للإرسال', '1 more to send'],
+  'watch.others': ['{n} autres à envoyer', 'تقارير أخرى للإرسال: {n}', '{n} more to send'],
   'watch.see': ['Voir', 'عرض', 'See'],
   'watch.later': ['Plus tard', 'لاحقاً', 'Later'],
 
