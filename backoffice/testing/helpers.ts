@@ -22,6 +22,8 @@ export interface Bo {
   sql<T = any>(text: string, params?: unknown[]): Promise<T[]>
 }
 
+/** The rounds every new passphrase hash must have (the database refuses fewer). */
+export const ROUNDS = 310_000
 export const SALT = '0123456789abcdef0123456789abcdef'
 export const hashOf = (letter: string) => letter.repeat(64)
 
@@ -32,9 +34,9 @@ export async function freshBo(day = '2027-01-15'): Promise<Bo> {
   await migrate(pg)
   const call = <T = any>(fn: string, args: Record<string, unknown> = {}) => callOn<T>(pg, fn, args)
   const as = <T = any>(actor: string, fn: string, args: Record<string, unknown> = {}) => callOn<T>(pg, fn, { p_actor: actor, ...args })
-  const owner = (await call('bo_setup_owner', { p_name: 'Le vendeur', p_email: 'vendeur@hri.example', p_salt: SALT, p_iterations: 1000, p_hash: hashOf('a') })).id as string
-  const sales = (await as(owner, 'bo_account_save', { p_account: { name: 'Commerciale', email: 'ventes@hri.example', role: 'sales', salt: SALT, iterations: 1000, hash: hashOf('b') } })).id as string
-  const support = (await as(owner, 'bo_account_save', { p_account: { name: 'Assistance', email: 'aide@hri.example', role: 'support', salt: SALT, iterations: 1000, hash: hashOf('c') } })).id as string
+  const owner = (await call('bo_setup_owner', { p_name: 'Le vendeur', p_email: 'vendeur@hri.example', p_salt: SALT, p_iterations: ROUNDS, p_hash: hashOf('a') })).id as string
+  const sales = (await as(owner, 'bo_account_save', { p_account: { name: 'Commerciale', email: 'ventes@hri.example', role: 'sales', salt: SALT, iterations: ROUNDS, hash: hashOf('b') } })).id as string
+  const support = (await as(owner, 'bo_account_save', { p_account: { name: 'Assistance', email: 'aide@hri.example', role: 'support', salt: SALT, iterations: ROUNDS, hash: hashOf('c') } })).id as string
   const sql = async <T = any>(text: string, params: unknown[] = []) => (await pg.query<T>(text, params as any[])).rows
   return { pg, owner, sales, support, call, as, sql }
 }
