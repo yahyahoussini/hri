@@ -24,6 +24,35 @@ export const feed = (lines = 1): Uint8Array => Uint8Array.of(0x1b, 0x64, clamp(l
 export const cut = (feedDots = 80): Uint8Array => Uint8Array.of(0x1d, 0x56, 0x42, clamp(feedDots, 0, 255))
 
 /**
+ * How a printer ends a ticket: 'partial' (GS V 66, most Epson-like printers), 'full' (GS V 0 after a feed,
+ * older or simpler cutters) or 'none' (no knife: the paper is pushed out far enough to tear by hand).
+ */
+export type CutMode = 'partial' | 'full' | 'none'
+export function cutBytes(mode: CutMode = 'partial'): Uint8Array {
+  if (mode === 'none') return feed(5)
+  if (mode === 'full') return concat(feed(4), [0x1d, 0x56, 0x00])
+  return cut()
+}
+
+/** ESC t n — which character table the printer uses for the bytes above 127. */
+export const codePage = (n: number): Uint8Array => Uint8Array.of(0x1b, 0x74, clamp(n, 0, 255))
+/** ESC a n — 0 start, 1 centre. */
+export const align = (center: boolean): Uint8Array => Uint8Array.of(0x1b, 0x61, center ? 1 : 0)
+/** ESC E n — bold on or off. */
+export const bold = (on: boolean): Uint8Array => Uint8Array.of(0x1b, 0x45, on ? 1 : 0)
+/** GS ! n — character size: 0x00 normal, 0x11 double width and height. */
+export const size = (double: boolean): Uint8Array => Uint8Array.of(0x1d, 0x21, double ? 0x11 : 0x00)
+
+/**
+ * GS k 67 — the printer draws an EAN-13 barcode itself, centred, with its digits under it.
+ * Returns nothing for a code that is not 13 digits: a test page must never send the printer garbage.
+ */
+export function barcodeEan13(code: string): Uint8Array {
+  if (!/^\d{13}$/.test(code)) return new Uint8Array(0)
+  return concat(align(true), [0x1d, 0x68, 80, 0x1d, 0x77, 2, 0x1d, 0x48, 2, 0x1d, 0x6b, 67, 13], [...code].map((c) => c.charCodeAt(0)), [0x0a], align(false))
+}
+
+/**
  * ESC p m t1 t2 — the kick pulse that opens a cash drawer plugged into the printer (RJ11/RJ12).
  * pin 0 is the connector's pin 2 (nearly every drawer), pin 1 its pin 5. Times are sent in 2 ms steps.
  */
@@ -79,7 +108,12 @@ export function trimRaster(r: Raster): Raster {
   return last === r.height ? r : { bits: r.bits.subarray(0, last * r.widthBytes), widthBytes: r.widthBytes, height: last }
 }
 
-export interface Job { raster?: Raster | null; copies?: number; cut?: boolean; drawer?: boolean; drawerPin?: 0 | 1 }
+export interface Job {
+  raster?: Raster | null; copies?: number; cut?: boolean; drawer?: boolean; drawerPin?: 0 | 1
+  /** Bytes sent after the picture, before the cut (plain text, a barcode). */
+  tail?: Uint8Array
+  cutMode?: CutMode
+}
 
 /**
  * One print job: the drawer's pulse first (the customer is waiting for change), then the ticket as many
@@ -88,11 +122,13 @@ export interface Job { raster?: Raster | null; copies?: number; cut?: boolean; d
 export function buildJob(job: Job): Uint8Array {
   const parts: Uint8Array[] = [init()]
   if (job.drawer) parts.push(drawerPulse(job.drawerPin ?? 0))
-  if (job.raster) {
-    const image = rasterImage(trimRaster(job.raster))
+  if (job.raster || job.tail?.length) {
+    const image = job.raster ? rasterImage(trimRaster(job.raster)) : new Uint8Array(0)
     for (let n = 0; n < clamp(job.copies ?? 1, 1, 5); n++) {
-      parts.push(image, feed(1))
-      if (job.cut !== false) parts.push(cut())
+      parts.push(image)
+      if (job.tail?.length) parts.push(job.tail)
+      parts.push(feed(1))
+      if (job.cut !== false) parts.push(cutBytes(job.cutMode))
       else parts.push(feed(4))
     }
   }

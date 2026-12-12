@@ -13,6 +13,7 @@ import { cleanCode, useScanner, validEan } from '../../lib/scanner'
 import { useSession } from '../../lib/session'
 import { Badge, Button, Card, Field, Note, Seg, Toggle, cx, useToast } from '../../ui/kit'
 import { deviceSentence, usePaperWords } from '../till/deviceText'
+import DevicesWizard from './devices/Wizard'
 
 const BAUDS = [9600, 19200, 38400, 57600, 115200]
 const hex = (n: number) => n.toString(16).padStart(4, '0')
@@ -25,6 +26,8 @@ export default function DevicesSettings() {
   return (
     <div className="space-y-4">
       <Note tone="brand">{t('devices.this_computer')}</Note>
+      <DevicesWizard />
+      <h2 className="pt-2 text-[15px] font-extrabold text-ink">{t('devx.details')}</h2>
       <PrinterCard prefs={prefs} put={put} />
       <DrawerCard prefs={prefs} put={put} />
       <ScannerCard />
