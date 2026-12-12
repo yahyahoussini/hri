@@ -7,7 +7,7 @@ import { readConfig } from '../src/lib/config'
 import { fromB64u, toB64u } from '../src/lib/licence'
 import { openLocalShop, type LocalShop } from '../src/lib/local/shop'
 import { remember } from '../src/lib/local/vault'
-import { DEFAULT_ITERATIONS, openBytes, openText, sealBytes, sealText, type Sealed } from '../src/lib/strongbox'
+import { DEFAULT_ITERATIONS, MAX_ITERATIONS, openBytes, openText, sealBytes, sealText, type Sealed } from '../src/lib/strongbox'
 
 const bytes = (s: string) => new Uint8Array(new TextEncoder().encode(s).buffer as ArrayBuffer)
 const label = { made_at: '2026-12-12T10:00:00.000Z', app_version: '1.0.0', shop: { org_id: '00000000-0000-4000-8000-000000000001', name: 'Al Baraka', city: null }, device: 'ABCD-EFGH', licence_id: 'L-1', migrations: [], counts: {} }
@@ -69,10 +69,36 @@ describe('the backup file', () => {
   // file says it comes from (shop.org_id, name, made_at) and the file still opens: the shop program's
   // "this file is from another shop" warning and the back office's filing by shop both trust it.
   // Fix: pass the label (without "data") as AES-GCM additional data when sealing, and check it on opening.
-  it.fails('refuses a sealed file whose label was changed', async () => {
-    const f = JSON.parse(await packBackup(label, bytes('x'), 'une phrase assez longue'))
+  it('refuses a sealed file whose label was changed, or whose tie to the label was taken away', async () => {
+    const text = await packBackup(label, bytes('x'), 'une phrase assez longue')
+    const f = JSON.parse(text)
     f.shop.org_id = '00000000-0000-4000-8000-000000000999'
     await expect(unpackBackup(JSON.stringify(f), 'une phrase assez longue')).rejects.toBeInstanceOf(BackupError)
+    for (const change of [(g: any) => { g.made_at = '2020-01-01T00:00:00.000Z' }, (g: any) => { g.counts = { sales: 1 } }, (g: any) => { delete g.bound }]) {
+      const g = JSON.parse(text)
+      change(g)
+      await expect(unpackBackup(JSON.stringify(g), 'une phrase assez longue')).rejects.toMatchObject({ problem: 'wrong_passphrase' })
+    }
+    // the same file, untouched, and the order of its fields changed, still opens
+    const { data, ...rest } = JSON.parse(text)
+    const reordered = JSON.stringify({ data, ...Object.fromEntries(Object.entries(rest).reverse()) })
+    expect(new TextDecoder().decode((await unpackBackup(reordered, 'une phrase assez longue')).archive)).toBe('x')
+  })
+
+  it('still opens a sealed file made before the label was tied to it', async () => {
+    const old = { format: 'hri-backup-1', ...label, sealed: true, data: await sealBytes(bytes('ancien'), 'une phrase assez longue', 1000) }
+    expect(new TextDecoder().decode((await unpackBackup(JSON.stringify(old), 'une phrase assez longue')).archive)).toBe('ancien')
+  })
+
+  it('refuses a box with absurdly many or too few key-derivation rounds without trying them', async () => {
+    const box = await sealText('secret', 'une phrase assez longue', 1000)
+    const t0 = Date.now()
+    await expect(openText({ ...box, iterations: 2_000_000_000 }, 'une phrase assez longue')).rejects.toThrow('wrong_passphrase')
+    await expect(openText({ ...box, iterations: 10 }, 'une phrase assez longue')).rejects.toThrow('wrong_passphrase')
+    await expect(openText({ ...box, iterations: 1000.5 }, 'une phrase assez longue')).rejects.toThrow('wrong_passphrase')
+    expect(Date.now() - t0).toBeLessThan(2000)
+    expect(MAX_ITERATIONS).toBeLessThanOrEqual(10_000_000)
+    await expect(sealText('x', 'une phrase assez longue', 10)).rejects.toThrow('bad_iterations')
   })
 })
 
@@ -103,7 +129,11 @@ describe('secrets on the shop computer', () => {
     const b = await shop.makeBackup('une phrase assez longue')
     expect(b.label.sealed).toBe(true)
     expect(b.text).not.toContain('une phrase assez longue')
-    expect(b.text).not.toContain('4826')
+    // The sealed part is random-looking base64 several megabytes long: any four digits turn up in it by chance.
+    // What matters is that everything outside the box is free of the PIN, and that the data is a box.
+    const { data, ...outside } = JSON.parse(b.text)
+    expect(data.box).toBe('hri-box-1')
+    expect(JSON.stringify(outside)).not.toContain('4826')
   })
 
   it('sends nothing to the server unless the file is sealed', async () => {
