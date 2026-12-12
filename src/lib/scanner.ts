@@ -52,16 +52,7 @@ export function scanReader(opts: { minLength?: number; maxGap?: number; hardGap?
       if (key === 'Enter') {
         const k = keys, ts = times
         reset()
-        if (!k.length || at - ts[ts.length - 1] > hardGap) return null
-        // Keys typed by hand just before the burst: drop them from the front.
-        let from = 0
-        while (k.length - from >= 2 && ts[from + 1] - ts[from] > maxGap) from++
-        const code = k.slice(from).join('')
-        if (code.length < minLength) return null
-        let slow = 0
-        for (let i = from + 1; i < ts.length; i++) if (ts[i] - ts[i - 1] > maxGap) slow++
-        const allowed = Math.max(1, Math.floor((code.length - 1) / 6))
-        return slow <= allowed ? cleanCode(code) : null
+        return burstCode(k, ts, at, { minLength, maxGap, hardGap })
       }
       if (key.length !== 1) return null
       if (times.length && at - times[times.length - 1] > hardGap) reset()
@@ -69,7 +60,53 @@ export function scanReader(opts: { minLength?: number; maxGap?: number; hardGap?
       times.push(at)
       return null
     },
+    /** The keys waiting for an end, and when the last came (for the set-up's test of a scanner that sends no Enter). */
+    pending: () => ({ keys: [...keys], times: [...times] }),
     reset,
+  }
+}
+
+/**
+ * Judges a burst of keys that just ended at `at`: the code when a scanner typed it, else null.
+ * Keys typed by hand just before the burst are dropped from the front; a few late keys are forgiven.
+ */
+export function burstCode(k: string[], ts: number[], at: number, o: { minLength: number; maxGap: number; hardGap: number }): string | null {
+  if (!k.length || at - ts[ts.length - 1] > o.hardGap) return null
+  let from = 0
+  while (k.length - from >= 2 && ts[from + 1] - ts[from] > o.maxGap) from++
+  const code = k.slice(from).join('')
+  if (code.length < o.minLength) return null
+  let slow = 0
+  for (let i = from + 1; i < ts.length; i++) if (ts[i] - ts[i - 1] > o.maxGap) slow++
+  const allowed = Math.max(1, Math.floor((code.length - 1) / 6))
+  return slow <= allowed ? cleanCode(code) : null
+}
+
+/** What the set-up learns from one scan: the code, and whether the scanner ended it with Enter. */
+export interface ProbeResult { code: string; end: 'enter' | 'none' }
+
+/**
+ * The set-up's listener: like the till's, but it also notices a scanner that sends no Enter at the end
+ * (the code arrives, then nothing). Call idle() a little after the last key to learn that.
+ */
+export function scanProbe(opts: { minLength?: number; maxGap?: number; hardGap?: number; quiet?: number } = {}) {
+  const o = { minLength: opts.minLength ?? 4, maxGap: opts.maxGap ?? 45, hardGap: Math.max(opts.hardGap ?? 250, (opts.maxGap ?? 45) * 2) }
+  const quiet = opts.quiet ?? 300
+  const reader = scanReader(o)
+  return {
+    key(key: string, at: number): ProbeResult | null {
+      const code = reader.key(key, at)
+      return code ? { code, end: 'enter' } : null
+    },
+    /** After `quiet` ms with no key: a burst a scanner typed, with no end key. */
+    idle(at: number): ProbeResult | null {
+      const { keys, times } = reader.pending()
+      if (!keys.length || at - times[times.length - 1] < quiet) return null
+      reader.reset()
+      // Judged as if the end had come right after the last key.
+      const code = burstCode(keys, times, times[times.length - 1], o)
+      return code ? { code, end: 'none' } : null
+    },
   }
 }
 

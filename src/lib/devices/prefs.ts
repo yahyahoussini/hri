@@ -3,6 +3,8 @@
 // counter do not share a printer), so they live in the browser's own storage, one key each,
 // under hri.device.*.
 import { useEffect, useState } from 'react'
+import type { Encoding } from './codepage'
+import type { CutMode } from './escpos'
 
 export type PrinterKind = 'system' | 'usb' | 'serial'
 
@@ -26,17 +28,24 @@ export interface DevicePrefs {
   usbProduct: number | null
   /** A card payment cannot be saved without the authorisation number printed on the terminal's slip. */
   cardRefRequired: boolean
+  /** The printer's usual settings chosen from the list (profiles.ts), or null. */
+  profile: string | null
+  /** The printer's character table for French accents, when the ticket goes as text. */
+  encoding: Encoding
+  /** How the printer ends a ticket. */
+  cutMode: CutMode
 }
 
 export const DEFAULT_PREFS: DevicePrefs = {
   printer: 'system', paper: 80, copies: 1, autoPrint: false, drawer: false, drawerPin: 0, baud: 9600,
-  usbVendor: null, usbProduct: null, cardRefRequired: false,
+  usbVendor: null, usbProduct: null, cardRefRequired: false, profile: null, encoding: 'cp850', cutMode: 'partial',
 }
 
 const KEYS: Record<keyof DevicePrefs, string> = {
   printer: 'hri.device.printer', paper: 'hri.device.paper', copies: 'hri.device.copies', autoPrint: 'hri.device.auto_print',
   drawer: 'hri.device.drawer', drawerPin: 'hri.device.drawer_pin', baud: 'hri.device.baud',
   usbVendor: 'hri.device.usb_vendor', usbProduct: 'hri.device.usb_product', cardRefRequired: 'hri.device.card_ref',
+  profile: 'hri.device.profile', encoding: 'hri.device.encoding', cutMode: 'hri.device.cut',
 }
 const CHANGED = 'hri-device-prefs'
 
@@ -66,6 +75,9 @@ export function loadPrefs(): DevicePrefs {
     usbVendor: int('usbVendor', (n) => n >= 0 && n <= 0xffff, null),
     usbProduct: int('usbProduct', (n) => n >= 0 && n <= 0xffff, null),
     cardRefRequired: flag('cardRefRequired', DEFAULT_PREFS.cardRefRequired),
+    profile: /^[a-z0-9_]{1,24}$/.test(raw('profile') ?? '') ? raw('profile') : null,
+    encoding: (['cp850', 'cp858', 'cp1252'] as const).find((e) => e === raw('encoding')) ?? 'cp850',
+    cutMode: (['partial', 'full', 'none'] as const).find((e) => e === raw('cutMode')) ?? 'partial',
   }
 }
 
@@ -93,4 +105,45 @@ export function useDevicePrefs(): [DevicePrefs, (patch: Partial<DevicePrefs>) =>
     return () => { window.removeEventListener(CHANGED, refresh); window.removeEventListener('storage', refresh) }
   }, [])
   return [prefs, savePrefs]
+}
+
+// ───────── The guided set-up ─────────
+/** What the seller planned for this shop, carried by the invitation link (see the rules of the two programs). */
+export interface DevicePreset {
+  printer?: { width?: 58 | 80; link?: 'usb' | 'serial' | 'browser' }
+  drawer?: boolean; scanner?: boolean; card?: boolean
+}
+const PRESET = 'hri.devices.preset'
+const SETUP = 'hri.devices.setup'
+
+/** The preset kept from an invitation, cleaned of anything unexpected; null when there is none. */
+export function loadPreset(): DevicePreset | null {
+  let raw: unknown
+  try { raw = JSON.parse(store()?.getItem(PRESET) ?? 'null') } catch { return null }
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, any>
+  const out: DevicePreset = {}
+  if (r.printer && typeof r.printer === 'object') {
+    out.printer = {}
+    if (r.printer.width === 58 || r.printer.width === 80) out.printer.width = r.printer.width
+    if (['usb', 'serial', 'browser'].includes(r.printer.link)) out.printer.link = r.printer.link
+  }
+  for (const k of ['drawer', 'scanner', 'card'] as const) if (typeof r[k] === 'boolean') out[k] = r[k]
+  return out
+}
+
+export type SetupStep = 'printer' | 'drawer' | 'scanner' | 'card'
+/** Each step's outcome on this computer: done (its test passed) or skipped (nothing of the kind here). */
+export type SetupState = Partial<Record<SetupStep, 'done' | 'skipped'>>
+
+export function loadSetup(): SetupState {
+  try {
+    const r = JSON.parse(store()?.getItem(SETUP) ?? '{}') as Record<string, unknown>
+    const out: SetupState = {}
+    for (const k of ['printer', 'drawer', 'scanner', 'card'] as const) if (r[k] === 'done' || r[k] === 'skipped') out[k] = r[k] as 'done' | 'skipped'
+    return out
+  } catch { return {} }
+}
+export function saveSetup(state: SetupState): void {
+  try { store()?.setItem(SETUP, JSON.stringify(state)) } catch { /* private browsing: the ticks last as long as the page */ }
 }
