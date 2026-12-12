@@ -1,7 +1,8 @@
 // The frame around every screen: navigation that shows only what the signed-in
 // role may open, the shop's name, the language switch and the way out.
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { BarChart3, Download, Ellipsis, HandCoins, LayoutDashboard, LogOut, Package, Receipt, ReceiptText, Settings, ShieldCheck, ShoppingCart, Truck, Users, Wallet, WifiOff, type LucideIcon } from 'lucide-react'
+import { rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { daysLeft } from '../lib/licence'
 import { recall } from '../lib/local/vault'
@@ -9,7 +10,7 @@ import { runtime, setRuntime, SINCE_KEY, useRuntime } from '../lib/local/runtime
 import { useSession } from '../lib/session'
 import { settingsTab } from '../screens/Settings'
 import type { Lang } from '../lib/types'
-import { Badge, cx } from './kit'
+import { Badge, cx, useLoad } from './kit'
 
 /** The menu, in six groups plus the shop's settings. An entry shows only to those who hold its right, and a right belongs to nobody when the client did not take its part. */
 export const NAV_GROUPS = ['steer', 'sell', 'buy', 'stock', 'money', 'people', 'setup'] as const
@@ -185,6 +186,17 @@ export function FrameBars() {
   const L = s.m.licence
   const bars: Bar[] = []
   const shop = s.mode === 'local' ? rt.shop : null
+  // A licence that ended while a till day was open: that day may finish (see the database's hri.licence_overtime).
+  const ended = L.state === 'trial_ended' || L.state === 'ended'
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!ended) return
+    const id = setInterval(() => setTick((n) => n + 1), 60_000)
+    return () => clearInterval(id)
+  }, [ended])
+  const overtime = useLoad(() => (ended ? rpc<{ until: string | null }>('licence_overtime', { p_org: s.org }) : Promise.resolve({ until: null })),
+    [ended, s.org, tick, shop?.version, s.ctx])
+  const until = ended ? overtime.data?.until ?? null : null
 
   if (L.state === 'trial') {
     const n = daysLeft(s.m.trial_ends_at)
@@ -194,6 +206,8 @@ export function FrameBars() {
     if (n !== null && n <= WARN_DAYS) bars.push({ key: 'lic', tone: 'warn', text: t('local.bar_paid', { n: Math.max(0, n), date: date(L.until) }), tab: 'licence' })
   } else if (L.state === 'grace') {
     bars.push({ key: 'lic', tone: 'warn', text: t('local.bar_grace', { n: Math.max(0, (daysLeft(L.until) ?? 0) + L.grace_days) }), tab: 'licence' })
+  } else if (until) {
+    bars.push({ key: 'lic', tone: 'warn', text: L.state === 'trial_ended' ? t('local.bar_overtime_trial', { date: date(until, true) }) : t('local.bar_overtime', { date: date(until, true) }), tab: 'licence' })
   } else {
     bars.push({ key: 'lic', tone: 'bad', text: t(`local.bar_${L.state}`), tab: 'licence' })
   }
