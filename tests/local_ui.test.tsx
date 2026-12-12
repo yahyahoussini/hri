@@ -65,6 +65,10 @@ describe('first start on a new computer', () => {
     expect((button(tx('local.create_go')) as HTMLButtonElement).disabled).toBe(true)
     type(field(tx('local.pin_again')), '1234')
     fireEvent.click(button(tx('local.create_go')))
+    // The shop is ready: this computer's code can go to the seller at once, or later from the licence tab.
+    await screen.findByText(tx('local.ready_title', { shop: SHOP }), {}, { timeout: 60_000 })
+    expect(button(tx('local.req_send'))).toBeTruthy()
+    fireEvent.click(button(tx('local.ready_enter')))
     await waitFor(() => expect(document.querySelector('aside nav')).not.toBeNull(), { timeout: 60_000 })
     await settle()
     check('owner after the first start')

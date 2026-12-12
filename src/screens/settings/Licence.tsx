@@ -2,17 +2,19 @@
 // (which the seller needs to make a code for it), how to reach the seller, and the box where a
 // code from the seller is typed, pasted or loaded. A code is checked here, against the seller's
 // public keys, with no internet; a good one is applied at once and the screens follow.
-import { useState } from 'react'
-import { BadgeCheck, Copy, FileUp, KeyRound, Mail, MessageCircle, Phone } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { BadgeCheck, Copy, FileUp, KeyRound, Mail, MessageCircle, Phone, Send } from 'lucide-react'
 import { useI18n } from '../../lib/i18n'
 import { daysLeft, PARTS, type Licence } from '../../lib/licence'
 import { DEMO_PUBLIC_KEY } from '../../lib/licenceDemoKey'
 import { readFileText } from '../../lib/local/files'
-import { checkCode, type CodeProblem } from '../../lib/local/licenceCode'
+import { checkCode, type CodeProblem, type CodeResult } from '../../lib/local/licenceCode'
 import { useRuntime } from '../../lib/local/runtime'
+import { requestLine, sendToSeller, sendWay } from '../../lib/local/setup'
+import type { LocalShop } from '../../lib/local/shop'
 import { useSession } from '../../lib/session'
 import type { LicenceState } from '../../lib/types'
-import { Badge, Button, Card, Note, cx, useAction, useToast } from '../../ui/kit'
+import { Badge, Button, Card, Modal, Note, cx, useAction, useToast } from '../../ui/kit'
 
 const STATE_TONE: Record<LicenceState, 'ok' | 'warn' | 'bad' | 'brand'> = {
   trial: 'brand', trial_ended: 'bad', ok: 'ok', grace: 'warn', ended: 'bad', suspended: 'bad',
@@ -61,7 +63,7 @@ export default function LicenceSettings() {
     toast(t('local.code_applied'))
   })
 
-  const seller = config?.seller
+  const seller = shop ? shop.seller : config?.seller
   const facts: Array<[string, string]> = [
     [t('local.lic_kind'), t(`local.kind_${L.kind}`)],
     [t('local.lic_client'), L.client ?? '—'],
@@ -128,6 +130,7 @@ export default function LicenceSettings() {
               )}
             </div>
             <p className="mt-1 text-[12.5px] text-body">{t('local.device_sub')}</p>
+            {shop && <div className="mt-3"><SendCode shop={shop} /></div>}
           </Card>
         )}
         <Card className="p-5">
@@ -143,5 +146,90 @@ export default function LicenceSettings() {
         </Card>
       </div>
     </div>
+  )
+}
+
+/**
+ * "Envoyer mon code au vendeur": a short message in the shop's language, naming the shop, with the line the back
+ * office reads (HRI-REQ:<ref>:<computer code>). WhatsApp when the seller's number is known, else e-mail, else a copy.
+ */
+export function SendCode({ shop, primary }: { shop: LocalShop; primary?: boolean }) {
+  const { t } = useI18n()
+  const toast = useToast()
+  const [shown, setShown] = useState<string | null>(null)
+  const seller = shop.seller
+  const way = sendWay(seller)
+  const name = shop.summary?.shop?.name ?? ''
+  const text = `${t('local.req_message', { shop: name })}\n${requestLine(shop.setup.client_ref, shop.device)}`
+  const send = async () => {
+    const by = await sendToSeller(seller, t('local.req_subject', { shop: name }), text)
+    if (by === 'copied') toast(t('local.req_copied'))
+    if (by === 'shown') setShown(text)
+  }
+  const Icon = way === 'whatsapp' ? MessageCircle : way === 'email' ? Mail : Copy
+  return (
+    <div>
+      <Button variant={primary ? 'primary' : 'secondary'} className="w-full" icon={<Icon className="h-4 w-4" />} onClick={() => void send()}>{t('local.req_send')}</Button>
+      <p className="mt-1.5 text-center text-[12.5px] text-body">
+        {way === 'whatsapp' ? t('local.req_by_whatsapp', { name: seller?.name || seller?.whatsapp || seller?.phone || '' })
+          : way === 'email' ? t('local.req_by_email', { name: seller?.name || seller?.email || '' })
+          : t('local.req_by_copy')}
+      </p>
+      {shown && (
+        <textarea readOnly className="input mt-2 min-h-[80px] font-mono text-[12.5px]" dir="ltr" aria-label={t('local.req_send')} value={shown}
+          onFocus={(e) => e.currentTarget.select()} />
+      )}
+    </div>
+  )
+}
+
+/**
+ * A licence code that came in the address (#code=…): what it carries, and "Activer cette licence ?". It is applied
+ * through the same path as a typed code, with every check; a bad or foreign code says why.
+ */
+export function ActivateCode({ shop, code, onDone }: { shop: LocalShop; code: string; onDone: (applied: boolean) => void }) {
+  const { t, date } = useI18n()
+  const toast = useToast()
+  const { busy, run } = useAction()
+  const [read, setRead] = useState<CodeResult | null>(null)
+  const [problem, setProblem] = useState<CodeProblem | null>(null)
+  useEffect(() => {
+    let alive = true
+    shop.readCode(code).then((r) => { if (alive) { setRead(r); if (!r.ok) setProblem(r.problem) } }, () => { if (alive) setProblem('format') })
+    return () => { alive = false }
+  }, [shop, code])
+  const L = read?.licence ?? null
+  const activate = () => run(async () => {
+    const r = await shop.applyCode(code)
+    if (!r.ok) { setProblem(r.problem); return }
+    toast(t('local.code_applied'))
+    onDone(true)
+  })
+  return (
+    <Modal title={t('local.code_offer_title')} sub={t('local.code_offer_sub')} onClose={() => onDone(false)}
+      footer={problem || !L ? <Button variant="secondary" onClick={() => onDone(false)}>{t('local.close')}</Button> : (
+        <>
+          <Button variant="ghost" onClick={() => onDone(false)}>{t('local.code_offer_later')}</Button>
+          <Button busy={busy} onClick={activate}>{t('local.code_apply')}</Button>
+        </>
+      )}>
+      {problem ? <Note tone="bad">{t(`local.code_${problem}`)}</Note> : !L ? <p className="text-[14px] text-body">…</p> : (
+        <div className="space-y-3">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[14px]">
+            <dt className="text-body">{t('local.lic_kind')}</dt><dd className="font-bold text-ink">{t(`local.kind_${L.kind}`)}</dd>
+            <dt className="text-body">{t('local.lic_paid_until')}</dt><dd className="font-bold text-ink">{L.until ? date(L.until) : t('local.kind_lifetime')}</dd>
+            <dt className="text-body">{t('local.lic_tills')}</dt><dd className="font-bold text-ink">{L.tills}</dd>
+            {L.client && <><dt className="text-body">{t('local.lic_client')}</dt><dd className="font-bold text-ink">{L.client}</dd></>}
+          </dl>
+          <div>
+            <div className="text-[13px] font-semibold text-ink">{t('local.lic_parts')}</div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <Badge tone="ok">{t('module.till')}</Badge>
+              {PARTS.map((p) => { const on = L.modules.includes(p); return <Badge key={p} tone={on ? 'ok' : 'neutral'} className={cx(!on && 'line-through opacity-70')}>{t(`module.${p}`)}</Badge> })}
+            </div>
+          </div>
+        </div>
+      )}
+    </Modal>
   )
 }

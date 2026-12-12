@@ -9,7 +9,9 @@ import type { BootStep } from '../lib/demo'
 import type { DemoUser } from '../lib/demoSeed'
 import { useI18n } from '../lib/i18n'
 import { readFileText } from '../lib/local/files'
+import type { Invite } from '../lib/local/setup'
 import type { CodeProblem, LocalShop, NewShop, Person, SignInResult } from '../lib/local/shop'
+import { SendCode } from './settings/Licence'
 import type { Ctx, Role } from '../lib/types'
 import { LangSwitch, Wordmark } from '../ui/Shell'
 import { Badge, Button, Card, Field, Kicker, Note, NumPad, cx, errorText, useAction } from '../ui/kit'
@@ -245,21 +247,25 @@ export function ClockScreen({ shop }: { shop: LocalShop }) {
 type WelcomeChoice = 'create' | 'restore' | 'demo'
 
 /** First start on this computer: create the shop, bring back a backup, or look at the demonstration first. */
-export function Welcome({ trialDays, onCreate, onRestore, onDemo }: {
+export function Welcome({ trialDays, onCreate, onRestore, onDemo, invite, inviteBroken }: {
   trialDays: number
   onCreate: (shop: NewShop) => Promise<void>
   onRestore: (file: File) => void
   onDemo: () => Promise<void>
+  /** The seller's invitation (#invite=…): "Créer mon magasin" opens pre-filled. */
+  invite?: Invite | null
+  /** An invitation link was opened but could not be read. */
+  inviteBroken?: boolean
 }) {
   const { t } = useI18n()
   const { busy, run } = useAction()
-  const [step, setStep] = useState<'choose' | 'create'>('choose')
+  const [step, setStep] = useState<'choose' | 'create'>(invite ? 'create' : 'choose')
   const choices: Array<{ id: WelcomeChoice; icon: typeof Store; title: string; sub: string }> = [
     { id: 'create', icon: Store, title: t('local.welcome_create'), sub: t('local.welcome_create_sub', { n: trialDays }) },
     { id: 'restore', icon: ArchiveRestore, title: t('local.welcome_restore'), sub: t('local.welcome_restore_sub') },
     { id: 'demo', icon: PlayCircle, title: t('local.welcome_demo'), sub: t('local.welcome_demo_sub') },
   ]
-  if (step === 'create') return <CreateShop trialDays={trialDays} onBack={() => setStep('choose')} onCreate={onCreate} />
+  if (step === 'create') return <CreateShop trialDays={trialDays} invite={invite ?? null} onBack={() => setStep('choose')} onCreate={onCreate} />
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col px-5 py-6">
       <header className="flex items-center justify-between"><Wordmark /><LangSwitch /></header>
@@ -268,6 +274,7 @@ export function Welcome({ trialDays, onCreate, onRestore, onDemo }: {
         <h1 className="mt-4 text-[30px] font-extrabold leading-[1.1] tracking-tight text-ink sm:text-[44px]">{t('local.welcome_title')}</h1>
         <p className="mx-auto mt-3 max-w-xl text-[15px] text-body">{t('local.welcome_sub')}</p>
         <p className="mt-3 text-[13px] text-mute" dir="ltr">{t('local.welcome_three')}</p>
+        {inviteBroken && <div className="mx-auto mt-4 max-w-lg text-start"><Note tone="warn">{t('local.invite_broken')}</Note></div>}
       </section>
       <section className="mt-10 grid gap-4 md:grid-cols-3">
         {choices.map((c) => (
@@ -296,10 +303,11 @@ export function Welcome({ trialDays, onCreate, onRestore, onDemo }: {
 
 const PIN_RE = /^[0-9]{4,6}$/
 
-function CreateShop({ trialDays, onBack, onCreate }: { trialDays: number; onBack: () => void; onCreate: (shop: NewShop) => Promise<void> }) {
+function CreateShop({ trialDays, invite, onBack, onCreate }: { trialDays: number; invite: Invite | null; onBack: () => void; onCreate: (shop: NewShop) => Promise<void> }) {
   const { t } = useI18n()
   const { busy, run } = useAction()
-  const [f, setF] = useState({ name: '', city: '', phone: '', owner: '', pin: '', pin2: '' })
+  const [f, setF] = useState({ name: invite?.shop.name ?? '', city: invite?.shop.city ?? '', phone: invite?.shop.phone ?? '', ice: invite?.shop.ice ?? '', owner: '', pin: '', pin2: '' })
+  const pre = !!invite && f.name.trim().length >= 2
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setF({ ...f, [k]: k === 'pin' || k === 'pin2' ? e.target.value.replace(/\D/g, '').slice(0, 6) : e.target.value })
   const problem = f.name.trim().length < 2 ? null
@@ -315,14 +323,19 @@ function CreateShop({ trialDays, onBack, onCreate }: { trialDays: number; onBack
         <p className="mt-1 text-[14px] text-body">{t('local.create_sub', { n: trialDays })}</p>
         <form className="mt-4 space-y-3" onSubmit={(e) => {
           e.preventDefault()
-          if (ready) run(() => onCreate({ name: f.name.trim(), city: f.city.trim(), phone: f.phone.trim(), owner: f.owner.trim(), pin: f.pin }))
+          if (ready) run(() => onCreate({
+            name: f.name.trim(), city: f.city.trim(), phone: f.phone.trim(), owner: f.owner.trim(), pin: f.pin,
+            ...(invite ? { ice: f.ice.trim(), lang: invite.lang, ref: invite.ref, seller: invite.seller } : {}),
+          }))
         }}>
-          <Field label={t('onboard.shop_name')}><input className="input" required minLength={2} autoFocus value={f.name} onChange={set('name')} /></Field>
+          {invite && <Note tone="brand">{t('local.invite_prefilled')}</Note>}
+          <Field label={t('onboard.shop_name')}><input className="input" required minLength={2} autoFocus={!pre} value={f.name} onChange={set('name')} /></Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('common.city')}><input className="input" value={f.city} onChange={set('city')} /></Field>
             <Field label={t('common.phone')}><input className="input" dir="ltr" inputMode="tel" value={f.phone} onChange={set('phone')} /></Field>
           </div>
-          <Field label={t('onboard.your_name')}><input className="input" required minLength={2} value={f.owner} onChange={set('owner')} /></Field>
+          {invite && (invite.shop.ice || f.ice) && <Field label={t('local.ice')}><input className="input num" dir="ltr" inputMode="numeric" value={f.ice} onChange={set('ice')} /></Field>}
+          <Field label={t('onboard.your_name')}><input className="input" required minLength={2} autoFocus={pre} value={f.owner} onChange={set('owner')} /></Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('local.pin')} hint={t('local.pin_hint')}><input className="input num" type="password" inputMode="numeric" autoComplete="new-password" dir="ltr" value={f.pin} onChange={set('pin')} /></Field>
             <Field label={t('local.pin_again')}><input className="input num" type="password" inputMode="numeric" autoComplete="new-password" dir="ltr" value={f.pin2} onChange={set('pin2')} /></Field>
@@ -332,6 +345,29 @@ function CreateShop({ trialDays, onBack, onCreate }: { trialDays: number; onBack
         </form>
       </Card>
       <button type="button" className="text-[13px] font-bold text-body hover:text-ink" onClick={onBack}>{t('common.back')}</button>
+    </div>
+  )
+}
+
+/** Right after the shop is created: the trial has started; the code of this computer can go to the seller at once. */
+export function ShopReady({ shop, trialDays, onEnter }: { shop: LocalShop; trialDays: number; onEnter: () => Promise<void> }) {
+  const { t } = useI18n()
+  const { busy, run } = useAction()
+  return (
+    <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 px-5 py-8">
+      <div className="flex items-center justify-between"><Wordmark /><LangSwitch /></div>
+      <Card className="p-6">
+        <Check className="h-8 w-8 rounded-full bg-ok p-1.5 text-white" />
+        <h1 className="mt-3 text-[22px] font-extrabold tracking-tight text-ink">{t('local.ready_title', { shop: shop.summary?.shop?.name ?? '' })}</h1>
+        <p className="mt-1 text-[14px] text-body">{t('local.create_sub', { n: trialDays })}</p>
+        <div className="mt-4 rounded-btn border border-line bg-panel px-3 py-2">
+          <div className="text-[12.5px] font-semibold text-body">{t('local.device_code')}</div>
+          <div className="num text-[22px] font-extrabold tracking-[.08em] text-ink" dir="ltr">{shop.device}</div>
+          <p className="mt-1 text-[12.5px] text-body">{t('local.ready_send_sub')}</p>
+        </div>
+        <div className="mt-3"><SendCode shop={shop} /></div>
+        <Button className="mt-5 w-full" arrow busy={busy} onClick={() => run(onEnter)}>{t('local.ready_enter')}</Button>
+      </Card>
     </div>
   )
 }
@@ -363,8 +399,18 @@ export function PinEntry({ pin, setPin, onEnter, disabled }: { pin: string; setP
 }
 
 /** Who is at the keyboard: tap your name, type your PIN. */
-export function PinSignIn({ shop, onSignedIn }: { shop: LocalShop; onSignedIn: () => Promise<void> }) {
+export function PinSignIn({ shop, onSignedIn, invite, inviteBroken, onInviteDone, codeWaiting }: {
+  shop: LocalShop
+  onSignedIn: () => Promise<void>
+  /** An invitation opened on a computer that already has its shop: it may only add a reference and the seller's contact. */
+  invite?: Invite | null
+  inviteBroken?: boolean
+  onInviteDone?: () => void
+  /** A licence code came in the address: it is offered once someone allowed to activate it signs in. */
+  codeWaiting?: boolean
+}) {
   const { t, time } = useI18n()
+  const keep = useAction()
   const [people, setPeople] = useState<Person[] | null>(null)
   const [who, setWho] = useState<Person | null>(null)
   const [pin, setPin] = useState('')
@@ -398,6 +444,21 @@ export function PinSignIn({ shop, onSignedIn }: { shop: LocalShop; onSignedIn: (
         <h1 className="mt-3 text-[28px] font-extrabold tracking-tight text-ink">{who ? who.full_name : t('local.who_title')}</h1>
         <p className="mt-1 text-[14px] text-body">{who ? t('local.type_pin') : t('local.who_sub')}</p>
       </section>
+      {!who && (inviteBroken || codeWaiting || (invite && shop.inviteAdds(invite))) && (
+        <div className="mx-auto mt-5 w-full max-w-lg space-y-2">
+          {inviteBroken && <Note tone="warn">{t('local.invite_broken')}</Note>}
+          {codeWaiting && <Note tone="brand">{t('local.code_waiting')}</Note>}
+          {invite && shop.inviteAdds(invite) && (
+            <div className="rounded-btn border border-brand-lav bg-brand-tint px-4 py-3 text-[13.5px] text-ink">
+              <div>{t('local.invite_existing')}</div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" busy={keep.busy} onClick={() => keep.run(async () => { await shop.keepInvite(invite); onInviteDone?.() }, t('local.invite_kept'))}>{t('local.invite_keep')}</Button>
+                <Button size="sm" variant="ghost" onClick={() => onInviteDone?.()}>{t('local.invite_ignore')}</Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       {!who ? (
         <section className="mt-8 grid gap-3 sm:grid-cols-2 md:grid-cols-3">
           {(people ?? []).map((p) => {
@@ -449,7 +510,7 @@ function ForgotPin({ shop, owner, onBack, onSignedIn }: { shop: LocalShop; owner
   const digits = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { set(e.target.value.replace(/\D/g, '').slice(0, 6)); setProblem(null) }
   const pinNote = pin && !PIN_RE.test(pin) ? t('local.pin_rule') : pin2 && pin2 !== pin ? t('local.pin_mismatch') : null
   const ready = !!code.trim() && PIN_RE.test(pin) && pin === pin2
-  const seller = shop.config.seller
+  const seller = shop.seller
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!ready || busy) return

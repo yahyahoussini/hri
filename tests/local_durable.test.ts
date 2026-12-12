@@ -10,13 +10,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { readConfig } from '../src/lib/config'
 import { flushDb } from '../src/lib/local/engine'
+import { callFn } from '../src/lib/pgrpc'
 import { openLocalShop, type LocalShop } from '../src/lib/local/shop'
 import { memoryVault } from '../src/lib/local/vault'
 
 // ───────── A small IndexedDB ─────────
 type Rec = Map<string, unknown>
 type Later = (fn: () => void) => void
-const later: Later = (fn) => setTimeout(fn, 0)
+// setImmediate, not setTimeout: Node's timers wait at least 1 ms each, which a browser's IndexedDB does not.
+const later: Later = (fn) => { setImmediate(fn) }
 
 class FakeRequest<T = unknown> {
   result!: T
@@ -145,7 +147,7 @@ async function ticketsAfterCut(cut: FakeIDB, name: string): Promise<number> {
   } finally { g.indexedDB = idb }
 }
 
-async function setUp(name: string): Promise<{ shop: LocalShop; sell: () => Promise<unknown> }> {
+async function setUp(name: string): Promise<{ shop: LocalShop; sell: () => Promise<unknown>; register: string; product: string }> {
   const shop = await openLocalShop(config, { dataDir: `idb://${name}`, vault: memoryVault() })
   const { org_id: org } = await shop.createShop({ name: 'Hri Durable', city: 'Fès', phone: '', owner: 'Hassan', pin: '1234' })
   const ctx = await shop.rpc('my_context')
@@ -156,7 +158,7 @@ async function setUp(name: string): Promise<{ shop: LocalShop; sell: () => Promi
   await shop.rpc('open_cash_session', { p_org: org, p_register: register, p_opening_float: 0 })
   const sell = () => shop.rpc('create_sale', { p_org: org, p_sale: { client_uuid: crypto.randomUUID(), register_id: register,
     lines: [{ product_id: product, qty: 1 }], payments: [{ method: 'cash', amount: 8 }] } })
-  return { shop, sell }
+  return { shop, sell, register, product }
 }
 
 describe('a sale survives a power cut', () => {
@@ -188,7 +190,7 @@ describe('a sale survives a power cut', () => {
 describe('the price of waiting for the storage', () => {
   it('at 1 000 and 20 000 tickets', async () => {
     idb = new FakeIDB(); g.indexedDB = idb
-    const { shop, sell } = await setUp('size')
+    const { shop, register, product } = await setUp('size')
     const org = shop.org!
     const owner = shop.userId!
     const grow = async (to: number) => {
@@ -209,21 +211,24 @@ describe('the price of waiting for the storage', () => {
       await flushDb(shop.db)
     }
     const measure = async (label: string) => {
-      const runs: number[] = []
-      const bytes: number[] = []
+      const sale: number[] = [], flush: number[] = [], bytes: number[] = []
       for (let i = 0; i < 5; i++) {
+        await flushDb(shop.db)
         const b0 = idb.bytesWritten
         const t0 = performance.now()
-        await sell()
-        runs.push(performance.now() - t0)
-        bytes.push(idb.bytesWritten - b0)
+        await callFn(shop.db, owner, 'create_sale', { p_org: org, p_sale: { client_uuid: crypto.randomUUID(), register_id: register,
+          lines: [{ product_id: product, qty: 1 }], payments: [{ method: 'cash', amount: 8 }] } })
+        const t1 = performance.now()
+        await flushDb(shop.db)
+        sale.push(t1 - t0); flush.push(performance.now() - t1); bytes.push(idb.bytesWritten - b0)
       }
       const t2 = performance.now()
-      await shop.rpc('my_context')
-      const read = performance.now() - t2
-      const files = [...idb.dbs.values()][0].size
-      process.stdout.write(`[flush] ${label}: sale with flush ${Math.round(Math.min(...runs))}–${Math.round(Math.max(...runs))} ms, ` +
-        `${(bytes.reduce((a, b) => a + b, 0) / bytes.length / 1e6).toFixed(1)} MB copied per sale, read ${Math.round(read)} ms, ${files} files in storage\n`)
+      await flushDb(shop.db)
+      const idle = performance.now() - t2
+      const ms = (a: number[]) => `${Math.round(Math.min(...a))}–${Math.round(Math.max(...a))} ms`
+      process.stdout.write(`[flush] ${label}: sale alone ${ms(sale)}, its flush ${ms(flush)}, ` +
+        `${(bytes.reduce((a, b) => a + b, 0) / bytes.length / 1e6).toFixed(1)} MB copied per sale, flush with nothing new ${Math.round(idle)} ms, ` +
+        `${[...idb.dbs.values()][0].size} files in storage\n`)
     }
     await grow(1000)
     await measure('1 000 tickets')

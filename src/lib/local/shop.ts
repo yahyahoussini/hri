@@ -13,7 +13,7 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { HriError, type Driver } from '../api'
 import { backupFileName, packBackup, readBackupLabel, unpackBackup, type BackupLabel } from '../backupFile'
-import { cleanKeys, type Config } from '../config'
+import { cleanKeys, type Config, type Seller } from '../config'
 import {
   newDeviceCode, normalizeCode, readLicence, readStatusList, STATUS_FILE, stoppedBy, wrongDevice,
   type Licence, type LicenceState, type StatusList,
@@ -23,6 +23,7 @@ import { callFn, isReadOnlyRefusal } from '../pgrpc'
 import type { Role } from '../types'
 import { closeDb, EngineError, flushDb, openEngine, wipeStorage, type SqlFile } from './engine'
 import { blobBytes, folderPermission, pruneFolder, writeToFolder, type FolderHandle } from './files'
+import { cleanSeller, hasContact, type Invite } from './setup'
 import { memoryVault, openVault, recall, remember, type Vault } from './vault'
 
 export const APP_VERSION = '1.0.0'
@@ -65,7 +66,11 @@ export interface Summary {
   migrations: string[]
 }
 
-export interface NewShop { name: string; city: string; phone: string; owner: string; pin: string }
+export interface NewShop {
+  name: string; city: string; phone: string; owner: string; pin: string
+  /** From the seller's invitation, when there was one. */
+  ice?: string; lang?: string | null; ref?: string | null; seller?: Seller | null
+}
 
 export interface OpenOptions {
   /** Where the database is kept. Left out: the browser's storage, or memory when the settings say so. */
@@ -180,10 +185,32 @@ export class LocalShop implements Driver {
     return v
   }
 
+  /** What the seller's invitation left with the shop: the client's reference and the seller's contact. */
+  setup: { client_ref: string | null; seller: Seller | null } = { client_ref: null, seller: null }
+
   /** Reads again what this installation knows about itself. */
   async refresh(): Promise<void> {
     this.summary = this.org ? await this.local<Summary>('summary', { p_org: this.org }) : null
+    const f = this.org ? await this.local<{ client_ref: string | null; seller: unknown }>('setup_facts') : null
+    this.setup = { client_ref: f?.client_ref ?? null, seller: f?.seller ? cleanSeller(f.seller) : null }
     this.emit()
+  }
+
+  /** How to reach the seller: the settings file's contact when it has one, else the one the invitation left. */
+  get seller(): Seller | null {
+    return hasContact(this.config.seller) ? this.config.seller : hasContact(this.setup.seller) ? this.setup.seller : null
+  }
+
+  /** An invitation opened where the shop already exists: keeps only the reference and the seller's contact the shop does not have. */
+  async keepInvite(inv: Invite): Promise<string[]> {
+    if (!this.org) throw new HriError('no_shop')
+    const r = await this.local<{ kept: string[] }>('keep_invite', { p_org: this.org, p_ref: inv.ref, p_seller: hasContact(inv.seller) ? inv.seller : null }, null)
+    await this.refresh()
+    return r.kept
+  }
+  /** Would an invitation add anything to this shop? */
+  inviteAdds(inv: Invite): boolean {
+    return (!!inv.ref && !this.setup.client_ref) || (hasContact(inv.seller) && !this.setup.seller)
   }
 
   /** Finds the shop in the database and checks its licence and the clock. Called at start and after a restore. */
@@ -208,6 +235,12 @@ export class LocalShop implements Driver {
     }, null)
     this.org = r.org_id
     this.userId = r.user_id
+    if (input.ice || input.lang || input.ref || hasContact(input.seller)) {
+      await this.local('keep_invite', {
+        p_org: r.org_id, p_ref: input.ref ?? null, p_seller: hasContact(input.seller) ? input.seller : null,
+        p_ice: input.ice ?? null, p_lang: input.lang ?? null, p_only_missing: false,
+      }, null)
+    }
     await this.loadKeys()
     await this.setClockMark(this.now())
     await this.refresh()
