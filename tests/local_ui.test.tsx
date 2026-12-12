@@ -220,17 +220,33 @@ describe('backups', () => {
 describe('the frame follows the clock and the seller’s list', () => {
   const statusBars = () => [...document.querySelectorAll('[role=status]')].map((b) => b.textContent ?? '')
 
-  it('stops writing and says so when the clock is set back by more than a day', async () => {
+  it('shows one plain screen while the computer’s date is behind, and goes on where it was once it is right', async () => {
     const real = shop().now
-    shop().now = () => Date.now() - 3 * DAY
-    await shop().checkClock()
+    // Small steps back (a winter-time change, a clock a few hours off) never block.
+    shop().now = () => Date.now() - 23 * 3_600_000
+    expect(await shop().checkClock()).toBe(true)
     await settle()
-    expect(statusBars().some((b) => b.startsWith(tx('local.hold_clock')))).toBe(true)
-    await expect(api('upsert_customer', { p_org: shop().org, p_customer: { name: 'Said Tazi' } })).rejects.toMatchObject({ code: 'clock_back' })
-    shop().now = real
+    expect(screen.queryByText(tx('local.clock_title'))).toBeNull()
+
+    // An old computer whose battery died starts years back.
+    shop().now = () => Date.parse('2019-01-01T08:00:00Z')
     await shop().checkClock()
+    await screen.findByText(tx('local.clock_title'))
+    expect(screen.getByText(tx('local.clock_fix'))).toBeTruthy()
+    expect(document.body.textContent).toContain('2019')
+    expect(document.body.textContent).toContain(String(new Date().getFullYear()))
+    expect(document.querySelector('aside nav')).toBeNull()
+    await expect(api('upsert_customer', { p_org: shop().org, p_customer: { name: 'Said Tazi' } })).rejects.toMatchObject({ code: 'clock_back' })
+    fireEvent.click(button(tx('local.clock_retry')))
+    await screen.findByText(tx('local.clock_still'))
+
+    shop().now = real
+    fireEvent.click(button(tx('local.clock_retry')))
+    await waitFor(() => expect(document.querySelector('aside nav')).not.toBeNull(), { timeout: 30_000 })
     await settle()
     expect(statusBars().some((b) => b.startsWith(tx('local.hold_clock')))).toBe(false)
+    await api('upsert_customer', { p_org: shop().org, p_customer: { name: 'Said Tazi' } })
+    expect(problems).toEqual([])
   })
 
   it('suspends the licence named in the seller’s list, and brings it back with a newer list', async () => {

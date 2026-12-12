@@ -20,7 +20,7 @@ import { ApprovalProvider } from './ui/Approval'
 import { NAV, Shell } from './ui/Shell'
 import { ReportsWatcher } from './screens/reports/Watcher'
 import { Empty } from './ui/kit'
-import { BootScreen, CloudSignIn, DemoSignIn, EngineTrouble, Onboarding, PinSignIn, TabTaken, Welcome } from './screens/SignIn'
+import { BootScreen, ClockScreen, CloudSignIn, DemoSignIn, EngineTrouble, Onboarding, PinSignIn, TabTaken, Welcome } from './screens/SignIn'
 import { RestoreDialog } from './screens/settings/Backup'
 import Dashboard from './screens/Dashboard'
 import Till from './screens/Till'
@@ -192,6 +192,8 @@ export default function App() {
     }} />
   }
   if (!main || !config) return <BootScreen step={step} />
+  // The computer's date is behind the last one seen: one plain screen until it is set right; whoever was signed in stays signed in.
+  if (shop && !aside && shop.hold === 'clock') return <ClockScreen shop={shop} />
 
   if (!signedIn || !ctx) {
     if (demo) {

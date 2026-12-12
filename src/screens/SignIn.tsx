@@ -2,7 +2,7 @@
 // On the shop's own computer: the first start (create the shop, restore, try the demo), then a PIN each.
 // With Supabase: e-mail and password, then create a shop or accept an invitation.
 import { useCallback, useEffect, useState } from 'react'
-import { ArchiveRestore, Check, Crown, Download, FileUp, KeyRound, Lock, MonitorSmartphone, Phone, PlayCircle, ShoppingCart, Store, Upload, UserCog } from 'lucide-react'
+import { ArchiveRestore, CalendarClock, Check, Crown, Download, FileUp, KeyRound, Lock, MonitorSmartphone, Phone, PlayCircle, ShoppingCart, Store, Upload, UserCog } from 'lucide-react'
 import { rpc } from '../lib/api'
 import type { Cloud } from '../lib/cloud'
 import type { BootStep } from '../lib/demo'
@@ -201,6 +201,43 @@ export function EngineTrouble({ newer, onRescue }: { newer: boolean; onRescue: (
       <Note tone="bad">{t(newer ? 'local.engine_newer' : 'local.engine_failed')}</Note>
       <Button className="w-full" icon={<Download className="h-4 w-4" />} busy={busy} onClick={() => run(onRescue, t('local.rescue_done'))}>{t('local.rescue')}</Button>
       <LangSwitch />
+    </div>
+  )
+}
+
+/**
+ * The computer's clock is more than a day behind the last date HRI saw (an old computer whose battery is dead
+ * starts in a year long past). Nothing can be written until the date is right: this screen says so plainly,
+ * shows both dates, and the program goes on where it was as soon as "Réessayer" finds the clock right.
+ */
+export function ClockScreen({ shop }: { shop: LocalShop }) {
+  const { t, date, time } = useI18n()
+  const { busy, run } = useAction()
+  const [still, setStill] = useState(false)
+  const [, redraw] = useState(0)
+  // The computer's time shown here follows the clock while the screen stays up.
+  useEffect(() => { const id = setInterval(() => redraw((n) => n + 1), 30_000); return () => clearInterval(id) }, [])
+  const now = new Date(shop.now()).toISOString()
+  const seen = new Date(shop.clockSeen).toISOString()
+  return (
+    <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-5 px-6">
+      <div className="flex w-full items-center justify-between"><Wordmark /><LangSwitch /></div>
+      <Card className="w-full p-6">
+        <CalendarClock className="h-8 w-8 text-bad" />
+        <h1 className="mt-3 text-[22px] font-extrabold tracking-tight text-ink">{t('local.clock_title')}</h1>
+        <dl className="mt-4 space-y-2 text-[14.5px]">
+          <div className="flex items-baseline justify-between gap-3 rounded-btn border border-bad/30 bg-bad-tint px-3 py-2">
+            <dt className="text-body">{t('local.clock_computer')}</dt><dd className="num font-extrabold text-bad" dir="ltr">{date(now)} · {time(now)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 rounded-btn border border-line bg-panel px-3 py-2">
+            <dt className="text-body">{t('local.clock_seen')}</dt><dd className="num font-extrabold text-ink" dir="ltr">{date(seen)} · {time(seen)}</dd>
+          </div>
+        </dl>
+        <p className="mt-4 text-[16px] font-bold text-ink">{t('local.clock_fix')}</p>
+        <p className="mt-1 text-[13.5px] text-body">{t('local.clock_safe')}</p>
+        {still && <div className="mt-3"><Note tone="bad">{t('local.clock_still')}</Note></div>}
+        <Button className="mt-5 w-full" arrow busy={busy} onClick={() => run(async () => { setStill(!(await shop.checkClock())) })}>{t('local.clock_retry')}</Button>
+      </Card>
     </div>
   )
 }
