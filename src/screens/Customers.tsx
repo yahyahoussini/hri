@@ -1,7 +1,7 @@
 // Clients & crédit: the shop's credit book. Who owes what, since when, against
 // which limit; payments (versements) clear the oldest debt first.
 import { useState } from 'react'
-import { Banknote, HandCoins, Pencil, Plus, ReceiptText, Scale, Search, UserRound } from 'lucide-react'
+import { Banknote, FileText, HandCoins, Pencil, Plus, ReceiptText, Scale, Search, UserRound } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
@@ -9,6 +9,7 @@ import type { Level } from '../lib/types'
 import { useDevicePrefs } from '../lib/devices/prefs'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, Toggle, cx, useAction, useLoad } from '../ui/kit'
 import { PrintCopy } from './charges/shared'
+import AccountModal from './customers/Account'
 import { ReceiptActions, ReceiptModal, ReceiptView, useShop } from './customers/Receipt'
 
 export default function Customers() {
@@ -83,7 +84,7 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
   const { t, tt, money, date } = useI18n()
   const s = useSession()
   const st = useLoad(() => rpc('customer_statement', { p_org: s.org, p_customer: id }), [id])
-  const [modal, setModal] = useState<null | 'pay' | 'adjust'>(null)
+  const [modal, setModal] = useState<null | 'pay' | 'adjust' | 'account'>(null)
   const [receipt, setReceipt] = useState<string | null>(null)
   const d = st.data
   const c = d?.customer
@@ -93,6 +94,7 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
       footer={c && <>
         {s.can('customers.manage') && <Button variant="ghost" icon={<Scale className="h-4 w-4" />} onClick={() => setModal('adjust')}>{t('customers.adjust')}</Button>}
         {s.can('customers.manage') && <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(c)}>{t('common.edit')}</Button>}
+        <Button variant="secondary" icon={<FileText className="h-4 w-4" />} onClick={() => setModal('account')}>{t('acct.statement')}</Button>
         {s.can('payments.collect') && <Button icon={<HandCoins className="h-4 w-4" />} disabled={c.balance <= 0} onClick={() => setModal('pay')}>{t('customers.collect')}</Button>}
       </>}>
       {st.error ? <Refused error={st.error} /> : !d ? <Spinner /> : (
@@ -138,6 +140,7 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
       )}
       {modal === 'pay' && c && <PaymentModal customer={c} onClose={() => setModal(null)} onDone={changed} />}
       {modal === 'adjust' && c && <AdjustModal customer={c} onClose={() => setModal(null)} onDone={changed} />}
+      {modal === 'account' && c && <AccountModal customer={c} onClose={() => setModal(null)} />}
       {receipt && <ReceiptModal paymentId={receipt} onClose={() => setReceipt(null)} />}
     </Modal>
   )

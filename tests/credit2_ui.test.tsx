@@ -8,8 +8,12 @@ import { api, check, closeDialogs, dialogs, enterAs, fireEvent, mountApp, open, 
 watchPage()
 
 let printed = 0
+let paper = ''   // what was on paper at the last print
 beforeAll(async () => {
-  ;(window as unknown as { print: () => void }).print = () => { printed++ }
+  ;(window as unknown as { print: () => void }).print = () => {
+    printed++
+    paper = [...document.querySelectorAll('body > .print-sheet, body > .print-area')].map((e) => e.textContent).join('\n')
+  }
   mountApp()
   await enterAs('owner')
   await open('customers')
@@ -67,6 +71,53 @@ describe('1. the receipt of a payment', () => {
     expect(topDialog().textContent).toContain(code)
     expect(topDialog().querySelector('[data-receipt]')!.textContent).toContain(tx('method.transfer'))
     check('customers › receipt again')
+    await closeDialogs()
+  })
+})
+
+describe('2. the statement of account', () => {
+  it('shows a period with its opening and closing balance, prints it on A4, sends it, and saves it as CSV', async () => {
+    const amal = (await api('list_customers', { p_org: org() })).find((c: any) => c.name === 'Épicerie Al Amal')
+    const d = await openCustomer('Épicerie Al Amal')
+    fireEvent.click(button(d, 'acct.statement'))
+    await settle()
+    const a = topDialog()
+    check('customers › statement')
+    fireEvent.click(within(a).getByRole('tab', { name: tx('acct.period_all') }))
+    await settle()
+    // Everything: from nothing to today's balance, the old book first and the payment of the test above last.
+    const lines = [...a.querySelectorAll('tr[data-line]')].map((r) => r.getAttribute('data-line'))
+    expect(lines[0]).toBe('opening')
+    expect(lines.at(-1)).toBe('payment')
+    expect(a.textContent).toContain(tx('acct.closing'))
+    const href = waHref(a)
+    expect(href).toContain('Relevé de compte — Épicerie Al Amal')
+    expect(href).toContain(`Solde dû au`)
+
+    fireEvent.click(button(a, 'acct.print_a4'))
+    await waitFor(() => expect(printed).toBe(2))
+    expect(paper).toContain(tx('acct.statement'))
+    expect(paper).toContain('Épicerie Al Amal')
+    expect(paper).toContain(tx('acct.closing'))
+
+    let blob: Blob | null = null
+    const url = URL as unknown as { createObjectURL: (b: Blob) => string; revokeObjectURL: (u: string) => void }
+    url.createObjectURL = (b: Blob) => { blob = b; return 'blob:statement' }
+    url.revokeObjectURL = () => {}
+    fireEvent.click(button(a, 'acct.download_csv'))
+    expect(blob).not.toBeNull()
+    const csv = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsText(blob!) })
+    expect(csv).toContain('Épicerie Al Amal')
+    expect(csv).toContain(tx('acct.opening'))
+    expect(csv.trim().split('\n').at(-1)).toContain(`;${amal.balance}`)
+
+    // Between two dates with nothing in them.
+    fireEvent.click(within(a).getByRole('tab', { name: tx('acct.period_range') }))
+    typeInto(field(a, 'acct.from'), '2020-01-01')
+    typeInto(field(a, 'acct.to'), '2020-01-31')
+    await settle()
+    expect(a.textContent).toContain(tx('acct.no_rows'))
+    check('customers › statement between two dates')
     await closeDialogs()
   })
 })
