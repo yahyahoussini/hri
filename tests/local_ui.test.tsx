@@ -130,6 +130,11 @@ describe('licence codes', () => {
     await open('settings')
     await openTab(tx('settings.tab_licence'))
     expect(screen.getAllByText(tx('local.state_trial')).length).toBeGreaterThan(0)
+    // a trial of 14 days, started today, has 14 days left (not 13), counted without "(s)"
+    const left = tx('local.lic_trial_left', { n: 14, date: '§' }).split('§')[0]
+    expect(document.querySelector('main')!.textContent).toContain(left)
+    expect(document.querySelector('main')!.textContent).not.toContain('(s)')
+    expect(document.querySelector('main')!.textContent).not.toContain('hri-config')
     expect(screen.getByText(shop().device)).toBeTruthy()
     expect(screen.getByText('HRI Distribution')).toBeTruthy()
     expect(screen.getByText(tx('local.demo_key'))).toBeTruthy()
