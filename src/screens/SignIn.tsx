@@ -2,7 +2,7 @@
 // On the shop's own computer: the first start (create the shop, restore, try the demo), then a PIN each.
 // With Supabase: e-mail and password, then create a shop or accept an invitation.
 import { useCallback, useEffect, useState } from 'react'
-import { ArchiveRestore, CalendarClock, Check, Crown, Download, FileUp, KeyRound, Lock, MonitorSmartphone, Phone, PlayCircle, ShoppingCart, Store, Upload, UserCog } from 'lucide-react'
+import { ArchiveRestore, CalendarClock, Check, GraduationCap, Crown, Download, FileUp, KeyRound, Lock, MonitorSmartphone, Phone, PlayCircle, ShoppingCart, Store, Upload, UserCog } from 'lucide-react'
 import { rpc } from '../lib/api'
 import type { Cloud } from '../lib/cloud'
 import type { BootStep } from '../lib/demo'
@@ -47,7 +47,7 @@ export function BootScreen({ step, error }: { step: BootStep; error?: string }) 
 
 const ROLE_ICON: Record<Role, typeof Crown> = { owner: Crown, gerant: UserCog, caissier: ShoppingCart }
 
-export function DemoSignIn({ users, onPick, onBack }: { users: DemoUser[]; onPick: (u: DemoUser) => Promise<void>; onBack?: () => void }) {
+export function DemoSignIn({ users, onPick, onBack, practice }: { users: DemoUser[]; onPick: (u: DemoUser) => Promise<void>; onBack?: () => void; practice?: boolean }) {
   const { t } = useI18n()
   const { busy, run } = useAction()
   const [picked, setPicked] = useState<string | null>(null)
@@ -57,10 +57,11 @@ export function DemoSignIn({ users, onPick, onBack }: { users: DemoUser[]; onPic
       <header className="flex items-center justify-between gap-3">
         <Wordmark />
         <div className="flex items-center gap-2">
-          {onBack && <Button size="sm" variant="secondary" onClick={onBack}>{t('local.demo_back')}</Button>}
+          {onBack && <Button size="sm" variant="secondary" onClick={onBack}>{t(practice ? 'local.practice_leave' : 'local.demo_back')}</Button>}
           <LangSwitch />
         </div>
       </header>
+      {practice && <div role="status" className="mt-4 rounded-btn border border-warn/30 bg-warn-tint px-4 py-2 text-center text-[13.5px] font-semibold text-warn">{t('local.practice_bar')}</div>}
       <section className="mx-auto mt-10 max-w-3xl text-center sm:mt-16">
         <Kicker>{t('signin.kicker')}</Kicker>
         <h1 className="mt-4 text-[34px] font-extrabold leading-[1.08] tracking-tight text-ink sm:text-[52px]">
@@ -399,7 +400,7 @@ export function PinEntry({ pin, setPin, onEnter, disabled }: { pin: string; setP
 }
 
 /** Who is at the keyboard: tap your name, type your PIN. */
-export function PinSignIn({ shop, onSignedIn, invite, inviteBroken, onInviteDone, codeWaiting }: {
+export function PinSignIn({ shop, onSignedIn, invite, inviteBroken, onInviteDone, codeWaiting, onPractice }: {
   shop: LocalShop
   onSignedIn: () => Promise<void>
   /** An invitation opened on a computer that already has its shop: it may only add a reference and the seller's contact. */
@@ -408,9 +409,12 @@ export function PinSignIn({ shop, onSignedIn, invite, inviteBroken, onInviteDone
   onInviteDone?: () => void
   /** A licence code came in the address: it is offered once someone allowed to activate it signs in. */
   codeWaiting?: boolean
+  /** Opens the demonstration shop to practise on, beside this one. */
+  onPractice?: () => Promise<void>
 }) {
   const { t, time } = useI18n()
   const keep = useAction()
+  const practise = useAction()
   const [people, setPeople] = useState<Person[] | null>(null)
   const [who, setWho] = useState<Person | null>(null)
   const [pin, setPin] = useState('')
@@ -460,6 +464,7 @@ export function PinSignIn({ shop, onSignedIn, invite, inviteBroken, onInviteDone
         </div>
       )}
       {!who ? (
+        <>
         <section className="mt-8 grid gap-3 sm:grid-cols-2 md:grid-cols-3">
           {(people ?? []).map((p) => {
             const Icon = ROLE_ICON[p.role]
@@ -476,6 +481,13 @@ export function PinSignIn({ shop, onSignedIn, invite, inviteBroken, onInviteDone
             )
           })}
         </section>
+        {onPractice && (
+          <div className="mt-10 text-center">
+            <Button variant="ghost" icon={<GraduationCap className="h-4 w-4" />} busy={practise.busy} onClick={() => practise.run(onPractice)}>{t('local.practice_open')}</Button>
+            <p className="mx-auto mt-1 max-w-md text-[12.5px] text-mute">{t('local.practice_sub')}</p>
+          </div>
+        )}
+        </>
       ) : forgot && who.role === 'owner' ? (
         <ForgotPin shop={shop} owner={who} onBack={() => setForgot(false)} onSignedIn={onSignedIn} />
       ) : (

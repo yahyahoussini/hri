@@ -170,19 +170,24 @@ export default function App() {
     else cloud?.client.auth.signOut()
   }, [demo, shop, cloud, leave])
 
-  const openDemo = useCallback(async () => {
-    const { bootDemo } = await import('./lib/demo')
-    const d = await bootDemo()
-    setDriver(d)
-    setRuntime({ demo: d })
-    setAside(d)
-  }, [])
   const closeDemo = useCallback(() => {
     if (shop) setDriver(shop)
-    setRuntime({ demo: null })
+    setRuntime({ demo: null, practice: null })
     setAside(null)
     leave()
   }, [shop, leave])
+  /**
+   * The demonstration shop, in memory, beside the shop on this computer: from the welcome screen (to look around
+   * first) or from the sign-in of an installed shop ("Mode entraînement", to train a new cashier). The calls go to
+   * the demonstration's own database; the shop's database is not touched until the way back.
+   */
+  const openDemo = useCallback(async (practice = false) => {
+    const { bootDemo } = await import('./lib/demo')
+    const d = await bootDemo()
+    setDriver(d)
+    setRuntime({ demo: d, practice: practice ? closeDemo : null })
+    setAside(d)
+  }, [closeDemo])
 
   const m = ctx?.memberships[0] ?? null
   const session = useMemo<Session | null>(() => {
@@ -217,7 +222,7 @@ export default function App() {
   const inviteBroken = !!address.invite && !invite && inviteOpen
   if (!signedIn || !ctx) {
     if (demo) {
-      return <DemoSignIn users={demo.users} onBack={aside ? closeDemo : undefined}
+      return <DemoSignIn users={demo.users} onBack={aside ? closeDemo : undefined} practice={!!aside && !!shop?.org}
         onPick={async (u) => { demo.setUser(u.id); await loadCtx(); setSignedIn(true) }} />
     }
     if (shop) {
@@ -227,7 +232,7 @@ export default function App() {
       if (!shop.org) {
         return (
           <>
-            <Welcome trialDays={config.trialDays} onRestore={setRestoreFile} onDemo={openDemo} invite={invite} inviteBroken={inviteBroken}
+            <Welcome trialDays={config.trialDays} onRestore={setRestoreFile} onDemo={() => openDemo(false)} invite={invite} inviteBroken={inviteBroken}
               onCreate={async (input: NewShop) => {
                 await shop.createShop(input)
                 remember(SINCE_KEY, new Date().toISOString())
@@ -240,7 +245,8 @@ export default function App() {
         )
       }
       return <PinSignIn shop={shop} onSignedIn={async () => { await loadCtx(); setSignedIn(true) }}
-        invite={inviteOpen ? invite : null} inviteBroken={inviteBroken} onInviteDone={() => setInviteOpen(false)} codeWaiting={!!code} />
+        invite={inviteOpen ? invite : null} inviteBroken={inviteBroken} onInviteDone={() => setInviteOpen(false)} codeWaiting={!!code}
+        onPractice={() => openDemo(true)} />
     }
     return <CloudSignIn cloud={cloud!} />
   }

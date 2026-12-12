@@ -211,6 +211,8 @@ export function FrameBars() {
   } else {
     bars.push({ key: 'lic', tone: 'bad', text: t(`local.bar_${L.state}`), tab: 'licence' })
   }
+  // Practice over a real shop: nothing done here reaches it.
+  if (s.mode === 'demo' && rt.practice) bars.push({ key: 'practice', tone: 'warn', text: t('local.practice_bar'), action: { label: t('local.practice_leave'), run: rt.practice } })
   const hold = shop?.hold
   if (hold) bars.push({ key: 'hold', tone: 'bad', text: t(`local.hold_${hold}`), tab: hold === 'clock' ? undefined : 'licence' })
 

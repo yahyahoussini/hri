@@ -20,12 +20,14 @@ export interface Runtime {
   install: InstallPrompt | null
   /** Set when a new version of the program is ready: calling it switches to it and reloads. */
   update: (() => void) | null
+  /** Set while the demonstration is open as practice over a real shop: calling it goes back to the shop's sign-in. */
+  practice: (() => void) | null
 }
 
 export const runtime: Runtime = {
   config: null, shop: null, demo: null,
   online: typeof navigator === 'undefined' || navigator.onLine !== false,
-  install: null, update: null,
+  install: null, update: null, practice: null,
 }
 
 let version = 0
