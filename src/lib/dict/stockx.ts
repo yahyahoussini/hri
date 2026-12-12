@@ -294,4 +294,7 @@ export const STOCKX: Record<string, Row> = {
   'audit.stock.count_discarded': ['Inventaire abandonné', 'أُلغي جرد', 'Stock count discarded'],
   'audit.catalog.imported': ['Catalogue importé', 'استُوردت قائمة المنتجات', 'Catalogue imported'],
   'audit.catalog.prices_changed': ['Prix changés en lot', 'غُيّرت الأسعار دفعة واحدة', 'Prices changed in bulk'],
+
+  // ── Round 3 ──
+  'labels3.per_unit': ['Arrivages du jour : une étiquette par unité reçue (sinon une par produit)', 'سلع اليوم: ملصق لكل وحدة مستلمة (وإلا ملصق لكل منتج)', 'Today’s deliveries: one label per unit received (otherwise one per product)'],
 }

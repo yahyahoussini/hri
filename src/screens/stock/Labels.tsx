@@ -36,6 +36,8 @@ export function LabelsTab() {
   const [fam, setFam] = useState('')
   const [size, setSize] = useState<LabelSize>('medium')
   const [level, setLevel] = useState<Level>('detail')
+  // Today's deliveries give one shelf label per product; "one per unit received" is a choice for who stickers each item.
+  const [perUnit, setPerUnit] = useState(false)
 
   const add = (products: any[], copies = 1) => setPicks((list) => {
     const next = [...list]
@@ -61,7 +63,7 @@ export function LabelsTab() {
 
   const today = () => run(async () => {
     const rows: any[] = await rpc('received_today', { p_org: s.org })
-    const found = rows.map((r) => ({ p: all.find((x) => x.id === r.product_id), n: Math.max(1, Math.round(Number(r.qty))) })).filter((x) => x.p)
+    const found = rows.map((r) => ({ p: all.find((x) => x.id === r.product_id), n: perUnit ? Math.max(1, Math.round(Number(r.qty))) : 1 })).filter((x) => x.p)
     if (found.length === 0) { toast(t('labels.none_today'), 'bad'); return }
     for (const x of found) add([x.p], x.n)
   })
@@ -106,6 +108,10 @@ export function LabelsTab() {
                   onClick={() => add(all.filter((p) => p.family_id === fam))}>{t('labels.add_family')}</Button>
                 <Button type="button" variant="ghost" size="sm" busy={busy} icon={<Truck className="h-4 w-4" />} onClick={today}>{t('labels.add_today')}</Button>
               </div>
+              <label className="flex items-center gap-2 text-[13px] font-bold text-body">
+                <input type="checkbox" className="h-4 w-4" checked={perUnit} onChange={(e) => setPerUnit(e.target.checked)} />
+                {t('labels3.per_unit')}
+              </label>
             </div>
           )}
         </Card>
