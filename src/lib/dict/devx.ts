@@ -18,6 +18,7 @@ export const DEVX: Record<string, Row> = {
   'devx.step_card': ['Terminal de paiement (TPE)', 'جهاز الأداء بالبطاقة', 'Card terminal'],
   'devx.step_card_sub': ['Rien à brancher : comment s’en servir avec HRI.', 'لا شيء للربط: كيف تستعمله مع HRI.', 'Nothing to connect: how to use it with HRI.'],
   'devx.yes_good': ['Oui, il est bon', 'نعم، هي جيدة', 'Yes, it is right'],
+  'devx.next': ['Continuer', 'متابعة', 'Continue'],
   'devx.no': ['Non', 'لا', 'No'],
 
   // ── 1. The printer ──
@@ -56,6 +57,10 @@ export const DEVX: Record<string, Row> = {
   'devx.scan_now': ['Scannez n’importe quel produit', 'امسح أي سلعة', 'Scan any product'],
   'devx.enter_key': ['Touche Entrée à la fin', 'زر Enter في النهاية', 'Enter key at the end'],
   'devx.enter_yes': ['Oui : parfait', 'نعم: ممتاز', 'Yes: perfect'],
+  'devx.enter_tab': ['Tabulation : HRI la comprend', 'زر Tab: يفهمه HRI', 'Tab: HRI understands it'],
+  'devx.layout_us_shift': ['Le lecteur est réglé en clavier français (AZERTY) mais l’ordinateur est en clavier anglais : il envoie « !@# » au lieu des chiffres. HRI les lit quand même. Pour régler le lecteur, scannez dans son guide le code « USA keyboard », ou mettez l’ordinateur en clavier français.', 'القارئ مضبوط على لوحة مفاتيح فرنسية (AZERTY) والحاسوب على لوحة إنجليزية: يرسل «!@#» بدل الأرقام. HRI يقرؤها رغم ذلك. لضبط القارئ، امسح في دليله كود «USA keyboard»، أو اجعل لوحة مفاتيح الحاسوب فرنسية.', 'The scanner is set to a French (AZERTY) keyboard but the computer is in English: it sends “!@#” instead of digits. HRI reads them anyway. To set the scanner right, scan the “USA keyboard” code in its guide, or put the computer in French.'],
+  'devx.layout_azerty': ['L’ordinateur est en clavier français (AZERTY) mais le lecteur en clavier américain : il envoie « &é" » au lieu des chiffres. HRI les lit quand même. Pour régler le lecteur, scannez dans son guide le code « France » (AZERTY).', 'الحاسوب على لوحة مفاتيح فرنسية (AZERTY) والقارئ على لوحة أمريكية: يرسل «&é"» بدل الأرقام. HRI يقرؤها رغم ذلك. لضبط القارئ، امسح في دليله كود «France» (AZERTY).', 'The computer is in a French (AZERTY) keyboard but the scanner in an American one: it sends “&é"” instead of digits. HRI reads them anyway. To set the scanner right, scan the “France” (AZERTY) code in its guide.'],
+  'devx.layout_arabic': ['L’ordinateur est en clavier arabe : le lecteur envoie des chiffres arabes (٠١٢). HRI les lit quand même. Pour les autres programmes, passez le clavier en français (Alt + Maj).', 'لوحة مفاتيح الحاسوب عربية: يرسل القارئ أرقاما عربية (٠١٢). HRI يقرؤها رغم ذلك. للبرامج الأخرى، اجعل لوحة المفاتيح فرنسية (Alt + Shift).', 'The computer is in an Arabic keyboard: the scanner sends Arabic digits (٠١٢). HRI reads them anyway. For other programs, switch the keyboard to French (Alt + Shift).'],
   'devx.enter_no': ['Non', 'لا', 'No'],
   'devx.enter_fix': ['Le lecteur n’envoie pas Entrée à la fin du code : la caisse ne saura pas quand il a fini. Dans le petit guide du lecteur, scannez le code « Add CR suffix » (ou « Enter »), puis refaites l’essai.', 'القارئ لا يرسل Enter في نهاية الكود: لن يعرف الصندوق متى انتهى. في الدليل الصغير للقارئ، امسح كود «Add CR suffix» (أو «Enter») ثم أعد التجربة.', 'The scanner sends no Enter after the code: the till cannot tell when it has finished. In the scanner’s little guide, scan the “Add CR suffix” (or “Enter”) code, then test again.'],
   'devx.scan_nothing': ['Rien ne s’affiche ? Le lecteur doit biper : sinon branchez-le sur un autre port USB.', 'لا يظهر شيء؟ يجب أن يصدر القارئ صوتا: وإلا صِله بمنفذ USB آخر.', 'Nothing shows? The scanner must beep: if not, plug it into another USB port.'],

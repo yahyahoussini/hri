@@ -95,6 +95,9 @@ describe('the guided set-up of the devices', () => {
     expect(loadSetup().scanner).toBeUndefined()
     scan('6111000000014')
     await waitFor(() => expect(loadSetup().scanner).toBe('done'))
+    expect(step('scanner').textContent).toContain(tx('devx.enter_yes'))   // the result stays in view
+    fireEvent.click(inWizard(tx('devx.next')))
+    await waitFor(() => expect(step('scanner').querySelector('[aria-expanded=true]')).toBeNull())
     // Every step answered: the summary says the computer is ready.
     await waitFor(() => expect(summary()).toContain(tx('devx.sum_finished')))
     expect(summary()).toContain(tx('devx.ready_count', { n: 3 }))
@@ -136,5 +139,18 @@ describe('the guided set-up of the devices', () => {
     expect(holds(printer.bytes(), [0x1d, 0x76, 0x30, 0x00, 576 / 8, 0])).toBe(true)
     expect(holds(printer.bytes(), [0x1d, 0x56, 0x42])).toBe(true)
     check('devices › usual settings')
+  })
+
+  it('reads a scanner set to the wrong keyboard, says what to change, and the till’s listener reads it too', async () => {
+    fireEvent.click(within(step('scanner')).getByRole('button', { expanded: false }))
+    await waitFor(() => expect(step('scanner').querySelector('[aria-expanded=true]')).not.toBeNull())
+    const azerty = [...'6111000000014'].map((d) => '&é"\'(-è_çà'['1234567890'.indexOf(d)]).join('')
+    scan(azerty)
+    fireEvent.keyDown(document.body, { key: 'Enter' })                    // the line feed after the carriage return
+    await waitFor(() => expect(wizard().textContent).toContain(tx('devx.layout_azerty')))
+    expect(screen.getByTestId('scan-result').textContent).toContain('6111000000014')
+    // The older test card below listens the way the till does (useScanner): it finds the product.
+    await waitFor(() => expect(document.querySelector('main')!.textContent).toContain('Sucre pain 2 kg'), { timeout: 10_000 })
+    check('devices › keyboard mix-up')
   })
 })

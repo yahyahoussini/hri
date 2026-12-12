@@ -39,20 +39,76 @@ export function validEan(code: string): boolean {
  * types most of a code faster than `maxGap` between keys, so the rule still tells them apart. A gap
  * longer than `hardGap` always starts afresh, and a slow key before the burst is dropped.
  */
+/** Which keyboard mix-up a scan showed, if any. */
+export type ScanLayout = 'us_shift' | 'azerty' | 'arabic' | null
+
+// A scanner types keys, not characters: the computer's keyboard layout decides what they become.
+// Scanner set to French (AZERTY), computer in English: the digits come with Shift, "!@#$%^&*()".
+const US_SHIFTED = '!@#$%^&*()'
+// Scanner in English (the factory setting), computer in French AZERTY: the digit row without Shift, "&é"'(-è_çà".
+const AZERTY_ROW = '&é"\'(-è_çà'
+const DIGITS = '1234567890'
+const ARABIC_DIGITS = /[٠-٩۰-۹]/g
+
+/**
+ * Reads the digits a scanner meant, whatever the keyboard layouts did to them: Arabic-Indic digits
+ * (a computer in Arabic), the shifted row of an English keyboard, or the AZERTY digit row.
+ * A code that is already plain is returned as it is.
+ */
+export function readLayout(raw: string): { code: string; layout: ScanLayout } {
+  let text = raw
+  let layout: ScanLayout = null
+  if (text.search(ARABIC_DIGITS) >= 0) {
+    text = text.replace(ARABIC_DIGITS, (d) => String((d.charCodeAt(0) - (d.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660))))
+    layout = 'arabic'
+  }
+  const map = (from: string) => [...text].map((c) => (from.includes(c) ? DIGITS[from.indexOf(c)] : c)).join('')
+  const fits = (from: string, marks: RegExp) => marks.test(text) && [...text].every((c) => /\d/.test(c) || from.includes(c))
+  const us = fits(US_SHIFTED, /[!@#$%^&*()]/)
+  const fr = fits(AZERTY_ROW, /[&é"'(èçà]/)
+  if (us && fr) {
+    // Only "&", "(" and digits: both readings are possible; the one with a right check digit wins.
+    const a = map(AZERTY_ROW), b = map(US_SHIFTED)
+    return validEan(b) && !validEan(a) ? { code: b, layout: 'us_shift' } : { code: a, layout: 'azerty' }
+  }
+  if (us) return { code: map(US_SHIFTED), layout: 'us_shift' }
+  if (fr) return { code: map(AZERTY_ROW), layout: 'azerty' }
+  return { code: text, layout }
+}
+
+/** The keys that end a scan: Enter (a carriage return), or Tab for scanners set to send one. */
+const END = new Set(['Enter', 'Tab'])
+/** A second end key this soon after a scan (the line feed after a carriage return) belongs to the scan. */
+const TRAILER_MS = 80
+
 export function scanReader(opts: { minLength?: number; maxGap?: number; hardGap?: number } = {}) {
   const minLength = opts.minLength ?? 4
   const maxGap = opts.maxGap ?? 45
   const hardGap = Math.max(opts.hardGap ?? 250, maxGap * 2)
   let keys: string[] = []
   let times: number[] = []
+  let lastScan = -Infinity
   const reset = () => { keys = []; times = [] }
-  return {
+  const reader = {
+    /** The characters the last scan typed, before they were read (to take them back out of a field). */
+    lastRaw: '',
+    /** The keyboard mix-up the last scan showed. */
+    lastLayout: null as ScanLayout,
     /** Give it every key with its time in ms. It answers with a code when a scan just ended, else null. */
     key(key: string, at: number): string | null {
-      if (key === 'Enter') {
+      if (END.has(key)) {
+        if (key === 'Tab' && !keys.length) return null
         const k = keys, ts = times
         reset()
-        return burstCode(k, ts, at, { minLength, maxGap, hardGap })
+        const raw = burstRaw(k, ts, at, { minLength, maxGap, hardGap })
+        if (raw === null) return null
+        const read = readLayout(raw)
+        const code = cleanCode(read.code)
+        if (code.length < minLength) return null
+        reader.lastRaw = raw
+        reader.lastLayout = read.layout
+        lastScan = at
+        return code
       }
       if (key.length !== 1) return null
       if (times.length && at - times[times.length - 1] > hardGap) reset()
@@ -60,17 +116,26 @@ export function scanReader(opts: { minLength?: number; maxGap?: number; hardGap?
       times.push(at)
       return null
     },
+    /**
+     * A key that only finishes the scan just read: the line feed after a carriage return (a second Enter,
+     * or Ctrl+J), or a Tab after Enter. It must do nothing (no form sent, no browser shortcut).
+     */
+    trailer(key: string, at: number, ctrl = false): boolean {
+      if (at - lastScan > TRAILER_MS || keys.length) return false
+      return END.has(key) || (ctrl && (key === 'j' || key === 'J' || key === 'm' || key === 'M'))
+    },
     /** The keys waiting for an end, and when the last came (for the set-up's test of a scanner that sends no Enter). */
     pending: () => ({ keys: [...keys], times: [...times] }),
     reset,
   }
+  return reader
 }
 
 /**
- * Judges a burst of keys that just ended at `at`: the code when a scanner typed it, else null.
+ * Judges a burst of keys that just ended at `at`: the characters a scanner typed, else null.
  * Keys typed by hand just before the burst are dropped from the front; a few late keys are forgiven.
  */
-export function burstCode(k: string[], ts: number[], at: number, o: { minLength: number; maxGap: number; hardGap: number }): string | null {
+export function burstRaw(k: string[], ts: number[], at: number, o: { minLength: number; maxGap: number; hardGap: number }): string | null {
   if (!k.length || at - ts[ts.length - 1] > o.hardGap) return null
   let from = 0
   while (k.length - from >= 2 && ts[from + 1] - ts[from] > o.maxGap) from++
@@ -79,14 +144,14 @@ export function burstCode(k: string[], ts: number[], at: number, o: { minLength:
   let slow = 0
   for (let i = from + 1; i < ts.length; i++) if (ts[i] - ts[i - 1] > o.maxGap) slow++
   const allowed = Math.max(1, Math.floor((code.length - 1) / 6))
-  return slow <= allowed ? cleanCode(code) : null
+  return slow <= allowed ? code : null
 }
 
-/** What the set-up learns from one scan: the code, and whether the scanner ended it with Enter. */
-export interface ProbeResult { code: string; end: 'enter' | 'none' }
+/** What the set-up learns from one scan: the code, the key that ended it, and any keyboard mix-up. */
+export interface ProbeResult { code: string; end: 'enter' | 'tab' | 'none'; layout: ScanLayout }
 
 /**
- * The set-up's listener: like the till's, but it also notices a scanner that sends no Enter at the end
+ * The set-up's listener: like the till's, but it also notices a scanner that sends no end key
  * (the code arrives, then nothing). Call idle() a little after the last key to learn that.
  */
 export function scanProbe(opts: { minLength?: number; maxGap?: number; hardGap?: number; quiet?: number } = {}) {
@@ -96,22 +161,26 @@ export function scanProbe(opts: { minLength?: number; maxGap?: number; hardGap?:
   return {
     key(key: string, at: number): ProbeResult | null {
       const code = reader.key(key, at)
-      return code ? { code, end: 'enter' } : null
+      return code ? { code, end: key === 'Tab' ? 'tab' : 'enter', layout: reader.lastLayout } : null
     },
+    trailer: (key: string, at: number, ctrl = false) => reader.trailer(key, at, ctrl),
     /** After `quiet` ms with no key: a burst a scanner typed, with no end key. */
     idle(at: number): ProbeResult | null {
       const { keys, times } = reader.pending()
       if (!keys.length || at - times[times.length - 1] < quiet) return null
       reader.reset()
       // Judged as if the end had come right after the last key.
-      const code = burstCode(keys, times, times[times.length - 1], o)
-      return code ? { code, end: 'none' } : null
+      const raw = burstRaw(keys, times, times[times.length - 1], o)
+      if (raw === null) return null
+      const read = readLayout(raw)
+      const code = cleanCode(read.code)
+      return code.length >= o.minLength ? { code, end: 'none', layout: read.layout } : null
     },
   }
 }
 
 /**
- * Calls onScan(code) when a scanner types a code and Enter anywhere on the page.
+ * Calls onScan(code) when a scanner types a code and Enter (or Tab) anywhere on the page.
  * When the burst landed in a text field, the field's own Enter handling still runs first;
  * give the field data-scan="own" to keep the scan for that field alone.
  */
@@ -123,15 +192,18 @@ export function useScanner(onScan: (code: string) => void, options: ScannerOptio
     if (!enabled) return
     const reader = scanReader({ minLength, maxGap, hardGap })
     const onKey = (e: KeyboardEvent) => {
+      const at = e.timeStamp || Date.now()
+      if (reader.trailer(e.key, at, e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); return }
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const target = e.target as HTMLElement | null
       if (target?.closest?.('[data-scan="own"]')) return
-      const code = reader.key(e.key, e.timeStamp || Date.now())
+      const code = reader.key(e.key, at)
       if (code) {
         // The burst may have been typed into a field: take the scanned characters back out of it.
-        if (target instanceof HTMLInputElement && target.type !== 'password' && target.value.endsWith(code) && target.dataset.scan !== 'keep') {
+        const raw = reader.lastRaw
+        if (target instanceof HTMLInputElement && target.type !== 'password' && raw && target.value.endsWith(raw) && target.dataset.scan !== 'keep') {
           const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
-          setter?.call(target, target.value.slice(0, -code.length))
+          setter?.call(target, target.value.slice(0, -raw.length))
           target.dispatchEvent(new Event('input', { bubbles: true }))
         }
         e.preventDefault()

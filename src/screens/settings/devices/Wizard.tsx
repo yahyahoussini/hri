@@ -49,16 +49,17 @@ export default function DevicesWizard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [open, setOpen] = useState<SetupStep | null>(() => STEPS.find((k) => !loadSetup()[k] && !(preset && preset[k as 'drawer'] === false)) ?? null)
-  const mark = (step: SetupStep, state: 'done' | 'skipped' | null) => {
+  const mark = (step: SetupStep, state: 'done' | 'skipped' | null, stay = false) => {
     setSetup((cur) => {
       const next = { ...cur }
       if (state) next[step] = state
       else delete next[step]
       saveSetup(next)
-      if (state) setOpen(STEPS.find((k) => k !== step && !next[k]) ?? null)
+      if (state && !stay) setOpen(STEPS.find((k) => k !== step && !next[k]) ?? null)
       return next
     })
   }
+  const onward = (step: SetupStep) => setOpen(STEPS.find((k) => k !== step && !setup[k]) ?? null)
   const ready = STEPS.filter((k) => setup[k] === 'done').length
   const step = (k: SetupStep, icon: ReactNode, body: ReactNode) => (
     <StepBox key={k} id={k} icon={icon} n={STEPS.indexOf(k) + 1} state={setup[k]} open={open === k} onToggle={() => setOpen(open === k ? null : k)}>{body}</StepBox>
@@ -71,7 +72,7 @@ export default function DevicesWizard() {
       <div className="space-y-2">
         {step('printer', <Printer className="h-5 w-5" />, <PrinterStep prefs={prefs} put={put} preset={preset?.printer?.link ?? null} done={(ok) => mark('printer', ok ? 'done' : null)} />)}
         {step('drawer', <Inbox className="h-5 w-5" />, <DrawerStep prefs={prefs} put={put} mark={(v) => mark('drawer', v)} />)}
-        {step('scanner', <Barcode className="h-5 w-5" />, <ScannerStep mark={(v) => mark('scanner', v)} />)}
+        {step('scanner', <Barcode className="h-5 w-5" />, <ScannerStep mark={(v, stay) => mark('scanner', v, stay)} onward={() => onward('scanner')} />)}
         {step('card', <CreditCard className="h-5 w-5" />, <CardStep mark={(v) => mark('card', v)} />)}
       </div>
       <Summary setup={setup} prefs={prefs} ready={ready} />
@@ -254,7 +255,7 @@ function DrawerStep({ prefs, put, mark }: { prefs: DevicePrefs; put: Put; mark: 
 }
 
 // ───────── 3. The barcode scanner ─────────
-function ScannerStep({ mark }: { mark: (v: 'done' | 'skipped' | null) => void }) {
+function ScannerStep({ mark, onward }: { mark: (v: 'done' | 'skipped' | null, stay?: boolean) => void; onward: () => void }) {
   const { t } = useI18n()
   const [read, setRead] = useState<ProbeResult | null>(null)
   const markRef = useRef(mark)
@@ -265,9 +266,11 @@ function ScannerStep({ mark }: { mark: (v: 'done' | 'skipped' | null) => void })
     const seen = (r: ProbeResult | null) => {
       if (!r) return
       setRead(r)
-      if (r.end === 'enter') markRef.current('done')
+      // The tick comes at once; the step stays open so the code read (and any advice) can be seen.
+      if (r.end !== 'none') markRef.current('done', true)
     }
     const onKey = (e: KeyboardEvent) => {
+      if (probe.trailer(e.key, now(), e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); return }
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if ((e.target as HTMLElement | null)?.closest?.('[data-scan="own"]')) return
       const r = probe.key(e.key, now())
@@ -289,12 +292,14 @@ function ScannerStep({ mark }: { mark: (v: 'done' | 'skipped' | null) => void })
         <dl className="grid gap-2 rounded-btn border border-line bg-white p-3 text-[14px] sm:grid-cols-2" data-testid="scan-result">
           <div><dt className="text-[11px] font-bold uppercase tracking-wider text-mute">{t('devices.code_read')}</dt><dd className="num font-extrabold text-ink" dir="ltr">{read.code}</dd></div>
           <div><dt className="text-[11px] font-bold uppercase tracking-wider text-mute">{t('devx.enter_key')}</dt><dd>
-            {read.end === 'enter' ? <Badge tone="ok">{t('devx.enter_yes')}</Badge> : <Badge tone="warn">{t('devx.enter_no')}</Badge>}
+            {read.end === 'enter' ? <Badge tone="ok">{t('devx.enter_yes')}</Badge> : read.end === 'tab' ? <Badge tone="ok">{t('devx.enter_tab')}</Badge> : <Badge tone="warn">{t('devx.enter_no')}</Badge>}
           </dd></div>
           {ean !== null && <div className="sm:col-span-2 text-[13px] text-body">{ean ? t('devices.check_ok') : t('devices.check_bad')}</div>}
         </dl>
       )}
       {read?.end === 'none' && <Note tone="warn">{t('devx.enter_fix')}</Note>}
+      {read?.layout && <Note tone="warn">{t(`devx.layout_${read.layout}`)}</Note>}
+      {read && read.end !== 'none' && <Big icon={<Check className="h-5 w-5" />} onClick={onward}>{t('devx.next')}</Big>}
       <p className="text-[12.5px] text-body">{t('devx.scan_nothing')}</p>
       <Button variant="ghost" onClick={() => mark('skipped')}>{t('devx.no_scanner')}</Button>
     </>
