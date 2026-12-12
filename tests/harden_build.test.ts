@@ -221,3 +221,14 @@ describe('the hard-to-read build', () => {
     }
   }, 600_000)
 })
+
+describe('the hardening page', () => {
+  it('covers each lock in plain words, with example names only', () => {
+    const doc = read(join(ROOT, 'docs/hardening.md'))
+    for (const part of ['Self-healing', 'second reading', 'hard to read', 'journal that shows tampering', 'Browser safety rules', 'contract', 'server would add'])
+      expect(doc.toLowerCase(), part).toContain(part.toLowerCase())
+    const hosts = [...doc.matchAll(/\b([a-z0-9-]+\.)+(ma|com|net|org|fr|io)\b/gi)].map((m) => m[0].toLowerCase())
+    for (const h of hosts) expect(h).toMatch(/^(shop|office)\.example\.ma$/)
+    for (const ip of doc.match(/\b\d{1,3}(\.\d{1,3}){3}\b/g) ?? []) expect(ip).toBe('203.0.113.10')
+  })
+})
