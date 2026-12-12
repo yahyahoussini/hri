@@ -2,6 +2,8 @@
 import type { Row } from './base'
 
 export const CREDITX: Record<string, Row> = {
+  // ── The journal line of a payment on a debt ──
+  'audit.customer.payment': ['Règlement client encaissé', 'أداء زبون متوصل به', 'Customer payment received'],
   // ── The receipt of a payment ──
   'acct.receipt_title': ['Reçu de règlement', 'وصل أداء', 'Payment receipt'],
   'acct.receipt_bounced': ['Paiement revenu impayé', 'أداء رجع بدون رصيد', 'Payment came back unpaid'],

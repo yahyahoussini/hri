@@ -60,7 +60,8 @@ export default function DevicesWizard() {
     })
   }
   const onward = (step: SetupStep) => setOpen(STEPS.find((k) => k !== step && !setup[k]) ?? null)
-  const ready = STEPS.filter((k) => setup[k] === 'done').length
+  // Devices plugged into this computer: the card terminal never is, and the Windows print window needs none.
+  const ready = STEPS.filter((k) => setup[k] === 'done' && k !== 'card' && !(k === 'printer' && prefs.printer === 'system')).length
   const step = (k: SetupStep, icon: ReactNode, body: ReactNode) => (
     <StepBox key={k} id={k} icon={icon} n={STEPS.indexOf(k) + 1} state={setup[k]} open={open === k} onToggle={() => setOpen(open === k ? null : k)}>{body}</StepBox>
   )
@@ -332,7 +333,8 @@ function Summary({ setup, prefs, ready }: { setup: SetupState; prefs: DevicePref
   const finished = STEPS.every((k) => setup[k])
   return (
     <div className="mt-3 rounded-btn border border-line bg-white p-3" data-testid="devices-summary">
-      <p className="mb-1.5 text-[14px] font-extrabold text-ink">{finished ? t('devx.sum_finished') : t('devx.sum_title')} · {t('devx.ready_count', { n: ready })}</p>
+      <p className="mb-1.5 text-[14px] font-extrabold text-ink">{finished ? t('devx.sum_finished') : t('devx.sum_title')} · {ready > 0 ? t('devx.ready_count', { n: ready }) : t('devx.direct_none')}</p>
+      {prefs.printer === 'system' && <p className="mb-1.5 text-[13px] text-body" data-system-print="">{t('devx.sum_system_print')}</p>}
       <ul className="space-y-1 text-[13.5px]">
         {STEPS.map((k) => (
           <li key={k} className="flex items-start gap-2">

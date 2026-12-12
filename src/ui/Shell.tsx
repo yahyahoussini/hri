@@ -61,6 +61,8 @@ export function LangSwitch({ className }: { className?: string }) {
 export function Shell({ route, go, children }: { route: string; go: (id: string) => void; children: ReactNode }) {
   const { t, date } = useI18n()
   const s = useSession()
+  // The same words on the phone's top bar and on the desktop's side bar.
+  const leave = s.demoUsers ? t('nav.switch_role') : s.mode === 'local' ? t('local.switch_person') : t('nav.sign_out')
   const rt = useRuntime()
   const items = NAV.filter((n) => s.can(n.perm))
   const roleTone = s.m.role === 'owner' ? 'brand' : s.m.role === 'gerant' ? 'ok' : 'neutral'
@@ -111,7 +113,7 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
           <div className="flex flex-wrap items-center justify-between gap-2">
             <LangSwitch />
             <button type="button" onClick={s.signOut} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-btn px-2 py-1.5 text-[12.5px] font-bold text-body hover:bg-panel hover:text-ink">
-              <LogOut className="h-4 w-4 rtl:rotate-180" />{s.demoUsers ? t('nav.switch_role') : s.mode === 'local' ? t('local.switch_person') : t('nav.sign_out')}
+              <LogOut className="h-4 w-4 rtl:rotate-180" />{leave}
             </button>
           </div>
         </div>
@@ -124,7 +126,7 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
           <div className="min-w-0 flex-1 truncate text-end text-[12.5px] font-bold text-body">{s.name.split(' ')[0]} · {t(`role.${s.m.role}`)}</div>
           {!rt.online && <WifiOff className="h-4 w-4 shrink-0 text-warn" aria-label={t('local.offline')} />}
           <LangSwitch />
-          <button type="button" onClick={s.signOut} className="rounded-btn p-2 text-body hover:bg-panel" aria-label={s.mode === 'local' ? t('local.switch_person') : t('nav.sign_out')}><LogOut className="h-4 w-4 rtl:rotate-180" /></button>
+          <button type="button" onClick={s.signOut} className="rounded-btn p-2 text-body hover:bg-panel" aria-label={leave} title={leave}><LogOut className="h-4 w-4 rtl:rotate-180" /></button>
         </header>
 
         <FrameBars />

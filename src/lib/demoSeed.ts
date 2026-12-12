@@ -257,6 +257,39 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
   }
   for (const part of SEED_PARTS) await part(ctx)
 
+  // The other parts moved their own records back to the day they tell, but not the journal lines those records
+  // wrote: give each line the time of its event, so the journal reads in date order (lines with no event of
+  // their own, like a setting changed this morning, keep their time). The shop's setting-up comes the day before
+  // the oldest event.
+  await q(`
+    with ev as (
+      select a.id, case a.action
+        when 'purchase.received' then (select x.created_at from hri.purchases x where x.id = a.entity_id)
+        when 'supplier.returned' then (select x.created_at from hri.supplier_returns x where x.id = a.entity_id)
+        when 'supplier.paid' then (select max(x.created_at) from hri.supplier_payments x where x.org_id = a.org_id and x.supplier_id = a.entity_id and x.amount = (a.data->>'amount')::numeric)
+        when 'supplier.credited' then (select max(x.created_at) from hri.supplier_credits x where x.org_id = a.org_id and x.supplier_id = a.entity_id and x.doc_no is not distinct from a.data->>'doc_no')
+        when 'deposit.moved' then (select x.created_at from hri.deposit_moves x where x.id = a.entity_id)
+        when 'deposit.item_saved' then (select min(x.created_at) - interval '1 hour' from hri.deposit_moves x where x.item_id = a.entity_id)
+        when 'expense.recorded' then (select x.created_at from hri.expenses x where x.id = a.entity_id)
+        when 'bill.paid' then (select max(x.created_at) from hri.expenses x where x.bill_id = a.entity_id and x.bill_due = (a.data->>'due')::date)
+        when 'bill.saved' then (select min(x.created_at) - interval '1 hour' from hri.expenses x where x.bill_id = a.entity_id)
+        when 'staff.entry' then (select max(x.created_at) from hri.staff_entries x where x.employee_id = a.entity_id and x.kind = a.data->>'kind' and x.month = (a.data->>'month')::date)
+        when 'salary.paid' then (select max(x.created_at) from hri.expenses x where x.employee_id = a.entity_id and x.amount = (a.data->>'amount')::numeric)
+        when 'employee.saved' then (select min(x.created_at) - interval '1 hour' from hri.staff_entries x where x.employee_id = a.entity_id)
+        when 'stock.loss' then (select max(x.created_at) from hri.stock_losses x where x.product_id = a.entity_id and x.note is not distinct from a.data->>'note')
+        when 'customer.payment' then (select x.created_at from hri.customer_payments x where x.id = a.entity_id)
+        when 'customer.reminded' then (select max(x.created_at) from hri.customer_reminders x where x.customer_id = a.entity_id)
+      end as at
+      from hri.audit_log a where a.org_id = $1
+    ), setup as (
+      select a.id, date_trunc('day', (select min(e.at) from ev e)) - interval '1 day' + interval '9 hours' + a.id * interval '2 minutes' as at
+        from hri.audit_log a
+       where a.org_id = $1 and a.id < (select min(id) from hri.audit_log where org_id = $1 and action = 'purchase.received')
+    )
+    update hri.audit_log a set created_at = least(coalesce(s.at, e.at), clock_timestamp())
+      from ev e left join setup s on s.id = e.id
+     where a.id = e.id and coalesce(s.at, e.at) is not null`, [org])
+
   // Dates were moved into the past above: seal the journal again so the demo shows it intact.
   await q('select hri.audit_reseal($1)', [org])
 

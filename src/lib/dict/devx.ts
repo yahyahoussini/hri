@@ -74,10 +74,13 @@ export const DEVX: Record<string, Row> = {
   // ── What is ready ──
   'devx.sum_title': ['Où en est ce poste', 'حالة هذا الجهاز', 'Where this computer stands'],
   'devx.sum_finished': ['Ce poste est prêt', 'هذا الجهاز جاهز', 'This computer is ready'],
-  'devx.ready_count': ['{n} appareils prêts', 'عدد الأجهزة الجاهزة: {n}', '{n} devices ready'],
-  'devx.ready_count.one': ['1 appareil prêt', 'جهاز واحد جاهز', '1 device ready'],
-  'devx.ready_count.two': ['2 appareils prêts', 'جهازان جاهزان', '2 devices ready'],
-  'devx.ready_count.few': ['{n} appareils prêts', '{n} أجهزة جاهزة', '{n} devices ready'],
+  // Only devices plugged into this computer are counted: printing through the Windows print window works with none.
+  'devx.ready_count': ['{n} appareils branchés directement', 'عدد الأجهزة الموصولة مباشرة: {n}', '{n} devices plugged in directly'],
+  'devx.ready_count.one': ['1 appareil branché directement', 'جهاز واحد موصول مباشرة', '1 device plugged in directly'],
+  'devx.ready_count.two': ['2 appareils branchés directement', 'جهازان موصولان مباشرة', '2 devices plugged in directly'],
+  'devx.ready_count.few': ['{n} appareils branchés directement', '{n} أجهزة موصولة مباشرة', '{n} devices plugged in directly'],
+  'devx.direct_none': ['Aucun appareil branché directement', 'لا يوجد جهاز موصول مباشرة', 'No device plugged in directly'],
+  'devx.sum_system_print': ['Les tickets s’impriment par la fenêtre d’impression de Windows.', 'تُطبع التذاكر عبر نافذة الطباعة في ويندوز.', 'Tickets print through the Windows print window.'],
   'devx.sum_todo': ['à faire', 'لم يتم بعد', 'to do'],
   'devx.sum_printer_ok': ['tickets de {width} mm', 'تذاكر بعرض {width} مم', '{width} mm tickets'],
   'devx.sum_printer_none': ['pas d’imprimante', 'بدون طابعة', 'no printer'],

@@ -2,6 +2,11 @@
 import type { Row } from './base'
 
 export const SCREENS: Record<string, Row> = {
+  // The bar that says a day's report is ready names its day.
+  'watch.ready_yesterday': ['Le rapport d’hier est prêt', 'تقرير الأمس جاهز', 'Yesterday’s report is ready'],
+  'watch.ready_on': ['Le rapport du {date} est prêt', 'تقرير يوم {date} جاهز', 'The report of {date} is ready'],
+  // An employee's months: what is taken off a month besides advances.
+  'staff.col_minus': ['Absences et retenues', 'الغيابات والاقتطاعات', 'Absences and deductions'],
   // ── Tickets ──
   'tickets.kicker': ['Historique des ventes', 'سجل المبيعات', 'Sales history'],
   'tickets.sub_all': ['Tous les tickets du magasin. Ouvrez-en un pour l’imprimer, l’annuler ou reprendre des articles.', 'كل تذاكر المتجر. افتح واحدة لطباعتها أو إلغائها أو استرجاع سلع.', 'Every ticket of the shop. Open one to print it, cancel it or take goods back.'],

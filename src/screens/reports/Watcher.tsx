@@ -22,10 +22,25 @@ export const LATER_KEY = 'hri.reports.later'
 const laterSet = () => { try { return sessionStorage.getItem(LATER_KEY) === '1' } catch { return false } }
 /** A report of yesterday or today is "ready"; an older one is "waiting to be sent". */
 export const isFresh = (periodEnd: string, yesterday: string) => periodEnd >= yesterday
+/**
+ * The bar's first words. A day's report names its day: today's is "the day's report", yesterday's "yesterday's
+ * report", an older one gives its date. A week's, month's or year's report is "ready" while fresh, and an older
+ * one "waits to be sent".
+ */
+export function readyHead(kind: string, day: string, today: string, t: (k: string, v?: Record<string, string | number>) => string,
+  date: (iso: string) => string, fresh: boolean): string {
+  if (kind === 'day') {
+    if (day >= today) return t('watch.ready.day')
+    const y = new Date(`${today}T12:00:00Z`); y.setUTCDate(y.getUTCDate() - 1)
+    if (day === y.toISOString().slice(0, 10)) return t('watch.ready_yesterday')
+    return t('watch.ready_on', { date: date(`${day}T12:00:00`) })
+  }
+  return fresh ? t(`watch.ready.${kind}`) : t('watch.waiting')
+}
 const localDay = (shift: number) => { const d = new Date(Date.now() + shift * 86400000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
 
 export function ReportsWatcher() {
-  const { t, lang } = useI18n()
+  const { t, lang, date } = useI18n()
   const s = useSession()
   const on = s.can('reports.view') && s.has('reports')
   const periods = s.can('reports.periods')
@@ -70,7 +85,7 @@ export function ReportsWatcher() {
   const mail = r.lines.find((l) => l.channel === 'email')
   const others = waiting.length - 1
   // The newest report is "ready" while it is fresh; an older one is "waiting to be sent".
-  const head = isFresh(r.period_end, localDay(-1)) ? t(`watch.ready.${r.kind}`) : t('watch.waiting')
+  const head = readyHead(r.kind, r.period_end, localDay(0), t, date, isFresh(r.period_end, localDay(-1)))
   const snooze = () => { try { sessionStorage.setItem(LATER_KEY, '1') } catch { /* ignore */ } setLater(true) }
   const icon = 'max-sm:h-9 max-sm:w-9 max-sm:px-0'
   const sent = (channel: 'email' | 'whatsapp') => {
