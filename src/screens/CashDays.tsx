@@ -137,10 +137,11 @@ function Cheques() {
         {list.error ? <Refused error={list.error} /> : list.loading && !list.data ? <Spinner /> : rows.length === 0 ? <Empty icon={<Landmark className="h-5 w-5" />} title={t('cheques.none')} /> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px]">
-              <thead><tr><th className="th">{t('cheque.number')}</th><th className="th">{t('ticket.customer')}</th><th className="th">{t('cheque.bank')}</th><th className="th">{t('cheque.due')}</th><th className="th text-end">{t('common.amount')}</th><th className="th">{t('stock.state')}</th><th className="th" /></tr></thead>
+              <thead><tr><th className="th">{t('acct.kind')}</th><th className="th">{t('cheque.number')}</th><th className="th">{t('ticket.customer')}</th><th className="th">{t('cheque.bank')}</th><th className="th">{t('cheque.due')}</th><th className="th text-end">{t('common.amount')}</th><th className="th">{t('stock.state')}</th><th className="th" /></tr></thead>
               <tbody>
                 {rows.map((c) => (
-                  <tr key={c.id} className="row">
+                  <tr key={c.id} className="row" data-cheque={c.number}>
+                    <td className="td"><Badge tone={c.kind === 'effet' ? 'warn' : 'neutral'}>{t(`acct.kind_${c.kind === 'effet' ? 'effet' : 'cheque'}`)}</Badge></td>
                     <td className="td num font-bold" dir="ltr">{c.number}</td>
                     <td className="td">{c.customer_name ?? '—'}</td>
                     <td className="td text-body">{c.bank ?? '—'}</td>
@@ -162,7 +163,7 @@ function Cheques() {
         )}
       </Card>
       {bounce && (
-        <Modal title={t('cheques.bounce_title')} sub={`${bounce.number} · ${money(bounce.amount)}`} onClose={() => setBounce(null)}
+        <Modal title={t('cheques.bounce_title')} sub={`${t(`acct.kind_${bounce.kind === 'effet' ? 'effet' : 'cheque'}`)} ${bounce.number} · ${money(bounce.amount)}`} onClose={() => setBounce(null)}
           footer={<>
             <Button variant="ghost" onClick={() => setBounce(null)}>{t('common.cancel')}</Button>
             <Button variant="danger" busy={busy} onClick={() => set(bounce, 'bounced', t('cheques.bounced_ok'))}>{t('cheques.bounce_confirm')}</Button>
