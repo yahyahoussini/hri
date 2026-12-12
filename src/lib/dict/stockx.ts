@@ -220,7 +220,7 @@ export const STOCKX: Record<string, Row> = {
   'tools.col_price_gros': ['Prix gros', 'سعر الجملة', 'Wholesale price'],
   'tools.col_cost_price': ['Prix d’achat', 'سعر الشراء', 'Cost price'],
   'tools.col_stock': ['Stock', 'المخزون', 'Stock'],
-  'tools.col_min_stock': ['Stock minimum', 'الحد الأدنى', 'Minimum stock'],
+  'tools.col_min_stock': ['Seuil d’alerte', 'حد التنبيه', 'Alert level'],   // the product form's word
   'tools.export_catalogue': ['Catalogue', 'قائمة المنتجات', 'Catalogue'],
   'tools.export_catalogue_sub': ['Tous les produits avec leurs prix et codes-barres, à ouvrir dans Excel ou à réimporter.', 'جميع المنتجات بأسعارها والباركود الخاص بها، لفتحها في Excel أو لإعادة استيرادها.', 'Every product with its prices and barcode, to open in Excel or import again.'],
   'tools.export_stock': ['État du stock', 'حالة المخزون', 'Stock report'],
