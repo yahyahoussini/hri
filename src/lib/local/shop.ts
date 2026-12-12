@@ -15,9 +15,10 @@ import { HriError, type Driver } from '../api'
 import { backupFileName, packBackup, readBackupLabel, unpackBackup, type BackupLabel } from '../backupFile'
 import type { Config } from '../config'
 import {
-  daysLeft, newDeviceCode, normalizeCode, readLicence, readStatusList, STATUS_FILE, stoppedBy, wrongDevice,
+  newDeviceCode, normalizeCode, readLicence, readStatusList, STATUS_FILE, stoppedBy, wrongDevice,
   type Licence, type LicenceState, type StatusList,
 } from '../licence'
+import { checkCode, type CodeResult } from './licenceCode'
 import { callFn, isReadOnlyRefusal } from '../pgrpc'
 import type { Role } from '../types'
 import { EngineError, openEngine, wipeStorage, type SqlFile } from './engine'
@@ -41,8 +42,7 @@ export type SignInResult =
   | { ok: false; reason: 'locked'; until: string }
   | { ok: false; reason: 'no_pin' | 'paused' }
 
-export type CodeProblem = 'format' | 'signature' | 'version' | 'device' | 'older' | 'expired'
-export type CodeResult = { ok: true; licence: Licence; state?: LicenceState } | { ok: false; problem: CodeProblem; licence?: Licence }
+export type { CodeProblem, CodeResult } from './licenceCode'
 
 export interface AutoStatus {
   at: string
@@ -176,17 +176,8 @@ export class LocalShop implements Driver {
 
   // ───────── Licence ─────────
   /** Reads a code and says whether this shop, on this computer, today, may use it. Changes nothing. */
-  async readCode(code: string): Promise<CodeResult> {
-    const r = await readLicence(code, this.config.licencePublicKeys)
-    if (!r.ok) return { ok: false, problem: r.reason }
-    const licence = r.licence
-    if (wrongDevice(licence, this.device)) return { ok: false, problem: 'device', licence }
-    const inUse = this.summary?.licence?.licence
-    if (inUse && licence.issued < inUse.issued) return { ok: false, problem: 'older', licence }
-    if (licence.until && (daysLeft(licence.until, new Date(this.now())) ?? 0) + (licence.kind === 'trial' ? 0 : licence.grace) < 0) {
-      return { ok: false, problem: 'expired', licence }
-    }
-    return { ok: true, licence }
+  readCode(code: string): Promise<CodeResult> {
+    return checkCode(code, { keys: this.config.licencePublicKeys, device: this.device, inUse: this.summary?.licence?.licence ?? null, now: new Date(this.now()) })
   }
 
   /**

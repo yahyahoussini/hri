@@ -1,9 +1,13 @@
 // Équipe & accès: who works in the shop, with which of the three roles, what
 // each role may do (the owner can tune it), and the journal of sensitive actions.
+// On the shop's own computer people are added by name, role and PIN (no e-mail), and
+// the screen locks itself after the idle time chosen here.
 import { useState } from 'react'
-import { KeyRound, Lock, MailPlus, RotateCcw, ScrollText, Settings2, ShieldCheck, UserRoundX } from 'lucide-react'
+import { KeyRound, Lock, MailPlus, RotateCcw, ScrollText, Settings2, ShieldCheck, Timer, UserPlus, UserRoundX } from 'lucide-react'
 import { rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { useRuntime } from '../lib/local/runtime'
+import type { LocalShop } from '../lib/local/shop'
 import { useSession } from '../lib/session'
 import type { Role } from '../lib/types'
 import { Badge, Button, Card, Empty, Field, Modal, Note, NumPad, PageHead, Refused, Seg, Spinner, Toggle, cx, useAction, useLoad } from '../ui/kit'
@@ -40,6 +44,9 @@ function Members() {
   const team = useLoad(() => rpc('list_team', { p_org: s.org }), [s.org])
   const [invite, setInvite] = useState(false)
   const [pin, setPin] = useState(false)
+  const [newPin, setNewPin] = useState<any | null>(null)
+  const rt = useRuntime()
+  const local = s.mode === 'local' ? rt.shop : null
   const all = s.can('team.manage_all')
   const members: any[] = team.data?.members ?? []
   const invitations: any[] = team.data?.invitations ?? []
@@ -54,7 +61,9 @@ function Members() {
           <div className="text-[14px] font-extrabold text-ink">{t('team.people', { n: members.length })}</div>
           <div className="flex gap-2">
             {s.m.role !== 'caissier' && <Button size="sm" variant="secondary" icon={<KeyRound className="h-4 w-4" />} onClick={() => setPin(true)}>{s.m.has_pin ? t('team.change_pin') : t('team.set_pin')}</Button>}
-            <Button size="sm" icon={<MailPlus className="h-4 w-4" />} onClick={() => setInvite(true)}>{t('team.invite')}</Button>
+            {local
+              ? <Button size="sm" icon={<UserPlus className="h-4 w-4" />} onClick={() => setInvite(true)}>{t('local.add_person')}</Button>
+              : <Button size="sm" icon={<MailPlus className="h-4 w-4" />} onClick={() => setInvite(true)}>{t('team.invite')}</Button>}
           </div>
         </div>
         {team.error ? <Refused error={team.error} /> : team.loading && !team.data ? <Spinner /> : (
@@ -64,9 +73,9 @@ function Members() {
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-btn border-2 border-brand text-[14px] font-extrabold text-brand">{String(m.full_name ?? m.email ?? '?').slice(0, 1).toUpperCase()}</span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-[14.5px] font-bold text-ink">{m.full_name ?? m.email}{m.is_me && <Badge>{t('team.you')}</Badge>}{!m.is_active && <Badge tone="bad">{t('team.paused')}</Badge>}</div>
-                  <div className="truncate text-[12.5px] text-body" dir="ltr">{m.email}</div>
+                  {m.email && <div className="truncate text-[12.5px] text-body" dir="ltr">{m.email}</div>}
                 </div>
-                {m.role !== 'caissier' && <Badge tone={m.pin_locked ? 'bad' : m.has_pin ? 'ok' : 'warn'}><KeyRound className="h-3 w-3" />{m.pin_locked ? t('team.pin_locked') : m.has_pin ? t('team.pin_ok') : t('team.pin_missing')}</Badge>}
+                {(local || m.role !== 'caissier') && <Badge tone={m.pin_locked ? 'bad' : m.has_pin ? 'ok' : 'warn'}><KeyRound className="h-3 w-3" />{m.pin_locked ? t('team.pin_locked') : m.has_pin ? t('team.pin_ok') : t('team.pin_missing')}</Badge>}
                 {all && manageable(m) ? (
                   <select className="h-9 rounded-btn border border-line bg-white px-2 text-[13px] font-bold" value={m.role} disabled={busy} aria-label={t('team.role')}
                     onChange={(e) => act('set_member_role', { p_user: m.user_id, p_role: e.target.value }, t('team.role_changed'))}>
@@ -74,7 +83,8 @@ function Members() {
                   </select>
                 ) : <Badge tone={ROLE_TONE[m.role as Role]}>{t(`role.${m.role}`)}</Badge>}
                 {manageable(m) && <span className="flex gap-1">
-                  {m.role !== 'caissier' && (m.has_pin || m.pin_locked) && <button type="button" title={t('team.reset_pin')} aria-label={t('team.reset_pin')} disabled={busy} className="rounded-btn p-2 text-body hover:bg-panel" onClick={() => act('reset_member_pin', { p_user: m.user_id }, t('team.pin_reset_done'))}><RotateCcw className="h-4 w-4" /></button>}
+                  {local && <button type="button" title={t('local.new_pin')} aria-label={t('local.new_pin')} disabled={busy} className="rounded-btn p-2 text-body hover:bg-panel" onClick={() => setNewPin(m)}><KeyRound className="h-4 w-4" /></button>}
+                  {!local && m.role !== 'caissier' && (m.has_pin || m.pin_locked) && <button type="button" title={t('team.reset_pin')} aria-label={t('team.reset_pin')} disabled={busy} className="rounded-btn p-2 text-body hover:bg-panel" onClick={() => act('reset_member_pin', { p_user: m.user_id }, t('team.pin_reset_done'))}><RotateCcw className="h-4 w-4" /></button>}
                   <button type="button" title={m.is_active ? t('team.pause') : t('team.resume')} aria-label={m.is_active ? t('team.pause') : t('team.resume')} disabled={busy}
                     className={cx('rounded-btn p-2', m.is_active ? 'text-body hover:bg-bad-tint hover:text-bad' : 'bg-ok-tint text-ok')} onClick={() => act('set_member_active', { p_user: m.user_id, p_active: !m.is_active }, m.is_active ? t('team.paused_done') : t('team.resumed_done'))}><UserRoundX className="h-4 w-4" /></button>
                 </span>}
@@ -97,8 +107,12 @@ function Members() {
           </div>
         </Card>
       )}
-      {invite && <InviteForm canInviteGerant={all} onClose={() => setInvite(false)} onDone={() => { setInvite(false); team.reload() }} />}
+      {local && all && <IdleLock shop={local} />}
+      {invite && (local
+        ? <AddPerson shop={local} canAddGerant={all} onClose={() => setInvite(false)} onDone={() => { setInvite(false); team.reload() }} />
+        : <InviteForm canInviteGerant={all} onClose={() => setInvite(false)} onDone={() => { setInvite(false); team.reload() }} />)}
       {pin && <PinForm onClose={() => setPin(false)} />}
+      {local && newPin && <NewPinForm shop={local} member={newPin} onClose={() => setNewPin(null)} onDone={() => { setNewPin(null); team.reload() }} />}
     </div>
   )
 }
@@ -148,6 +162,98 @@ function PinForm({ onClose }: { onClose: () => void }) {
         <NumPad onKey={key} />
       </div>
     </Modal>
+  )
+}
+
+// ───────── On the shop's own computer: people by name and PIN ─────────
+const PIN_RE = /^[0-9]{4,6}$/
+const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6)
+
+function PinPair({ pin, pin2, setPin, setPin2 }: { pin: string; pin2: string; setPin: (v: string) => void; setPin2: (v: string) => void }) {
+  const { t } = useI18n()
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t('local.pin')} hint={t('local.pin_hint')}><input className="input num" type="password" inputMode="numeric" autoComplete="new-password" dir="ltr" value={pin} onChange={(e) => setPin(digits(e.target.value))} /></Field>
+        <Field label={t('local.pin_again')}><input className="input num" type="password" inputMode="numeric" autoComplete="new-password" dir="ltr" value={pin2} onChange={(e) => setPin2(digits(e.target.value))} /></Field>
+      </div>
+      {pin2 !== '' && pin2 !== pin && <Note tone="warn">{t('local.pin_mismatch')}</Note>}
+    </>
+  )
+}
+
+function AddPerson({ shop, canAddGerant, onClose, onDone }: { shop: LocalShop; canAddGerant: boolean; onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n()
+  const s = useSession()
+  const { busy, run } = useAction()
+  const [role, setRole] = useState<'caissier' | 'gerant'>('caissier')
+  const [name, setName] = useState('')
+  const [pin, setPin] = useState('')
+  const [pin2, setPin2] = useState('')
+  const ready = name.trim().length >= 2 && PIN_RE.test(pin) && pin === pin2
+  const save = () => run(async () => {
+    await shop.local('add_person', { p_org: s.org, p_name: name.trim(), p_role: role, p_pin: pin })
+    await shop.refresh()
+    onDone()
+  }, t('local.person_added'))
+  return (
+    <Modal title={t('local.add_person')} sub={t('local.add_person_sub')} onClose={onClose}
+      footer={<>
+        <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+        <Button busy={busy} disabled={!ready} onClick={save}>{t('local.add_person_go')}</Button>
+      </>}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (ready) void save() }}>
+        {canAddGerant
+          ? <Seg value={role} onChange={setRole} options={[{ value: 'caissier', label: t('role.caissier') }, { value: 'gerant', label: t('role.gerant') }]} />
+          : <Note tone="brand">{t('team.gerant_invites_cashiers')}</Note>}
+        <p className="text-[13.5px] text-body">{t(`team.role_desc_${role}`)}</p>
+        <Field label={t('local.person_name')}><input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <PinPair pin={pin} pin2={pin2} setPin={setPin} setPin2={setPin2} />
+        <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
+      </form>
+    </Modal>
+  )
+}
+
+function NewPinForm({ shop, member, onClose, onDone }: { shop: LocalShop; member: any; onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n()
+  const s = useSession()
+  const { busy, run } = useAction()
+  const [pin, setPin] = useState('')
+  const [pin2, setPin2] = useState('')
+  const ready = PIN_RE.test(pin) && pin === pin2
+  return (
+    <Modal title={t('local.new_pin')} sub={t('local.new_pin_sub', { name: member.full_name ?? '' })} onClose={onClose}
+      footer={<>
+        <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+        <Button busy={busy} disabled={!ready} onClick={() => run(async () => {
+          await shop.local('set_member_pin', { p_org: s.org, p_user: member.user_id, p_pin: pin })
+          onDone()
+        }, t('local.new_pin_done'))}>{t('common.save')}</Button>
+      </>}>
+      <div className="space-y-4"><PinPair pin={pin} pin2={pin2} setPin={setPin} setPin2={setPin2} /></div>
+    </Modal>
+  )
+}
+
+const IDLE_CHOICES = [0, 5, 15, 30, 60, 120]
+
+function IdleLock({ shop }: { shop: LocalShop }) {
+  const { t } = useI18n()
+  const { busy, run } = useAction()
+  const now = shop.summary?.idle_minutes ?? 30
+  return (
+    <Card className="flex flex-wrap items-center gap-3 p-4">
+      <Timer className="h-5 w-5 shrink-0 text-brand" />
+      <div className="min-w-0 flex-1">
+        <div className="text-[14px] font-extrabold text-ink">{t('local.idle_title')}</div>
+        <div className="text-[12.5px] text-body">{t('local.idle_sub')}</div>
+      </div>
+      <select className="h-9 rounded-btn border border-line bg-white px-2 text-[13px] font-bold" value={now} disabled={busy} aria-label={t('local.idle_title')}
+        onChange={(e) => run(() => shop.setIdle(Number(e.target.value)), t('common.saved'))}>
+        {IDLE_CHOICES.map((n) => <option key={n} value={n}>{n === 0 ? t('local.idle_never') : t('local.idle_minutes', { n })}</option>)}
+      </select>
+    </Card>
   )
 }
 

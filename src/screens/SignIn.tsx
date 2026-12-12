@@ -1,15 +1,17 @@
 // The way in. In the demo: choose who to enter as (owner, gérant or caissier).
+// On the shop's own computer: the first start (create the shop, restore, try the demo), then a PIN each.
 // With Supabase: e-mail and password, then create a shop or accept an invitation.
-import { useState } from 'react'
-import { Check, Crown, ShoppingCart, Store, UserCog } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { ArchiveRestore, Check, Crown, Download, Lock, MonitorSmartphone, PlayCircle, ShoppingCart, Store, Upload, UserCog } from 'lucide-react'
 import { rpc } from '../lib/api'
 import type { Cloud } from '../lib/cloud'
 import type { BootStep } from '../lib/demo'
 import type { DemoUser } from '../lib/demoSeed'
 import { useI18n } from '../lib/i18n'
+import type { LocalShop, NewShop, Person, SignInResult } from '../lib/local/shop'
 import type { Ctx, Role } from '../lib/types'
 import { LangSwitch, Wordmark } from '../ui/Shell'
-import { Badge, Button, Card, Field, Kicker, Note, cx, useAction } from '../ui/kit'
+import { Badge, Button, Card, Field, Kicker, Note, NumPad, cx, useAction } from '../ui/kit'
 
 export function BootScreen({ step, error }: { step: BootStep; error?: string }) {
   const { t } = useI18n()
@@ -42,16 +44,19 @@ export function BootScreen({ step, error }: { step: BootStep; error?: string }) 
 
 const ROLE_ICON: Record<Role, typeof Crown> = { owner: Crown, gerant: UserCog, caissier: ShoppingCart }
 
-export function DemoSignIn({ users, onPick }: { users: DemoUser[]; onPick: (u: DemoUser) => Promise<void> }) {
+export function DemoSignIn({ users, onPick, onBack }: { users: DemoUser[]; onPick: (u: DemoUser) => Promise<void>; onBack?: () => void }) {
   const { t } = useI18n()
   const { busy, run } = useAction()
   const [picked, setPicked] = useState<string | null>(null)
   const cards = (['owner', 'gerant', 'caissier'] as Role[]).map((r) => users.find((u) => u.role === r)!).filter(Boolean)
   return (
     <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-5 py-6">
-      <header className="flex items-center justify-between">
+      <header className="flex items-center justify-between gap-3">
         <Wordmark />
-        <LangSwitch />
+        <div className="flex items-center gap-2">
+          {onBack && <Button size="sm" variant="secondary" onClick={onBack}>{t('local.demo_back')}</Button>}
+          <LangSwitch />
+        </div>
       </header>
       <section className="mx-auto mt-10 max-w-3xl text-center sm:mt-16">
         <Kicker>{t('signin.kicker')}</Kicker>
@@ -162,6 +167,225 @@ export function Onboarding({ ctx, onDone, onSignOut }: { ctx: Ctx; onDone: () =>
         </form>
       </Card>
       <button type="button" className="text-[13px] font-bold text-body hover:text-ink" onClick={onSignOut}>{t('nav.sign_out')}</button>
+    </div>
+  )
+}
+
+// ───────────────────────── The program on the shop's own computer ─────────────────────────
+
+/** The program is already open in another tab or window of this browser: one at a time keeps the data whole. */
+export function TabTaken() {
+  const { t } = useI18n()
+  return (
+    <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-5 px-6 text-center">
+      <Wordmark />
+      <Card className="p-6">
+        <MonitorSmartphone className="mx-auto h-8 w-8 text-brand" />
+        <h1 className="mt-3 text-[20px] font-extrabold tracking-tight text-ink">{t('local.taken_title')}</h1>
+        <p className="mt-2 text-[14px] text-body">{t('local.taken_sub')}</p>
+        <Button className="mt-5 w-full" variant="secondary" onClick={() => window.location.reload()}>{t('local.taken_retry')}</Button>
+      </Card>
+      <LangSwitch />
+    </div>
+  )
+}
+
+/** The database on this computer could not be opened by this version: the data is untouched, and can be taken away as a backup file. */
+export function EngineTrouble({ newer, onRescue }: { newer: boolean; onRescue: () => Promise<void> }) {
+  const { t } = useI18n()
+  const { busy, run } = useAction()
+  return (
+    <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-5 px-6">
+      <Wordmark />
+      <Note tone="bad">{t(newer ? 'local.engine_newer' : 'local.engine_failed')}</Note>
+      <Button className="w-full" icon={<Download className="h-4 w-4" />} busy={busy} onClick={() => run(onRescue, t('local.rescue_done'))}>{t('local.rescue')}</Button>
+      <LangSwitch />
+    </div>
+  )
+}
+
+type WelcomeChoice = 'create' | 'restore' | 'demo'
+
+/** First start on this computer: create the shop, bring back a backup, or look at the demonstration first. */
+export function Welcome({ trialDays, onCreate, onRestore, onDemo }: {
+  trialDays: number
+  onCreate: (shop: NewShop) => Promise<void>
+  onRestore: (file: File) => void
+  onDemo: () => Promise<void>
+}) {
+  const { t } = useI18n()
+  const { busy, run } = useAction()
+  const [step, setStep] = useState<'choose' | 'create'>('choose')
+  const choices: Array<{ id: WelcomeChoice; icon: typeof Store; title: string; sub: string }> = [
+    { id: 'create', icon: Store, title: t('local.welcome_create'), sub: t('local.welcome_create_sub', { n: trialDays }) },
+    { id: 'restore', icon: ArchiveRestore, title: t('local.welcome_restore'), sub: t('local.welcome_restore_sub') },
+    { id: 'demo', icon: PlayCircle, title: t('local.welcome_demo'), sub: t('local.welcome_demo_sub') },
+  ]
+  if (step === 'create') return <CreateShop trialDays={trialDays} onBack={() => setStep('choose')} onCreate={onCreate} />
+  return (
+    <div className="mx-auto flex min-h-screen max-w-5xl flex-col px-5 py-6">
+      <header className="flex items-center justify-between"><Wordmark /><LangSwitch /></header>
+      <section className="mx-auto mt-10 max-w-2xl text-center sm:mt-14">
+        <Kicker>{t('local.welcome_kicker')}</Kicker>
+        <h1 className="mt-4 text-[30px] font-extrabold leading-[1.1] tracking-tight text-ink sm:text-[44px]">{t('local.welcome_title')}</h1>
+        <p className="mx-auto mt-3 max-w-xl text-[15px] text-body">{t('local.welcome_sub')}</p>
+        <p className="mt-3 text-[13px] text-mute" dir="ltr">Bienvenue · <span className="font-ar">مرحبا بكم</span> · Welcome</p>
+      </section>
+      <section className="mt-10 grid gap-4 md:grid-cols-3">
+        {choices.map((c) => (
+          <Card key={c.id} className={cx('flex flex-col p-5', c.id === 'create' && 'border-brand')}>
+            <c.icon className="h-6 w-6 text-brand" />
+            <div className="mt-3 text-[18px] font-extrabold tracking-tight text-ink">{c.title}</div>
+            <p className="mt-1 flex-1 text-[13.5px] text-body">{c.sub}</p>
+            {c.id === 'restore' ? (
+              <label className="mt-4 inline-flex cursor-pointer items-center justify-center gap-2 rounded-btn border-2 border-ink px-4 py-2.5 text-[14px] font-bold text-ink hover:bg-panel">
+                <Upload className="h-4 w-4" />{t('local.choose_file')}
+                <input type="file" className="sr-only" aria-label={t('local.welcome_restore')} accept=".hribak,application/octet-stream,application/json"
+                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onRestore(f) }} />
+              </label>
+            ) : (
+              <Button className="mt-4 w-full" arrow variant={c.id === 'create' ? 'primary' : 'secondary'} busy={busy && c.id === 'demo'} disabled={busy}
+                onClick={() => (c.id === 'create' ? setStep('create') : run(onDemo))}>
+                {c.title}
+              </Button>
+            )}
+          </Card>
+        ))}
+      </section>
+    </div>
+  )
+}
+
+const PIN_RE = /^[0-9]{4,6}$/
+
+function CreateShop({ trialDays, onBack, onCreate }: { trialDays: number; onBack: () => void; onCreate: (shop: NewShop) => Promise<void> }) {
+  const { t } = useI18n()
+  const { busy, run } = useAction()
+  const [f, setF] = useState({ name: '', city: '', phone: '', owner: '', pin: '', pin2: '' })
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setF({ ...f, [k]: k === 'pin' || k === 'pin2' ? e.target.value.replace(/\D/g, '').slice(0, 6) : e.target.value })
+  const problem = f.name.trim().length < 2 ? null
+    : f.owner.trim().length < 2 ? null
+    : !PIN_RE.test(f.pin) ? (f.pin ? t('local.pin_rule') : null)
+    : f.pin2 && f.pin2 !== f.pin ? t('local.pin_mismatch') : null
+  const ready = f.name.trim().length >= 2 && f.owner.trim().length >= 2 && PIN_RE.test(f.pin) && f.pin === f.pin2
+  return (
+    <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 px-5 py-8">
+      <div className="flex items-center justify-between"><Wordmark /><LangSwitch /></div>
+      <Card className="p-6">
+        <h1 className="text-[22px] font-extrabold tracking-tight text-ink">{t('local.create_title')}</h1>
+        <p className="mt-1 text-[14px] text-body">{t('local.create_sub', { n: trialDays })}</p>
+        <form className="mt-4 space-y-3" onSubmit={(e) => {
+          e.preventDefault()
+          if (ready) run(() => onCreate({ name: f.name.trim(), city: f.city.trim(), phone: f.phone.trim(), owner: f.owner.trim(), pin: f.pin }))
+        }}>
+          <Field label={t('onboard.shop_name')}><input className="input" required minLength={2} autoFocus value={f.name} onChange={set('name')} /></Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t('common.city')}><input className="input" value={f.city} onChange={set('city')} /></Field>
+            <Field label={t('common.phone')}><input className="input" dir="ltr" inputMode="tel" value={f.phone} onChange={set('phone')} /></Field>
+          </div>
+          <Field label={t('onboard.your_name')}><input className="input" required minLength={2} value={f.owner} onChange={set('owner')} /></Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t('local.pin')} hint={t('local.pin_hint')}><input className="input num" type="password" inputMode="numeric" autoComplete="new-password" dir="ltr" value={f.pin} onChange={set('pin')} /></Field>
+            <Field label={t('local.pin_again')}><input className="input num" type="password" inputMode="numeric" autoComplete="new-password" dir="ltr" value={f.pin2} onChange={set('pin2')} /></Field>
+          </div>
+          {problem && <Note tone="warn">{problem}</Note>}
+          <Button type="submit" className="w-full" arrow busy={busy} disabled={!ready}>{t('local.create_go')}</Button>
+        </form>
+      </Card>
+      <button type="button" className="text-[13px] font-bold text-body hover:text-ink" onClick={onBack}>{t('common.back')}</button>
+    </div>
+  )
+}
+
+/** Dots for a PIN being typed, and the number pad; the keyboard's digits, Backspace and Enter work too. */
+export function PinEntry({ pin, setPin, onEnter, disabled }: { pin: string; setPin: (fn: (p: string) => string) => void; onEnter: () => void; disabled?: boolean }) {
+  const key = useCallback((k: string) => {
+    if (disabled) return
+    setPin((p) => (k === '⌫' ? p.slice(0, -1) : p.length < 6 ? p + k : p))
+  }, [disabled, setPin])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (/^[0-9]$/.test(e.key)) key(e.key)
+      else if (e.key === 'Backspace') key('⌫')
+      else if (e.key === 'Enter') onEnter()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [key, onEnter])
+  return (
+    <div className="mx-auto max-w-[260px] space-y-4">
+      <div className="flex justify-center gap-2" dir="ltr" aria-hidden>
+        {Array.from({ length: 6 }).map((_, i) => <i key={i} className={cx('h-3.5 w-3.5 rounded-full border-2', i < pin.length ? 'border-brand bg-brand' : i < 4 ? 'border-ink/40' : 'border-line')} />)}
+      </div>
+      <NumPad onKey={key} />
+    </div>
+  )
+}
+
+/** Who is at the keyboard: tap your name, type your PIN. */
+export function PinSignIn({ shop, onSignedIn }: { shop: LocalShop; onSignedIn: () => Promise<void> }) {
+  const { t, time } = useI18n()
+  const [people, setPeople] = useState<Person[] | null>(null)
+  const [who, setWho] = useState<Person | null>(null)
+  const [pin, setPin] = useState('')
+  const [answer, setAnswer] = useState<SignInResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = useCallback(() => { shop.people().then(setPeople, () => setPeople([])) }, [shop])
+  useEffect(load, [load])
+  const pick = (p: Person) => { setWho(p); setPin(''); setAnswer(null) }
+  const enter = useCallback(async () => {
+    if (!who || busy || pin.length < 4) return
+    setBusy(true)
+    try {
+      const r = await shop.signIn(who.user_id, pin)
+      setPin('')
+      if (r.ok) { await onSignedIn(); return }
+      setAnswer(r)
+      if (r.reason === 'locked') load()
+    } finally { setBusy(false) }
+  }, [who, busy, pin, shop, onSignedIn, load])
+  const sentence = !answer || answer.ok ? null
+    : answer.reason === 'wrong_pin' ? t('local.pin_wrong', { n: answer.attempts_left })
+    : answer.reason === 'locked' ? t('local.pin_locked', { time: time(answer.until) })
+    : answer.reason === 'no_pin' ? t('local.pin_none') : t('local.pin_paused')
+  const name = shop.summary?.shop?.name ?? ''
+  return (
+    <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-5 py-6">
+      <header className="flex items-center justify-between gap-3"><Wordmark /><LangSwitch /></header>
+      <section className="mt-8 text-center">
+        <Kicker>{name}</Kicker>
+        <h1 className="mt-3 text-[28px] font-extrabold tracking-tight text-ink">{who ? who.full_name : t('local.who_title')}</h1>
+        <p className="mt-1 text-[14px] text-body">{who ? t('local.type_pin') : t('local.who_sub')}</p>
+      </section>
+      {!who ? (
+        <section className="mt-8 grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+          {(people ?? []).map((p) => {
+            const Icon = ROLE_ICON[p.role]
+            return (
+              <button key={p.user_id} type="button" onClick={() => pick(p)}
+                className="flex items-center gap-3 rounded-card border border-line bg-white p-4 text-start shadow-card transition hover:-translate-y-0.5 hover:border-brand">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-btn border-2 border-brand text-[16px] font-extrabold text-brand">{p.full_name.slice(0, 1).toUpperCase()}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15.5px] font-bold text-ink">{p.full_name}</span>
+                  <span className="flex items-center gap-1 text-[12.5px] text-body"><Icon className="h-3.5 w-3.5" />{t(`role.${p.role}`)}</span>
+                </span>
+                {p.locked_until ? <Badge tone="bad"><Lock className="h-3 w-3" />{t('local.locked_badge')}</Badge> : !p.has_pin && <Badge tone="warn">{t('local.no_pin_badge')}</Badge>}
+              </button>
+            )
+          })}
+        </section>
+      ) : (
+        <Card className="mx-auto mt-6 w-full max-w-sm p-5">
+          <PinEntry pin={pin} setPin={setPin} onEnter={() => void enter()} disabled={busy} />
+          {sentence && <div className="mt-4"><Note tone={answer && !answer.ok && answer.reason === 'wrong_pin' ? 'warn' : 'bad'}>{sentence}</Note></div>}
+          <div className="mt-4 flex gap-2">
+            <Button variant="ghost" className="flex-1" onClick={() => { setWho(null); setAnswer(null); load() }}>{t('local.not_me')}</Button>
+            <Button className="flex-1" busy={busy} disabled={pin.length < 4} onClick={() => void enter()}>{t('local.pin_enter')}</Button>
+          </div>
+        </Card>
+      )}
     </div>
   )
 }

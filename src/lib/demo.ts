@@ -3,7 +3,8 @@
 // device, and a reload starts the demo afresh.
 import { PGlite } from '@electric-sql/pglite'
 import shim from '../../db/local_auth_shim.sql?raw'
-import type { Driver } from './api'
+import { HriError, type Driver } from './api'
+import { newDeviceCode, type Licence } from './licence'
 import { callAs } from './pgrpc'
 import { seedDemo, type DemoUser } from './demoSeed'
 
@@ -15,6 +16,12 @@ export interface Demo extends Driver {
   users: DemoUser[]
   userId: string | null
   setUser(id: string | null): void
+  /** A made-up code for this computer, so that licence codes made for one device can be tried in the demo too. */
+  device: string
+  /** The licence code applied in this demo, if any (forgotten at reload, like the rest of the demo). */
+  licence: { code: string; licence: Licence } | null
+  /** Writes a licence whose code was checked into the demo shop. Only its owner may. */
+  applyLicence(code: string, licence: Licence): Promise<void>
 }
 
 export type BootStep = 'engine' | 'schema' | 'data'
@@ -35,6 +42,14 @@ export async function bootDemo(onStep?: (s: BootStep) => void): Promise<Demo> {
     users: info.users,
     userId: null,
     setUser(id) { demo.userId = id },
+    device: newDeviceCode(),
+    licence: null,
+    async applyLicence(code, licence) {
+      const ctx = await callAs<{ memberships: Array<{ permissions: string[] }> }>(db, demo.userId, 'authenticated', 'my_context')
+      if (!ctx.memberships[0]?.permissions.includes('org.manage')) throw new HriError('forbidden', { permission: 'org.manage' })
+      await db.query('select hri.apply_licence($1, $2)', [info.org, JSON.stringify(licence)])
+      demo.licence = { code, licence }
+    },
     rpc(fn, args = {}) {
       const clean: Record<string, unknown> = {}
       for (const [k, v] of Object.entries(args)) if (v !== undefined) clean[k] = v
