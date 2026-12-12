@@ -67,7 +67,9 @@ export default function Reports() {
                 className="rounded-btn border border-line p-2 text-ink hover:bg-panel disabled:opacity-40"><ChevronLeft className="h-4 w-4 rtl:rotate-180" /></button>
               <div className="min-w-0 flex-1 text-center">
                 <div className="truncate text-[16px] font-extrabold text-ink">{shown ? periodTitle(lang, kind, shown.from, shown.to) : '…'}</div>
-                {shown && <div className="text-[12px] text-mute">{t('rep.compared_with', { from: date(shown.previous.from), to: date(shown.previous.to) })}</div>}
+                {shown && <div className="text-[12px] text-mute">{shown.previous.from === shown.previous.to
+                  ? t('rep.compared_with_day', { day: date(shown.previous.from) })
+                  : t('rep.compared_with', { from: date(shown.previous.from), to: date(shown.previous.to) })}</div>}
               </div>
               <button type="button" onClick={() => step(1)} disabled={!shown || shown.to >= shown.today} aria-label={t('rep.next')}
                 className="rounded-btn border border-line p-2 text-ink hover:bg-panel disabled:opacity-40"><ChevronRight className="h-4 w-4 rtl:rotate-180" /></button>

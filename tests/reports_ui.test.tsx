@@ -54,6 +54,10 @@ describe('the reports, as the owner', () => {
     }
     // A day: the one before is yesterday, which had sales.
     await openTab(tx('rep.kind.day'))
+    // One day is compared with one day: the date is written once, not as a range.
+    const compared = tx('rep.compared_with_day', { day: '§' }).split('§')[0]
+    await waitFor(() => expect(mainText()).toContain(compared))
+    expect([...main().querySelectorAll('div')].find((d) => d.children.length === 0 && d.textContent?.startsWith(compared))?.textContent).not.toContain('–')
     const title = () => main().querySelector('.truncate.text-\\[16px\\]')?.textContent
     const before = title()
     fireEvent.click(screen.getByRole('button', { name: tx('rep.prev') }))
