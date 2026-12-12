@@ -261,7 +261,7 @@ describe("(b) shop A's people cannot reach shop B through B's ids", () => {
         open.push(f.name)
       } catch (e) {
         if (!(e instanceof HriError) || e.code !== 'not_a_member') {
-          // set_cheque_status looks the cheque up before hri.require; any refusal is fine, the call still fails.
+          // Any refusal is fine here, the call still fails.
           if (!(e instanceof HriError)) open.push(`${f.name}: ${(e as Error).message}`)
         }
       }
