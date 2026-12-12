@@ -89,7 +89,7 @@ begin
   return new;
 end $$;
 
--- (Created through a constant text: the trigger's own "execute function" clause is not dynamic SQL.)
+-- (Created from a constant text, so the checks on dynamic SQL see a constant and nothing built.)
 drop trigger if exists memberships_pin_strong on hri.memberships;
 do $$
 begin
