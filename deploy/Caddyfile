@@ -1,0 +1,50 @@
+# HRI behind Caddy (it gets and renews the https certificates by itself).
+# Replace the example names and address. See docs/hardening.md.
+
+(hri_common) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+	# Never kept by the browser: the page, the service worker, the settings and the list of stopped licences.
+	@fresh path / /index.html /sw.js /hri-config.json /hri-licences.txt
+	header @fresh Cache-Control "no-store, must-revalidate"
+	# The built files carry a fingerprint in their name: kept for a year.
+	@hashed path /assets/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@hidden path */.*
+	respond @hidden 404
+	file_server
+}
+
+# ─────────────────────────── The shop program ───────────────────────────
+shop.example.ma {
+	root * /var/www/hri-shop
+	header {
+		# The page's meta policy plus frame-ancestors. To narrow connect-src, put the exact addresses of
+		# hri-config.json's supabaseUrl and backupUrl in place of "https: wss: http: ws:".
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https: wss: http: ws:; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+		# The till's printer and cash drawer: USB and serial, for this program only.
+		Permissions-Policy "usb=(self), serial=(self), camera=(), microphone=(), geolocation=(), payment=(), hid=(), bluetooth=(), midi=(), interest-cohort=()"
+	}
+	import hri_common
+}
+
+# ─────────────────────────── The back office ───────────────────────────
+office.example.ma {
+	root * /var/www/hri-office
+	# Only the seller's own fixed address reaches it: remove the "#" of the two lines below and put the
+	# seller's address in place of the example one.
+	# @others not remote_ip 203.0.113.10
+	# respond @others 403
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'none'; manifest-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+		Permissions-Policy "usb=(), serial=(), camera=(), microphone=(), geolocation=(), payment=(), hid=(), bluetooth=(), midi=(), interest-cohort=()"
+		X-Robots-Tag "noindex, nofollow, noarchive"
+	}
+	import hri_common
+}
