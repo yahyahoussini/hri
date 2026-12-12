@@ -8,7 +8,7 @@ import { programFiles, type SqlFile } from '../local/engine'
 /** The functions that hold the locks. */
 export const CRITICAL = [
   'auth.uid', 'hri.uid', 'hri.fail', 'hri.has_module', 'hri.role_allows', 'hri.licence_state', 'hri.require', 'hri.apply_licence',
-  'hri.audit', 'hri.audit_seal', 'hri.audit_check', 'hri.guard_event', 'hri.guard_refusal',
+  'hri.audit', 'hri.audit_seal', 'hri.audit_line_seal', 'hri.audit_check', 'hri.audit_last_code', 'hri.guard_event', 'hri.guard_refusal',
   'hri_local.get', 'hri_local.put', 'hri_local.apply_licence', 'hri_local.settle_licence', 'hri_local.set_stopped',
 ] as const
 
@@ -62,7 +62,10 @@ export async function fingerprints(db: Pick<PGlite, 'query'>, names: string[]): 
        from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
       where n.nspname || '.' || p.proname = any($1::text[])
       order by 1`, [names])).rows
-  return rows.map((r) => `${r.sig}=${r.h}`).join('\n')
+  const trig = (await db.query<{ s: string | null }>(
+    `select string_agg(t.tgname || ':' || t.tgenabled::text, ',' order by t.tgname) as s from pg_catalog.pg_trigger t
+      where t.tgrelid = 'hri.audit_log'::regclass and not t.tgisinternal`)).rows[0]?.s ?? ''
+  return [...rows.map((r) => `${r.sig}=${r.h}`), `triggers=${trig}`].join('\n')
 }
 
 class Unchanged extends Error {}
@@ -75,6 +78,9 @@ export interface HealResult { repaired: string[]; print: string; ms: number }
  */
 export async function heal(db: PGlite, shipped = shippedDefinitions()): Promise<HealResult> {
   const t0 = performance.now()
+  // Only the schemas this database has (a database without the installed program's own schema has nothing of it to repair).
+  const schemas = new Set((await db.query<{ n: string }>('select nspname as n from pg_catalog.pg_namespace')).rows.map((r) => r.n))
+  shipped = new Map([...shipped].filter(([name]) => schemas.has(name.slice(0, name.indexOf('.')))))
   const names = [...shipped.keys()]
   const per = async (q: Pick<PGlite, 'query'>) => {
     const rows = (await q.query<{ name: string; h: string }>(
@@ -102,10 +108,21 @@ export async function heal(db: PGlite, shipped = shippedDefinitions()): Promise<
       }
       const after = await per(tx)
       repaired = names.filter((n) => before.get(n) !== after.get(n)).sort()
+      // The trigger that seals each new journal line must be there and switched on.
+      if (shipped.has('hri.audit_seal')) {
+        const trig = (await tx.query<{ on: boolean }>(
+          `select t.tgenabled <> 'D' as on from pg_catalog.pg_trigger t
+            where t.tgrelid = 'hri.audit_log'::regclass and t.tgname = 'audit_seal' and not t.tgisinternal`)).rows[0]
+        if (!trig?.on) {
+          await tx.exec(`drop trigger if exists audit_seal on hri.audit_log;
+            create trigger audit_seal before insert on hri.audit_log for each row execute function hri.audit_seal();`)
+          repaired.push('hri.audit_log:audit_seal')
+        }
+      }
       if (!repaired.length) throw new Unchanged()
       // A function made again gets the rights it had: none for the screens' roles.
-      await tx.exec(`revoke all on all functions in schema hri from public, anon, authenticated;
-        revoke execute on all functions in schema hri_local from public, anon, authenticated;`)
+      await tx.exec('revoke all on all functions in schema hri from public, anon, authenticated')
+      if (schemas.has('hri_local')) await tx.exec('revoke execute on all functions in schema hri_local from public, anon, authenticated')
     })
   } catch (e) {
     if (!(e instanceof Unchanged)) throw e
