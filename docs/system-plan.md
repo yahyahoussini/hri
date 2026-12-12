@@ -353,19 +353,17 @@ Saying no keeps the program fast and the promise clear.
 
 ## 17. Where the build stands
 
-| Part | State on 12 December |
+State on 12 December 2026. The full lists are in [whats-built.md](whats-built.md).
+
+| Part | State |
 |---|---|
-| Till, tickets, credit book, stock, till days, team, dashboard | Built and tested, online as a demo |
-| Parts that switch per client | Being built |
-| Purchases, supplier invoices, payments, cheques given | Being built |
-| Charges and bills, staff and salaries | Being built |
-| Day, week, month and year reports, kept | Being built |
-| Home screen "to do today" | Being built |
-| Product entry by barcode | Being built |
-| Installed mode: database on the computer, setup guide, sign-in by code, backup | Being built |
-| Licence codes: trial, for life, monthly, yearly | Being built |
-| Back office | Being built |
-| Server pieces: activation, copies outside the shop, sending | Written after the above, not put online until the server exists |
-| Direct printing, cash drawer, camera scanner | Next |
-| Windows installer | Next. It has to be built and tried on a Windows machine |
-| Inventory count screen, quotes and invoices with TVA, expiry dates, labels, order suggestions, import from Excel | Later |
+| Shop program: till, tickets, credit book, stock, purchases, charges, staff, reports, team and rights, parts that switch per client | Built, covered by automatic tests (360 tests, all passing) |
+| Installed mode: database on the shop's computer, works offline, PIN sign-in, upgrades with a safety copy, backups sealed with a passphrase | Built and tested in code |
+| Licence codes (trial, lifetime, monthly, yearly), computer's code, grace, clock guard, signed list of stopped licences | Built and tested |
+| Back office: clients, contracts, codes, stopped list, money, backups read-only, analytics, access, journal, sealed export | Built and tested. Runs in one browser on one computer |
+| Receipt printer, cash drawer, scanner, card slip reference | Built. Not yet tried on real devices |
+| Cloud mode on Supabase | Code exists. Never run against a real project |
+| Reports sent by themselves, backups arriving at the seller by themselves, several computers on one database, licence server | Not built. They need a server |
+| Windows installer, camera scanner, direct card-terminal link, payslips and accounting exports | Not built |
+
+How to host the two programs is in [hosting.md](hosting.md); what protects what is in [security.md](security.md).
