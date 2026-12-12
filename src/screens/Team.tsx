@@ -315,11 +315,20 @@ function Journal() {
   const list = useLoad(() => rpc('list_audit', { p_org: s.org, p_limit: 120 }), [s.org])
   const chain = useLoad(() => rpc<Chain>('audit_chain', { p_org: s.org }), [s.org])
   const rows: any[] = list.data ?? []
-  const detail = (d: any): string => {
+  // A reason chosen from a fixed list is a code (stock write-offs, supplier credit notes): show its words.
+  // A reason typed by hand is shown as typed.
+  const reason = (action: string, r: string): string =>
+    action.startsWith('stock.') ? tt(`reason.${r}`, r)
+      : action === 'supplier.credited' ? tt(`purchases.credit_reason_${r}`, r)
+        : r
+  const detail = (d: any, action = ''): string => {
     if (!d || typeof d !== 'object') return ''
     const parts: string[] = []
     if (d.ticket_code) parts.push(String(d.ticket_code))
-    if (d.reason) parts.push(String(d.reason))
+    if (d.receipt_no) parts.push(String(d.receipt_no))
+    if (action === 'customer.payment' && d.customer) parts.push(String(d.customer))
+    if (action === 'customer.payment' && d.method) parts.push(tt(`acct.method_${d.method}`, String(d.method)))
+    if (d.reason) parts.push(reason(action, String(d.reason)))
     if (d.note) parts.push(String(d.note))
     if (d.permission) parts.push(tt(`perm.${d.permission}`, String(d.permission)))
     if (Array.isArray(d.permissions)) parts.push(d.permissions.map((p: string) => tt(`perm.${p}`, p)).join(', '))
@@ -354,7 +363,7 @@ function Journal() {
                     <td className="td num whitespace-nowrap text-body">{date(a.created_at, true)}</td>
                     <td className="td font-semibold">{a.user_name ?? '—'}</td>
                     <td className="td"><Badge tone={/wrong_pin|voided|difference|paused|bounced/.test(a.action) ? 'bad' : /exception|adjusted|returned|approval|permission/.test(a.action) ? 'warn' : 'neutral'}>{tt(`audit.${a.action}`, a.action)}</Badge></td>
-                    <td className="td text-[13px] text-body">{detail(a.data)}</td>
+                    <td className="td text-[13px] text-body">{detail(a.data, a.action)}</td>
                   </tr>
                 ))}
               </tbody>
