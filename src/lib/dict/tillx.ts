@@ -267,4 +267,8 @@ export const TILLX: Record<string, Row> = {
   'till.weight_amount': ['Ou pour un montant (DH)', 'أو بمبلغ (درهم)', 'Or for an amount (DH)'],
   'till.weight_both': ['{kg} {unit} pour', '{kg} {unit} مقابل', '{kg} {unit} for'],
   'till.scale_bad': ['Étiquette de balance : la quantité ne tombe pas juste pour « {product} ». Ajoutez-le à la main.', 'ملصق الميزان: الكمية غير مضبوطة لـ «{product}». أضفها يدويا.', 'Scale label: the quantity does not come out right for “{product}”. Add it by hand.'],
+
+  // ── A big catalogue ──
+  'till.tiles_shown': ['Produits affichés : {n} sur {total}. Cherchez par nom ou code.', 'المعروض: {n} من {total}. ابحث بالاسم أو الكود.', 'Products shown: {n} of {total}. Search by name or code.'],
+  'till.tiles_more': ['Afficher plus', 'عرض المزيد', 'Show more'],
 }

@@ -40,6 +40,8 @@ const saleLine = (l: Line) => l.misc
   ? { misc: { name: l.misc.name, price: l.misc.price, vat_rate: l.misc.vat, code: l.misc.code ?? null }, qty: l.qty }
   : { product_id: l.product!.id, packaging_id: l.pack?.id ?? null, qty: l.qty, unit_price: l.price ?? undefined, price_level: l.level ?? undefined }
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+/** Tiles drawn at once; the search narrows, "more" adds a page. */
+export const TILE_PAGE = 48
 
 export default function Till() {
   const { t } = useI18n()
@@ -92,6 +94,9 @@ function Selling() {
   const held = useLoad(() => rpc('list_held_tickets', { p_org: s.org, p_register: reg.id }), [s.org, reg.id])
   const [search, setSearch] = useState('')
   const [family, setFamily] = useState<string | null>(null)
+  // Only a page of tiles is drawn (search first, more on demand): thousands of tiles would slow an old PC.
+  const [pages, setPages] = useState(1)
+  useEffect(() => { setPages(1) }, [search, family])
   const [lines, setLines] = useState<Line[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [customer, setCustomer] = useState<any | null>(null)
@@ -457,12 +462,12 @@ function Selling() {
           </div>
           {catalog.loading && !catalog.data ? <Spinner /> : shown.length === 0 ? <Empty icon={<Search className="h-5 w-5" />} title={t('till.nothing_found')} /> : (
             <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-              {shown.map((p) => {
+              {shown.slice(0, pages * TILE_PAGE).map((p) => {
                 const out = p.stock !== null && p.stock <= 0
                 const low = p.stock !== null && p.stock > 0 && p.stock <= p.min_stock
                 return (
                   <div key={p.id} className="group flex flex-col rounded-card border border-line bg-white p-3 text-start shadow-card transition hover:border-brand">
-                    <button type="button" className="flex-1 text-start" onClick={(e) => { add(p); e.currentTarget.blur() }}>
+                    <button type="button" data-tile="" className="flex-1 text-start" onClick={(e) => { add(p); e.currentTarget.blur() }}>
                       <div className="line-clamp-2 min-h-[38px] text-[14px] font-bold leading-snug text-ink">{nm(p)}</div>
                       <div className="num mt-1.5 text-[18px] font-extrabold tracking-tight text-brand">{money(p.prices[level], false)}
                         <span className="ms-1 text-[11px] font-bold text-mute">{lang === 'ar' ? 'درهم' : 'DH'}{p.sold_by_weight ? ` / ${t('unit.kg')}` : ''}</span>
@@ -480,6 +485,12 @@ function Selling() {
                   </div>
                 )
               })}
+            </div>
+          )}
+          {shown.length > pages * TILE_PAGE && (
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-[13px] text-body">
+              <span>{t('till.tiles_shown', { n: pages * TILE_PAGE, total: shown.length })}</span>
+              <Button variant="soft" size="sm" onClick={() => setPages((n) => n + 1)}>{t('till.tiles_more')}</Button>
             </div>
           )}
         </div>

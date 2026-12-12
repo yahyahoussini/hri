@@ -105,3 +105,25 @@ describe('a price level per line', () => {
     await refused(s.owner('create_sale', sale(s, [{ product_id: s.products.sugar, qty: 1, price_level: 'cheap' }], { payments: [] })), 'bad_value')
   })
 })
+
+describe('the till’s catalogue, read again in part', () => {
+  it('gives the same product as the whole catalogue, with stock and cost only for those who may see them', async () => {
+    for (const [who, cost] of [[s.owner, true], [s.gerant, true], [s.caissier, false]] as const) {
+      const all = await who('pos_catalog', { p_org: s.org, p_register: s.register })
+      const part = await who('pos_catalog_items', { p_org: s.org, p_register: s.register, p_ids: [s.products.sugar, s.products.tea] })
+      expect(part.products).toHaveLength(2)
+      expect(part.gone).toEqual([])
+      expect(part.products[0]).toEqual(all.products.find((p: any) => p.id === part.products[0].id))
+      expect('cost' in part.products[0]).toBe(cost)
+    }
+  })
+
+  it('names a product no longer sold, and refuses a list too long', async () => {
+    const id = (await s.gerant('upsert_product', { p_org: s.org, p_product: { name: 'Retiré bientôt', price_detail: 3 } })).id
+    await s.gerant('upsert_product', { p_org: s.org, p_product: { id, name: 'Retiré bientôt', price_detail: 3, is_active: false } })
+    const part = await s.caissier('pos_catalog_items', { p_org: s.org, p_register: s.register, p_ids: [id, s.products.oil] })
+    expect(part.products.map((p: any) => p.id)).toEqual([s.products.oil])
+    expect(part.gone).toEqual([id])
+    await refused(s.caissier('pos_catalog_items', { p_org: s.org, p_register: s.register, p_ids: Array.from({ length: 201 }, () => uuid()) }), 'bad_value')
+  })
+})
