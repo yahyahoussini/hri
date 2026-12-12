@@ -281,14 +281,20 @@ function Selling() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, search, family, onTop, top.data])
 
+  // The line an article goes to: the one at the ticket's price, or else the line of this article that was given
+  // a price of its own (set to الجملة, then scanned again: the same line counts on, at الجملة).
+  const lineFor = (list: Line[], product: CatalogProduct, pack: Pack | null): Line | null => {
+    const same = list.filter((l) => !l.misc && l.product?.id === product.id && (l.pack?.id ?? null) === (pack?.id ?? null))
+    return same.find((l) => l.key === lineKey(product, pack, null)) ?? same[same.length - 1] ?? null
+  }
   const addQty = (product: CatalogProduct, pack: Pack | null, amount: number) => {
     const key = lineKey(product, pack, null)
     setLines((cur) => {
-      const found = cur.find((l) => l.key === key)
-      if (found) return cur.map((l) => l.key === key ? { ...l, qty: r2(l.qty + amount) } : l)
+      const found = lineFor(cur, product, pack)
+      if (found) return cur.map((l) => l.key === found.key ? { ...l, qty: r2(l.qty + amount) } : l)
       return [...cur, { key, product, pack, qty: amount, price: null }]
     })
-    setSelected(key)
+    setSelected(lineFor(lines, product, pack)?.key ?? key)
   }
   const addMisc = (m: Misc, amount: number) => {
     const key = `misc:${newId()}`
@@ -732,12 +738,7 @@ function Selling() {
                       <div className={cx('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1', on ? 'col-start-1 row-start-2' : 'col-start-2 row-start-2')}>
                         {l.misc ? <span className="num text-[12.5px] text-body">{money(l.misc.price, false)}</span>
                           : <PriceEdit value={priceOf(l)} list={listPrice(l)} onChange={(v) => setLines((cur) => cur.map((x) => x.key === l.key ? { ...x, price: v } : x))} />}
-                        {!l.misc && (on && canLevel ? (
-                          <select aria-label={t('till.line_level')} value={levelOf(l)} onClick={(e) => e.stopPropagation()} onChange={(e) => setLineLevel(l.key, e.target.value as Level)}
-                            className={cx('mt-0.5 h-7 rounded-[7px] border px-1.5 text-[12px] font-bold outline-none', l.level ? 'border-brand bg-brand-tint text-brand' : 'border-line bg-white text-body')}>
-                            {(['detail', 'demi_gros', 'gros'] as Level[]).map((v) => <option key={v} value={v}>{t(`level.${v}`)}</option>)}
-                          </select>
-                        ) : l.level ? <span className="mt-0.5"><Badge tone="brand">{t(`level.${l.level}`)}</Badge></span> : null)}
+                        {!l.misc && !(on && canLevel) && l.level ? <span className="mt-0.5"><Badge tone="brand">{t(`level.${l.level}`)}</Badge></span> : null}
                         {!l.misc && l.price == null && soldLevel(l) !== levelOf(l) && <Badge tone="ok">{t('till.step_earned', { level: t(`level.${soldLevel(l)}`) })}</Badge>}
                         {on && !l.misc && (() => { const n = nextStep(l); return n ? <span className="text-[12px] font-bold text-body">{t('till.step_next', { n: qty(n.missing), level: t(`level.${n.level}`) })}</span> : null })()}
                         {c !== null && priceOf(l) < c && <Badge tone="bad">{t('till.below_cost', { cost: money(c) })}</Badge>}
@@ -751,6 +752,26 @@ function Selling() {
                         {weight && <span key="kg" className="text-[11.5px] font-bold text-mute">{t('unit.kg')}</span>}
                         {on && <button key="x" type="button" onClick={(e) => { e.stopPropagation(); setQty(l.key, 0) }} className="rounded-btn p-1.5 text-mute hover:bg-bad-tint hover:text-bad" aria-label={t('common.remove')}><X className="h-4 w-4" /></button>}
                       </div>
+                      {on && canLevel && !l.misc && (
+                        // The three prices of this article, each a key with its amount: one tap sets this line
+                        // only, and the other lines keep theirs. A price the product does not have cannot be taken.
+                        <div role="radiogroup" aria-label={t('till.line_level')} data-line-levels="" className="col-span-2 row-start-3 grid grid-cols-3 gap-1.5 pt-0.5">
+                          {(['detail', 'demi_gros', 'gros'] as Level[]).map((v) => {
+                            const P = pricesOf(l)
+                            const mine = (l.price == null ? soldLevel(l) : levelOf(l)) === v
+                            const none = !mine && (v === 'demi_gros' ? !(P.demi_gros < P.detail) : v === 'gros' ? !(P.gros < P.demi_gros) : false)
+                            return (
+                              <button key={v} type="button" role="radio" aria-checked={mine} aria-label={t(`level.${v}`)} data-level={v} disabled={none}
+                                onClick={(e) => { e.stopPropagation(); setLineLevel(l.key, v) }}
+                                className={cx('flex h-11 min-w-0 flex-col items-center justify-center rounded-btn px-1 leading-tight transition-colors',
+                                  mine ? 'bg-brand text-white' : none ? 'cursor-not-allowed border border-dashed border-line bg-panel/40 text-mute' : 'border border-line bg-white text-body hover:border-brand hover:text-brand')}>
+                                <span className="max-w-full truncate text-[11.5px] font-bold">{t(`level.${v}`)}</span>
+                                <span className="num text-[13.5px] font-extrabold" dir="ltr">{none ? '—' : money(P[v], false)}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
                     </li>
                   )
                 })}

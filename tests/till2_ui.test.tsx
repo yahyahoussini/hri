@@ -320,13 +320,16 @@ describe('fast quantities on a long ticket', () => {
 })
 
 describe('a price level per line', () => {
-  const levelBox = (i: number) => ticketLines()[i].querySelector<HTMLSelectElement>('select')
+  // The line in hand shows three keys (التقسيط, نصف الجملة, الجملة), each with the article's price.
+  const levelKeys = (i: number) => ticketLines()[i].querySelector<HTMLElement>('[data-line-levels]')
+  const levelKey = (i: number, lv: string) => levelKeys(i)!.querySelector<HTMLButtonElement>(`[data-level="${lv}"]`)!
+  const lit = (i: number) => [...levelKeys(i)!.querySelectorAll('[role=radio]')].filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.getAttribute('data-level'))
 
   it('is offered to a caissier, who holds the right to choose levels by default', async () => {
     await enterAs('caissier')
     await open('till')
     tap('Sucre pain 2 kg')
-    expect(levelBox(0)!.value).toBe('detail')
+    expect(lit(0)).toEqual(['detail'])
     emptyTicket()
     await settle()
   })
@@ -336,11 +339,12 @@ describe('a price level per line', () => {
     await open('till')
     tap('Sucre pain 2 kg')
     tap('Huile de table 1 L')
-    expect(levelBox(0)).toBeNull()                                         // a line not in hand stays short: no level box
+    expect(levelKeys(0)).toBeNull()                                        // a line not in hand stays short: no price keys
     fireEvent.click(ticketLines()[0])                                      // the sugar comes in hand and opens
-    expect(levelBox(0)!.value).toBe('detail')
-    fireEvent.change(levelBox(0)!, { target: { value: 'gros' } })
-    expect(lineText()[0]).toContain('13,00')                               // gros price of the sugar
+    expect(lit(0)).toEqual(['detail'])
+    expect(levelKey(0, 'gros').textContent).toContain('13,00')             // the key carries the gros price of the sugar
+    fireEvent.click(levelKey(0, 'gros'))
+    expect(lit(0)).toEqual(['gros'])
     expect(lineText()[1]).toContain('19,00')                               // the oil stays at the detail price
     check('till, line level')
     await pay()
