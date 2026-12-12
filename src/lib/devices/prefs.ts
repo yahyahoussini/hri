@@ -34,11 +34,20 @@ export interface DevicePrefs {
   encoding: Encoding
   /** How the printer ends a ticket. */
   cutMode: CutMode
+  /** The till's sounds: a beep on a scanned article, a low tone on an unknown code. */
+  sound: boolean
+  /** A number pad on screen in the payment window, for a touch till without a keyboard. */
+  payPad: boolean
+  /** The side menu folded to its icons, to leave the screen to the work. */
+  navRail: boolean
+  /** The till opens on the products sold most often. */
+  tillFrequent: boolean
 }
 
 export const DEFAULT_PREFS: DevicePrefs = {
   printer: 'system', paper: 80, copies: 1, autoPrint: false, drawer: false, drawerPin: 0, baud: 9600,
   usbVendor: null, usbProduct: null, cardRefRequired: false, profile: null, encoding: 'cp850', cutMode: 'partial',
+  sound: true, payPad: false, navRail: false, tillFrequent: false,
 }
 
 const KEYS: Record<keyof DevicePrefs, string> = {
@@ -46,8 +55,14 @@ const KEYS: Record<keyof DevicePrefs, string> = {
   drawer: 'hri.device.drawer', drawerPin: 'hri.device.drawer_pin', baud: 'hri.device.baud',
   usbVendor: 'hri.device.usb_vendor', usbProduct: 'hri.device.usb_product', cardRefRequired: 'hri.device.card_ref',
   profile: 'hri.device.profile', encoding: 'hri.device.encoding', cutMode: 'hri.device.cut',
+  sound: 'hri.device.sound', payPad: 'hri.device.pay_pad', navRail: 'hri.device.nav_rail', tillFrequent: 'hri.device.till_frequent',
 }
 const CHANGED = 'hri-device-prefs'
+
+/** A screen that is touched rather than clicked: the payment window shows its number pad there unless told otherwise. */
+function touchScreen(): boolean {
+  try { return typeof globalThis.matchMedia === 'function' && globalThis.matchMedia('(pointer: coarse)').matches } catch { return false }
+}
 
 function store(): Storage | null {
   try { return globalThis.localStorage ?? null } catch { return null }   // storage can be switched off in the browser
@@ -78,6 +93,10 @@ export function loadPrefs(): DevicePrefs {
     profile: /^[a-z0-9_]{1,24}$/.test(raw('profile') ?? '') ? raw('profile') : null,
     encoding: (['cp850', 'cp858', 'cp1252'] as const).find((e) => e === raw('encoding')) ?? 'cp850',
     cutMode: (['partial', 'full', 'none'] as const).find((e) => e === raw('cutMode')) ?? 'partial',
+    sound: flag('sound', DEFAULT_PREFS.sound),
+    payPad: flag('payPad', touchScreen()),
+    navRail: flag('navRail', DEFAULT_PREFS.navRail),
+    tillFrequent: flag('tillFrequent', DEFAULT_PREFS.tillFrequent),
   }
 }
 

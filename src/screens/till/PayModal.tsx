@@ -2,9 +2,10 @@
 // terminal's slip, cheque, transfer, the rest on the customer's account — and several of these on
 // one ticket. The plain cash sale stays two keys: the dialog opens with the exact amount, Enter saves.
 import { useRef, useState, type ReactNode } from 'react'
-import { Banknote, CreditCard, HandCoins, Landmark, Plus, Send, X } from 'lucide-react'
+import { Banknote, CreditCard, HandCoins, Keyboard, Landmark, Plus, Send, X } from 'lucide-react'
+import { useDevicePrefs } from '../../lib/devices/prefs'
 import { useI18n } from '../../lib/i18n'
-import { Button, Field, Modal, Note, cx } from '../../ui/kit'
+import { Button, Field, Modal, Note, NumPad, cx } from '../../ui/kit'
 import { useKeys } from './keys'
 
 export type Method = 'cash' | 'card' | 'cheque' | 'transfer'
@@ -32,6 +33,21 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
   const [received, setReceived] = useState(() => amountText(total, lang))
   const [reference, setReference] = useState('')
   const [cheque, setCheque] = useState<Cheque>(NO_CHEQUE)
+  // A touch till has no keyboard: the number pad on screen types the amount received. Its first key replaces
+  // the amount proposed, as typing over the selected text does.
+  const [prefs, putPrefs] = useDevicePrefs()
+  const fresh = useRef(true)
+  const propose = (text: string) => { fresh.current = true; setReceived(text) }
+  const padKey = (k: string) => {
+    const dot = lang === 'en' ? '.' : ','
+    setReceived((cur) => {
+      const base = fresh.current ? '' : cur
+      fresh.current = false
+      if (k === '⌫') return base.slice(0, -1)
+      if (k === '.') return base.includes(',') || base.includes('.') ? base : (base === '' ? '0' : base) + dot
+      return (base === '0' ? '' : base) + k
+    })
+  }
 
   const left = r2(total - parts.reduce((sum, p) => sum + p.amount, 0))          // what the earlier payments leave to pay
   const got = Math.max(Number(received.replace(',', '.')) || 0, 0)
@@ -51,14 +67,14 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
   const current = (): Part | null => paid > 0
     ? { method, amount: method === 'cash' ? got : paid, reference: takesRef && reference.trim() ? reference.trim() : undefined, cheque: method === 'cheque' ? cheque : undefined }
     : null
-  const pick = (m: Method) => { setMethod(m); if (m !== 'cash' && got > left) setReceived(amountText(left, lang)) }
+  const pick = (m: Method) => { setMethod(m); if (m !== 'cash' && got > left) propose(amountText(left, lang)) }
   const canSplit = paid > 0 && paid < left && !chequeMissing && !refMissing
   // Keep this payment and ask for the next one, for what is left.
   const split = () => {
     const part = current()
     if (!part || !canSplit) return
     setParts([...parts, { ...part, amount: paid }])
-    setReceived(amountText(r2(left - paid), lang))
+    propose(amountText(r2(left - paid), lang))
     setReference('')
     setCheque(NO_CHEQUE)
     setMethod('cash')
@@ -66,21 +82,22 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
   const dropPart = (i: number) => {
     const next = parts.filter((_, n) => n !== i)
     setParts(next)
-    setReceived(amountText(r2(total - next.reduce((sum, p) => sum + p.amount, 0)), lang))
+    propose(amountText(r2(total - next.reduce((sum, p) => sum + p.amount, 0)), lang))
   }
   const confirm = () => { if (!blocked && !busy) { const last = current(); onPay([...parts, ...(last ? [last] : [])]) } }
 
   useKeys({ Enter: confirm, F1: () => pick('cash'), F2: () => pick('card'), F3: () => pick('cheque'), F4: () => pick('transfer') }, { inside: root })
 
   return (
-    <Modal title={t('pay.title')} sub={customer ? customer.name : t('till.walk_in')} onClose={onClose}
+    <Modal wide={prefs.payPad} title={t('pay.title')} sub={customer ? customer.name : t('till.walk_in')} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button size="lg" arrow busy={busy} disabled={blocked} onClick={confirm}>
           {credit > 0 && paid === 0 && parts.length === 0 ? t('pay.confirm_credit') : t('pay.confirm')}
         </Button>
       </>}>
-      <div ref={root} className="space-y-4">
+      <div ref={root} className={cx(prefs.payPad && 'sm:grid sm:grid-cols-[minmax(0,1fr)_230px] sm:items-start sm:gap-5')}>
+      <div className="space-y-4">
         <div className="rounded-card bg-brand px-4 py-4 text-white">
           <div className="text-[11px] font-bold uppercase tracking-wider text-white/75">{t('pay.to_pay')}</div>
           <div className="num text-[34px] font-extrabold leading-tight tracking-tight">{money(total)}</div>
@@ -107,13 +124,17 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
           ))}
         </div>
         <Field label={t('pay.received')}>
-          <input className="input num text-[22px] font-extrabold" dir="ltr" inputMode="decimal" autoFocus value={received} onFocus={(e) => e.target.select()} onChange={(e) => setReceived(e.target.value)} />
+          <input className="input num text-[22px] font-extrabold" dir="ltr" inputMode="decimal" autoFocus value={received} onFocus={(e) => e.target.select()} onChange={(e) => { fresh.current = false; setReceived(e.target.value) }} />
         </Field>
         <div className="flex flex-wrap gap-2" dir="ltr">
           {method === 'cash' && notes.map((n) => (
-            <button key={n} type="button" onClick={() => setReceived(amountText(n, lang))} className="num rounded-full border border-line px-3 py-1 text-[13px] font-bold text-body hover:border-brand hover:text-brand">{money(n, false)}</button>
+            <button key={n} type="button" onClick={() => propose(amountText(n, lang))} className="num rounded-full border border-line px-3.5 py-1.5 text-[14px] font-bold text-body hover:border-brand hover:text-brand">{money(n, false)}</button>
           ))}
-          {customer && <button type="button" onClick={() => setReceived('0')} className="rounded-full border border-brand-lav bg-brand-tint px-3 py-1 text-[13px] font-bold text-brand"><HandCoins className="me-1 inline h-3.5 w-3.5" />{t('pay.all_credit')}</button>}
+          {customer && <button type="button" onClick={() => propose('0')} className="rounded-full border border-brand-lav bg-brand-tint px-3 py-1.5 text-[13px] font-bold text-brand"><HandCoins className="me-1 inline h-3.5 w-3.5" />{t('pay.all_credit')}</button>}
+          <button type="button" data-testid="pay-pad-toggle" aria-pressed={prefs.payPad} aria-label={t('ux.pad')} title={t('ux.pad')} onClick={() => putPrefs({ payPad: !prefs.payPad })}
+            className={cx('ms-auto hidden rounded-btn border p-1.5 sm:block', prefs.payPad ? 'border-brand bg-brand-tint text-brand' : 'border-line text-mute hover:border-brand hover:text-brand')}>
+            <Keyboard className="h-4 w-4" />
+          </button>
         </div>
         {takesRef && (
           <Field label={t(method === 'card' ? 'pay.reference_card' : 'pay.reference_transfer')} hint={method === 'card' ? t('pay.card_hint') : undefined}>
@@ -128,7 +149,8 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
           </div>
         )}
         <dl className="space-y-1.5 rounded-btn border border-line p-3 text-[14px]">
-          {change > 0 && <div className="flex justify-between font-bold text-ok"><dt>{t('ticket.change')}</dt><dd className="num">{money(change)}</dd></div>}
+          {/* The change, in figures a caissier reads at a glance while counting the notes. */}
+          {change > 0 && <div data-testid="pay-change" className="-m-1.5 flex items-end justify-between gap-3 rounded-[8px] bg-ok-tint px-3 py-2.5 font-extrabold text-ok"><dt className="text-[13px] uppercase tracking-wider">{t('ticket.change')}</dt><dd className="num text-[30px] leading-none tracking-tight">{money(change)}</dd></div>}
           {credit > 0 && <div className="flex justify-between font-bold text-ink"><dt>{t('ticket.on_credit')}</dt><dd className="num">{money(credit)}</dd></div>}
           {credit > 0 && customer && <div className="flex justify-between text-body"><dt>{t('pay.balance_after')}</dt><dd className="num">{money(customer.balance + credit)} / {money(customer.credit_limit)}</dd></div>}
           {change === 0 && credit === 0 && <div className="flex justify-between font-bold text-ok"><dt>{t('pay.exact')}</dt><dd>✓</dd></div>}
@@ -142,6 +164,12 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
         {overCash && <Note tone="warn"><span data-testid="cash-limit">{t('till.cash_limit', { limit: money(CASH_LIMIT_SALE) })}</span></Note>}
         {chequeMissing && <Note tone="warn">{t('pay.cheque_missing')}</Note>}
         {refMissing && <Note tone="warn">{t('pay.reference_missing')}</Note>}
+      </div>
+      {prefs.payPad && (
+        <div data-testid="pay-pad" className="mt-4 hidden sm:mt-0 sm:block">
+          <NumPad dot onKey={padKey} />
+        </div>
+      )}
       </div>
     </Modal>
   )

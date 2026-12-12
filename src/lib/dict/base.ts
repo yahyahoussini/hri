@@ -158,8 +158,6 @@ export const BASE: Record<string, Row> = {
   'till.items.two': ['2 articles', 'سلعتان', '2 items'],
   'till.items.few': ['{n} articles', '{n} سلع', '{n} items'],
   'till.sold': ['Ticket {code} enregistré', 'سُجّلت التذكرة {code}', 'Ticket {code} saved'],
-  'till.sold_credit': ['{amount} inscrits au crédit du client', '{amount} سُجّلت في كريدي الزبون', '{amount} put on the customer’s credit'],
-  'till.sold_change': ['Monnaie à rendre : {amount}', 'الباقي للإرجاع: {amount}', 'Change to give: {amount}'],
   'till.next_customer': ['Client suivant', 'الزبون التالي', 'Next customer'],
   'till.price_changed': ['prix modifié', 'ثمن معدَّل', 'price changed'],
   'till.choose_customer': ['Choisir le client', 'اختيار الزبون', 'Choose the customer'],

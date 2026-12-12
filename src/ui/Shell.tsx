@@ -1,8 +1,9 @@
 // The frame around every screen: navigation that shows only what the signed-in
 // role may open, the shop's name, the language switch and the way out.
 import { useEffect, useState, type ReactNode } from 'react'
-import { BarChart3, Download, Ellipsis, HandCoins, LayoutDashboard, LogOut, Package, Receipt, ReceiptText, Settings, ShieldCheck, ShoppingCart, Truck, Users, Wallet, WifiOff, type LucideIcon } from 'lucide-react'
+import { BarChart3, Download, Ellipsis, HandCoins, LayoutDashboard, LogOut, Package, PanelLeftClose, PanelLeftOpen, Receipt, ReceiptText, Settings, ShieldCheck, ShoppingCart, Truck, Users, Wallet, WifiOff, type LucideIcon } from 'lucide-react'
 import { rpc } from '../lib/api'
+import { useDevicePrefs } from '../lib/devices/prefs'
 import { useI18n } from '../lib/i18n'
 import { daysLeft } from '../lib/licence'
 import { recall } from '../lib/local/vault'
@@ -67,31 +68,44 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
   const items = NAV.filter((n) => s.can(n.perm))
   const roleTone = s.m.role === 'owner' ? 'brand' : s.m.role === 'gerant' ? 'ok' : 'neutral'
   const [more, setMore] = useState(false)   // the phone's "More" list, for the screens past the fifth
+  // The side menu folds to its icons on this computer, to leave the width to the till or to a wide table.
+  const [prefs, putPrefs] = useDevicePrefs()
+  const rail = prefs.navRail
+  const initials = s.name.split(' ').map((w) => w[0]).slice(0, 2).join('')
   const phone = [...items].sort((a, b) => phoneRank(a) - phoneRank(b))
   const rest = phone.slice(5)
 
   return (
     <div className="min-h-screen lg:flex">
       {/* Side navigation (desktop and tablet) */}
-      <aside className="no-print sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-e border-line bg-white/85 backdrop-blur lg:flex">
-        <div className="px-5 pb-3 pt-5"><Wordmark small /></div>
-        <div className="mx-3 mb-3 rounded-btn border border-line bg-panel/60 px-3 py-2.5">
-          <div className="truncate text-[14px] font-bold text-ink">{s.m.org_name}</div>
-          <div className="truncate text-[12px] text-body">{s.m.city}{s.register ? ` · ${s.register.name}` : ''}</div>
+      <aside data-rail={rail ? '' : undefined} className={cx('no-print sticky top-0 hidden h-screen shrink-0 flex-col border-e border-line bg-white/85 backdrop-blur lg:flex', rail ? 'w-[68px]' : 'w-[248px]')}>
+        <div className={cx('flex items-center pb-3 pt-5', rail ? 'justify-center px-2' : 'justify-between gap-2 ps-5 pe-3')}>
+          {!rail && <Wordmark small />}
+          <button type="button" data-testid="nav-fold" aria-pressed={rail} aria-label={t(rail ? 'ux.menu_open' : 'ux.menu_fold')} title={t(rail ? 'ux.menu_open' : 'ux.menu_fold')}
+            onClick={() => putPrefs({ navRail: !rail })} className="rounded-btn p-2 text-body hover:bg-panel hover:text-ink">
+            {rail ? <PanelLeftOpen className="h-[18px] w-[18px] rtl:rotate-180" /> : <PanelLeftClose className="h-[18px] w-[18px] rtl:rotate-180" />}
+          </button>
         </div>
-        <nav className="thin-scroll flex-1 overflow-y-auto overscroll-contain px-3 pb-2">
-          {NAV_GROUPS.map((g) => {
+        {!rail && (
+          <div className="mx-3 mb-3 rounded-btn border border-line bg-panel/60 px-3 py-2.5">
+            <div className="truncate text-[14px] font-bold text-ink">{s.m.org_name}</div>
+            <div className="truncate text-[12px] text-body">{s.m.city}{s.register ? ` · ${s.register.name}` : ''}</div>
+          </div>
+        )}
+        <nav className={cx('thin-scroll flex-1 overflow-y-auto overscroll-contain pb-2', rail ? 'px-2' : 'px-3')}>
+          {NAV_GROUPS.map((g, gi) => {
             const list = items.filter((n) => n.group === g)
             if (list.length === 0) return null
             return (
               <div key={g} className="mb-1.5">
-                <div className="px-3 pb-0.5 pt-1.5 text-[10.5px] font-extrabold uppercase tracking-[.09em] text-mute">{t(`nav.group.${g}`)}</div>
+                {rail ? (gi > 0 && <div className="mx-2 my-1.5 border-t border-line" aria-hidden />)
+                  : <div className="px-3 pb-0.5 pt-1.5 text-[10.5px] font-extrabold uppercase tracking-[.09em] text-mute">{t(`nav.group.${g}`)}</div>}
                 <div className="space-y-0.5">
                   {list.map((n) => (
-                    <button key={n.id} type="button" onClick={() => go(n.id)}
-                      className={cx('flex w-full items-center gap-3 rounded-btn px-3 py-2 text-start text-[14px] font-bold transition',
+                    <button key={n.id} type="button" onClick={() => go(n.id)} title={rail ? t(`nav.${n.id}`) : undefined} aria-label={rail ? t(`nav.${n.id}`) : undefined} aria-current={route === n.id ? 'page' : undefined}
+                      className={cx('flex w-full items-center rounded-btn text-start text-[14px] font-bold transition', rail ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2',
                         route === n.id ? 'bg-brand text-white shadow-[0_8px_18px_-10px_rgba(26,27,191,.8)]' : 'text-body hover:bg-brand-tint hover:text-brand')}>
-                      <n.icon className="h-[18px] w-[18px] shrink-0" />{t(`nav.${n.id}`)}
+                      <n.icon className={cx('shrink-0', rail ? 'h-5 w-5' : 'h-[18px] w-[18px]')} />{!rail && t(`nav.${n.id}`)}
                     </button>
                   ))}
                 </div>
@@ -99,24 +113,32 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
             )
           })}
         </nav>
-        <div className="space-y-3 border-t border-line p-3">
-          <NetAndInstall />
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[13px] font-extrabold text-brand">
-              {s.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}
+        {rail ? (
+          <div className="flex flex-col items-center gap-2 border-t border-line p-2">
+            {!rt.online && <WifiOff className="h-4 w-4 text-warn" aria-label={t('local.offline')} />}
+            <div title={`${s.name} · ${t(`role.${s.m.role}`)}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[13px] font-extrabold text-brand">{initials}</div>
+            <button type="button" onClick={s.signOut} aria-label={leave} title={leave} className="rounded-btn p-2 text-body hover:bg-panel hover:text-ink"><LogOut className="h-4 w-4 rtl:rotate-180" /></button>
+          </div>
+        ) : (
+          <div className="space-y-3 border-t border-line p-3">
+            <NetAndInstall />
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[13px] font-extrabold text-brand">
+                {initials}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13.5px] font-bold text-ink">{s.name}</div>
+                <Badge tone={roleTone}>{t(`role.${s.m.role}`)}</Badge>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[13.5px] font-bold text-ink">{s.name}</div>
-              <Badge tone={roleTone}>{t(`role.${s.m.role}`)}</Badge>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <LangSwitch />
+              <button type="button" onClick={s.signOut} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-btn px-2 py-1.5 text-[12.5px] font-bold text-body hover:bg-panel hover:text-ink">
+                <LogOut className="h-4 w-4 rtl:rotate-180" />{leave}
+              </button>
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <LangSwitch />
-            <button type="button" onClick={s.signOut} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-btn px-2 py-1.5 text-[12.5px] font-bold text-body hover:bg-panel hover:text-ink">
-              <LogOut className="h-4 w-4 rtl:rotate-180" />{leave}
-            </button>
-          </div>
-        </div>
+        )}
       </aside>
 
       <div className="min-w-0 flex-1">

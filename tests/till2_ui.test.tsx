@@ -336,6 +336,8 @@ describe('a price level per line', () => {
     await open('till')
     tap('Sucre pain 2 kg')
     tap('Huile de table 1 L')
+    expect(levelBox(0)).toBeNull()                                         // a line not in hand stays short: no level box
+    fireEvent.click(ticketLines()[0])                                      // the sugar comes in hand and opens
     expect(levelBox(0)!.value).toBe('detail')
     fireEvent.change(levelBox(0)!, { target: { value: 'gros' } })
     expect(lineText()[0]).toContain('13,00')                               // gros price of the sugar

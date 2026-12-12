@@ -2,7 +2,7 @@
 // Profit is the owner's alone; the database leaves it out for everyone else.
 // "À faire aujourd'hui" lists what waits for the reader, each line opening its screen.
 import { useState } from 'react'
-import { ArrowRight, ClipboardList, Landmark, Lock, PackageX, Store } from 'lucide-react'
+import { ArrowRight, BarChart3, ClipboardList, HandCoins, Landmark, Lock, Package, PackageX, ReceiptText, ShieldCheck, ShoppingCart, Store, Truck, type LucideIcon } from 'lucide-react'
 import { rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
@@ -23,12 +23,46 @@ export default function Dashboard() {
   const methods = Object.entries((d.today_by_method ?? {}) as Record<string, number>).filter(([, v]) => Number(v) > 0)
   const paidSum = methods.reduce((n, [, v]) => n + Number(v), 0) + Number(d.today.credit_given)
   const go = (id: string) => s.go(id)
+  // What an owner or a gérant does most, one tap from the first screen; each shows only to those who may open it.
+  const quick: Array<{ id: string; icon: LucideIcon; label: string; perm: string; main?: boolean }> = [
+    { id: 'till', icon: ShoppingCart, label: t('ux.q_sale'), perm: 'sales.create', main: true },
+    { id: 'purchases', icon: Truck, label: t('ux.q_receive'), perm: 'purchases.manage' },
+    { id: 'customers', icon: HandCoins, label: t('ux.q_collect'), perm: 'customers.view' },
+    { id: 'stock', icon: Package, label: t('ux.q_product'), perm: 'catalog.view' },
+    { id: 'charges', icon: ReceiptText, label: t('ux.q_charge'), perm: 'expenses.manage' },
+    { id: 'reports', icon: BarChart3, label: t('ux.q_reports'), perm: 'reports.periods' },
+    { id: 'team', icon: ShieldCheck, label: t('ux.q_team'), perm: 'team.manage_cashiers' },
+  ].filter((q) => s.can(q.perm))
+  // Yesterday's whole day beside today's sales so far: a bar, never a rise or a fall judged before closing time.
+  const dayList = (d.days ?? []) as Array<{ total: number }>
+  const yesterday = dayList.length >= 2 ? Number(dayList[dayList.length - 2].total) : 0
+  const pct = yesterday > 0 ? Math.round((Number(d.today.sales_total) / yesterday) * 100) : null
   return (
     <div>
       <PageHead kicker={today} title={t('dash.hello', { name: s.name.split(' ')[0] })} sub={t('dash.sub', { shop: s.m.org_name })} />
 
+      {quick.length > 1 && (
+        <div data-testid="dash-quick" aria-label={t('ux.quick')} className="no-scrollbar -mt-1 mb-4 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain pb-1">
+          {quick.map((q) => (
+            <button key={q.id} type="button" data-quick={q.id} onClick={() => go(q.id)}
+              className={cx('inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-btn border px-3.5 py-2 text-[13.5px] font-bold transition',
+                q.main ? 'border-brand bg-brand text-white hover:bg-brand-dark' : 'border-line bg-white text-ink shadow-card hover:border-brand hover:text-brand')}>
+              <q.icon className="h-4 w-4 shrink-0" />{q.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat tone="brand" label={t('dash.sales_today')} value={money(d.today.sales_total)} sub={t('dash.tickets_avg', { n: d.today.tickets, avg: money(d.today.avg_basket) })} />
+        <Stat tone="brand" label={t('dash.sales_today')} value={money(d.today.sales_total)} sub={<>
+          {t('dash.tickets_avg', { n: d.today.tickets, avg: money(d.today.avg_basket) })}
+          {pct !== null && (
+            <span data-testid="dash-yesterday" className="mt-2 block">
+              <span className="flex items-baseline justify-between gap-2 text-[12px]"><span>{t('ux.yesterday', { amount: money(yesterday) })}</span><b className="num">{t('ux.vs_yesterday', { pct })}</b></span>
+              <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-white/25" dir="ltr" aria-hidden><i className="block h-full rounded-full bg-white" style={{ width: `${Math.min(pct, 100)}%` }} /></span>
+            </span>
+          )}
+        </>} />
         <Stat label={t('dash.credit_today')} value={money(d.today.credit_given)} sub={t('dash.collected_today', { amount: money(d.today_debt_collected) })} />
         <Stat label={t('dash.owed_total')} value={money(d.debts.total)} sub={t('dash.owed_sub', { n: d.debts.customers, over: d.debts.over_limit })} />
         {d.can_see_profit

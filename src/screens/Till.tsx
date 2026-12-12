@@ -6,18 +6,19 @@
 // for its address bar whatever the page asks.)
 // The till never decides a price or a right on its own; the back end does.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownLeft, ChevronUp, FileText, Inbox, Lock, Minus, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Trash2, Undo2, UserRound, Wallet, X } from 'lucide-react'
+import { ArrowDownLeft, Check, ChevronUp, FileText, Inbox, Lock, Maximize2, Minimize2, Minus, Package, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Star, Trash2, Undo2, UserRound, Volume2, VolumeX, Wallet, X } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
 import { kickDrawer, printTicket, printsDirectly } from '../lib/devices/print'
 import { useDevicePrefs } from '../lib/devices/prefs'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import { cleanCode, useScanner } from '../lib/scanner'
+import { beep } from '../lib/sound'
 import { readScaleLabel } from '../lib/barcode'
 import type { CatalogProduct, Level } from '../lib/types'
 import { useApproval } from '../ui/Approval'
-import { TicketView } from '../ui/Ticket'
-import { Badge, Button, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, WindowCard, cx, useAction, useLoad, useToast } from '../ui/kit'
+import { TicketView, cashReceived } from '../ui/Ticket'
+import { Badge, Button, Empty, Field, Kicker, Modal, Note, Refused, Seg, Spinner, WindowCard, cx, useAction, useLoad, useToast } from '../ui/kit'
 import { CATEGORIES, Chips, PrintCopy } from './charges/shared'
 import { TicketModal } from './Tickets'
 import { HeldList, HoldDialog, WeightDialog } from './till/Dialogs'
@@ -89,9 +90,12 @@ function Selling() {
   const approve = useApproval()
   const toast = useToast()
   const { busy, run } = useAction()
-  const [prefs] = useDevicePrefs()
+  const [prefs, putPrefs] = useDevicePrefs()
   const words = usePaperWords()
   const catalog = useLoad(() => rpc('pos_catalog', { p_org: s.org, p_register: reg.id }), [s.org, reg.id])
+  // The products sold most often here ("Fréquents"); a till that cannot read them simply shows no such chip.
+  const top = useLoad(() => rpc<string[]>('pos_top', { p_org: s.org, p_register: reg.id }).catch(() => [] as string[]), [s.org, reg.id])
+  const [frequent, setFrequent] = useState(prefs.tillFrequent)
   const held = useLoad(() => rpc('list_held_tickets', { p_org: s.org, p_register: reg.id }), [s.org, reg.id])
   const [search, setSearch] = useState('')
   const [family, setFamily] = useState<string | null>(null)
@@ -112,6 +116,9 @@ function Selling() {
   const [miscFor, setMiscFor] = useState<{ code: string | null } | null>(null)
   const [creating, setCreating] = useState<string | null>(null)
   const [receipt, setReceipt] = useState<any | null>(null)
+  // The last sale stays in sight on the empty ticket (its change, a reprint) until the next article.
+  const [lastSale, setLastSale] = useState<any | null>(null)
+  const [full, setFull] = useState(false)
   const [paper, setPaper] = useState<{ id: string; mode: 'invoice' | 'return' } | null>(null)
   const saleId = useRef(newId())
   const holdId = useRef(newId())
@@ -129,6 +136,12 @@ function Selling() {
   const disc = Math.min(Math.max(Number(discount) || 0, 0), subtotal)
   const total = r2(subtotal - disc)
   const count = lines.reduce((n, l) => n + (byWeight(l) ? 1 : l.qty), 0)
+  // How much of each product the ticket already holds, shown on its tile.
+  const inTicket = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const l of lines) if (l.product) m.set(l.product.id, r2((m.get(l.product.id) ?? 0) + l.qty * (byWeight(l) ? 1 : l.pack?.units ?? 1)))
+    return m
+  }, [lines])
   // The purchase cost of one line's unit (a pack costs its units), known only to those allowed to see costs.
   const seeCost = s.can('cost.view')
   const costOf = (l: Line): number | null => {
@@ -217,11 +230,20 @@ function Selling() {
   }, [key, sessionId, lines, customer, discount, note])
   const takeOffer = () => { if (offer && lines.length === 0) { restore(offer); writeDraft(key + ':old', null); setOffer(null) } }
   const dropOffer = () => { writeDraft(key + ':old', null); setOffer(null) }
+  const topIds: string[] = Array.isArray(top.data) ? top.data : []
+  const hasTop = topIds.length >= 4
+  const onTop = frequent && hasTop && !family
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
+    // "Fréquents" narrows the tiles, never the search: a name typed is looked for among every product.
+    if (onTop && !q) {
+      const byId = new Map(products.map((p) => [p.id, p]))
+      return topIds.flatMap((id) => { const p = byId.get(id); return p ? [p] : [] })
+    }
     return products.filter((p) => (!family || p.family_id === family) && (!q || p.name.toLowerCase().includes(q) || (p.name_ar ?? '').includes(q)
       || (p.sku ?? '').toLowerCase().includes(q) || p.barcodes.includes(q) || p.packagings.some((k) => k.barcodes.includes(q))))
-  }, [products, search, family])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, search, family, onTop, top.data])
 
   const addQty = (product: CatalogProduct, pack: Pack | null, amount: number) => {
     const key = lineKey(product, pack, null)
@@ -304,8 +326,9 @@ function Selling() {
     if (!code || !catalog.data) return
     if (receipt) setReceipt(null)                          // the next customer's first article closes the last ticket
     const hit = byCode(code)
-    if (hit) { add(hit.product, hit.pack); return }
-    if (byScale(code)) return
+    if (hit) { beep('ok', prefs.sound); add(hit.product, hit.pack); return }
+    if (byScale(code)) { beep('ok', prefs.sound); return }
+    beep('bad', prefs.sound)
     setUnknown(code)
   }
   const anyDialog = modal !== null || weighing !== null || unknown !== null || paper !== null || miscFor !== null || creating !== null
@@ -388,6 +411,14 @@ function Selling() {
     if (el.parentElement?.parentElement) ro?.observe(el.parentElement.parentElement)
     return () => { window.removeEventListener('resize', set); ro?.disconnect() }
   }, [])
+  // The whole screen for the till (what F11 does), where the browser allows it.
+  const canFull = typeof document !== 'undefined' && !!document.fullscreenEnabled
+  useEffect(() => {
+    const on = () => setFull(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+  const toggleFull = () => { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) }
   useKeys({
     F2: () => searchRef.current?.focus(),
     F4: () => setModal('customer'),
@@ -420,6 +451,8 @@ function Selling() {
     } }))
     setModal(null)
     setReceipt(sale)
+    setLastSale(sale)
+    beep('done', prefs.sound)
     const sold = lines.flatMap((l) => (l.product ? [l.product.id] : []))
     clear()
     refresh(sold).catch(() => {})
@@ -468,17 +501,29 @@ function Selling() {
 
   return (
     <div ref={fitRef} data-testid="till-fit" className="lg:-mb-6 lg:flex lg:h-[var(--till-h)] lg:min-h-[480px] lg:flex-col">
-      <PageHead
-        kicker={`${reg.name} · ${t('till.open_since', { time: time(sess.opened_at) })}`}
-        title={t('nav.till')}
-        actions={<>
+      {/* One row: the selling area below keeps the height. */}
+      <div data-testid="till-head" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="text-[24px] font-extrabold leading-none tracking-tight text-ink">{t('nav.till')}</h1>
+        <Kicker>{`${reg.name} · ${t('till.open_since', { time: time(sess.opened_at) })}`}</Kicker>
+        <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
           <DeviceStatus />
+          <button type="button" data-testid="till-sound" aria-pressed={prefs.sound} aria-label={t(prefs.sound ? 'ux.sound_on' : 'ux.sound_off')} title={t(prefs.sound ? 'ux.sound_on' : 'ux.sound_off')}
+            onClick={() => { putPrefs({ sound: !prefs.sound }); beep('ok', !prefs.sound) }}
+            className={cx('rounded-btn p-2 hover:bg-panel', prefs.sound ? 'text-brand' : 'text-mute')}>
+            {prefs.sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          </button>
+          {canFull && (
+            <button type="button" aria-pressed={full} aria-label={t(full ? 'ux.full_leave' : 'ux.full')} title={t(full ? 'ux.full_leave' : 'ux.full')} onClick={toggleFull}
+              className="hidden rounded-btn p-2 text-body hover:bg-panel lg:block">
+              {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+          )}
           <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Undo2 className="h-4 w-4" />} onClick={() => setModal('return')}>{t('till.return')}<Keycap k="F8" /></Button>
           {drawerHere && <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Inbox className="h-4 w-4" />} busy={busy} onClick={openDrawer}>{t('till.open_drawer')}</Button>}
           <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<ArrowDownLeft className="h-4 w-4" />} onClick={() => setModal('cash')}>{t('till.cash_move')}</Button>
           <Button variant="secondary" size="sm" className="whitespace-nowrap" icon={<Lock className="h-4 w-4" />} onClick={() => setModal('close')}>{t('till.close')}</Button>
-        </>}
-      />
+        </div>
+      </div>
       <div className={cx('grid grid-cols-[minmax(0,1fr)] gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_420px]', lines.length > 0 && 'pb-36 lg:pb-0')}>
         {/* Products */}
         <div className="min-w-0 lg:flex lg:min-h-0 lg:flex-col">
@@ -500,32 +545,48 @@ function Selling() {
                 <Plus className="h-3.5 w-3.5" />{t('till.misc')}
               </button>
             )}
-            <FamilyChip active={!family} onClick={() => setFamily(null)}>{t('common.all')}</FamilyChip>
+            {hasTop && (
+              <FamilyChip active={onTop} onClick={() => { setFrequent(true); setFamily(null); putPrefs({ tillFrequent: true }) }}>
+                <span data-testid="till-frequent" className="inline-flex items-center gap-1"><Star className="h-3.5 w-3.5" />{t('ux.frequent')}</span>
+              </FamilyChip>
+            )}
+            <FamilyChip active={!family && !onTop} onClick={() => { setFamily(null); setFrequent(false); putPrefs({ tillFrequent: false }) }}>{t('common.all')}</FamilyChip>
             {families.map((f) => <FamilyChip key={f.id} active={family === f.id} onClick={() => setFamily(f.id)}>{nm(f)}</FamilyChip>)}
           </div>
           <div data-testid="till-tiles" className="thin-scroll lg:-mx-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-1 lg:pb-2">
           {catalog.loading && !catalog.data ? <Spinner /> : shown.length === 0 ? <Empty icon={<Search className="h-5 w-5" />} title={t('till.nothing_found')} /> : (
-            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+            <div className="mt-3 grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
               {shown.slice(0, pages * TILE_PAGE).map((p) => {
                 const out = p.stock !== null && p.stock <= 0
                 const low = p.stock !== null && p.stock > 0 && p.stock <= p.min_stock
+                const have = inTicket.get(p.id) ?? 0
                 return (
-                  <div key={p.id} className="group flex flex-col rounded-card border border-line bg-white p-3 text-start shadow-card transition hover:border-brand">
+                  <div key={p.id} className={cx('group relative flex flex-col rounded-card border bg-white p-2.5 text-start shadow-card transition hover:border-brand', have > 0 ? 'border-brand' : 'border-line')}>
                     <button type="button" data-tile="" className="flex-1 text-start" onClick={(e) => { add(p); e.currentTarget.blur() }}>
-                      <div className="line-clamp-2 min-h-[38px] text-[14px] font-bold leading-snug text-ink">{nm(p)}</div>
-                      <div className="num mt-1.5 text-[18px] font-extrabold tracking-tight text-brand">{money(p.prices[level], false)}
-                        {' '}<span className="ms-1 text-[11px] font-bold text-mute">{lang === 'ar' ? 'درهم' : 'DH'}{p.sold_by_weight ? ` / ${t('unit.kg')}` : ''}</span>
+                      <div className={cx('line-clamp-2 min-h-[36px] text-[13.5px] font-bold leading-[18px]', out ? 'text-body' : 'text-ink')}>{nm(p)}</div>
+                      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                        <span className="num text-[17px] font-extrabold tracking-tight text-brand">{money(p.prices[level], false)}
+                          {' '}<span className="text-[10.5px] font-bold text-mute">{lang === 'ar' ? 'درهم' : 'DH'}{p.sold_by_weight ? ` / ${t('unit.kg')}` : ''}</span>
+                        </span>
+                        {/* What is left on the shelf: the word when there is none, the number otherwise (orange when low). */}
+                        {p.stock !== null && (out
+                          ? <span data-stock="out" className="rounded-full bg-bad-tint px-1.5 py-px text-[11px] font-bold text-bad">{t('stock.out')}</span>
+                          : <span data-stock={low ? 'low' : 'ok'} title={`${t('stock.short')} ${qty(p.stock)}`} className={cx('num inline-flex items-center gap-1 text-[11.5px] font-bold', low ? 'rounded-full bg-warn-tint px-1.5 py-px text-warn' : 'text-mute')}>
+                              <Package className="h-3 w-3" aria-hidden /><span className="sr-only">{t('stock.short')} </span>{qty(p.stock)}
+                            </span>)}
                       </div>
                     </button>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      {p.stock !== null && <Badge tone={out ? 'bad' : low ? 'warn' : 'neutral'}>{out ? t('stock.out') : `${t('stock.short')} ${qty(p.stock)}`}</Badge>}
-                      {p.packagings.map((k) => (
-                        <button key={k.id} type="button" onClick={() => add(p, k)} title={money(k.prices[level])}
-                          className="rounded-full border border-brand-lav bg-brand-tint px-2 py-0.5 text-[11.5px] font-bold text-brand hover:bg-brand hover:text-white">
-                          + {nm(k)}
-                        </button>
-                      ))}
-                    </div>
+                    {p.packagings.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        {p.packagings.map((k) => (
+                          <button key={k.id} type="button" onClick={() => add(p, k)} title={money(k.prices[level])}
+                            className="rounded-full border border-brand-lav bg-brand-tint px-2 py-0.5 text-[11.5px] font-bold text-brand hover:bg-brand hover:text-white">
+                            + {nm(k)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {have > 0 && <span data-have="" className="num pointer-events-none absolute -top-2 end-2 rounded-full bg-brand px-1.5 py-px text-[11.5px] font-extrabold text-white shadow-card" dir="ltr">× {qty(have)}</span>}
                   </div>
                 )
               })}
@@ -574,51 +635,61 @@ function Selling() {
                 {qk.times !== null && qk.typed === '' && <button type="button" onClick={() => qk.setTimes(null)} className="rounded-btn p-1 hover:bg-white/60" aria-label={t('common.cancel')}><X className="h-4 w-4" /></button>}
               </div>
             )}
-            {lines.length === 0 ? <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto"><Empty icon={<ShoppingCart className="h-5 w-5" />} title={t('till.ticket_empty')} sub={t('till.ticket_empty_sub')} /></div> : (
+            {lines.length === 0 ? (
+              <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+                {lastSale && !receipt && (
+                  <LastSale sale={lastSale} onSee={() => setReceipt(lastSale)} onPrint={() => printTicket(lastSale, words, prefs).catch(deviceFault)} />
+                )}
+                <Empty icon={<ShoppingCart className="h-5 w-5" />} title={t('till.ticket_empty')} sub={t('till.ticket_empty_sub')} />
+              </div>
+            ) : (
               <ul ref={linesRef} data-testid="till-lines" className="thin-scroll relative max-h-[46vh] divide-y divide-line overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1">
                 {lines.map((l) => {
                   const weight = byWeight(l)
                   const step = weight ? 0.5 : 1
+                  // The line in hand opens with its − and +, its price and its level; the others stay on one
+                  // short row (quantity, name, total), so a long ticket shows twice as many lines. The same
+                  // elements serve both: only their places change, and a box being typed in keeps its cursor.
+                  const on = l.key === selected
+                  const c = costOf(l)
+                  const label = l.misc ? miscShown(l.misc.name, t('till.misc')) : `${nm(l.product!)}${l.pack ? ` · ${nm(l.pack)}` : ''}`
                   return (
-                    <li key={l.key} data-line={l.key} aria-selected={l.key === selected} className={cx('px-4 py-2', l.key === selected && 'bg-brand-tint/40 shadow-[inset_3px_0_0_var(--tw-shadow-color)] shadow-brand')} onClick={() => setSelected(l.key)}>
-                      <div className="flex items-baseline gap-2">
-                        <div className="min-w-0 flex-1 truncate text-[14px] font-bold text-ink">
-                            {l.misc ? miscShown(l.misc.name, t('till.misc')) : `${nm(l.product!)}${l.pack ? ` · ${nm(l.pack)}` : ''}`}
-                            {l.misc && <span className="ms-1.5 rounded-full bg-warn-tint px-1.5 py-px text-[10.5px] font-bold text-warn">{t('till.misc_badge')}</span>}
-                          </div>
-                        <div className="num text-[15px] font-extrabold text-ink">{money(r2(l.qty * priceOf(l)), false)}</div>
+                    <li key={l.key} data-line={l.key} data-open={on ? '' : undefined} aria-selected={on} onClick={() => setSelected(l.key)}
+                      className={cx('grid cursor-pointer items-center gap-x-2 px-4',
+                        on ? 'grid-cols-[minmax(0,1fr)_auto] gap-y-1 bg-brand-tint/40 py-2 shadow-[inset_3px_0_0_var(--tw-shadow-color)] shadow-brand'
+                          : 'grid-cols-[auto_minmax(0,1fr)_auto] py-1.5 hover:bg-panel/60')}>
+                      <div title={label} className={cx('min-w-0 truncate font-bold text-ink', on ? 'col-start-1 row-start-1 text-[14px]' : 'col-start-2 row-start-1 text-[13.5px] leading-tight')}>
+                        {label}
+                        {l.misc && <span className="ms-1.5 rounded-full bg-warn-tint px-1.5 py-px text-[10.5px] font-bold text-warn">{t('till.misc_badge')}</span>}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                          {l.misc ? <div className="num mt-0.5 text-[12.5px] text-body">{money(l.misc.price, false)}</div>
-                            : <div className="flex flex-wrap items-center gap-2">
-                                <PriceEdit value={priceOf(l)} list={listPrice(l)} onChange={(v) => setLines((cur) => cur.map((x) => x.key === l.key ? { ...x, price: v } : x))} />
-                                {canLevel ? (
-                                  <select aria-label={t('till.line_level')} value={levelOf(l)} onClick={(e) => e.stopPropagation()} onChange={(e) => setLineLevel(l.key, e.target.value as Level)}
-                                    className={cx('mt-0.5 h-7 rounded-[7px] border px-1.5 text-[12px] font-bold outline-none', l.level ? 'border-brand bg-brand-tint text-brand' : 'border-line bg-white text-body')}>
-                                    {(['detail', 'demi_gros', 'gros'] as Level[]).map((v) => <option key={v} value={v}>{t(`level.${v}`)}</option>)}
-                                  </select>
-                                ) : l.level ? <span className="mt-0.5"><Badge tone="brand">{t(`level.${l.level}`)}</Badge></span> : null}
-                              </div>}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1.5" dir="ltr">
-                        <button type="button" onClick={() => setQty(l.key, r2(l.qty - step))} className="flex h-10 w-10 items-center lg:h-9 lg:w-9 justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Minus className="h-4 w-4" /></button>
-                        <input data-qty="" aria-label={t('till.qty')} className="num h-10 w-20 rounded-btn lg:h-9 lg:w-16 border border-line text-center text-[17px] font-extrabold outline-none focus:border-brand" inputMode="decimal" value={String(l.qty)}
+                      <div className={cx('num font-extrabold text-ink', on ? 'col-start-2 row-start-1 text-end text-[15px]' : 'col-start-3 row-span-2 row-start-1 self-center text-[14.5px]')}>{money(r2(l.qty * priceOf(l)), false)}</div>
+                      <div className={cx('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1', on ? 'col-start-1 row-start-2' : 'col-start-2 row-start-2')}>
+                        {l.misc ? <span className="num text-[12.5px] text-body">{money(l.misc.price, false)}</span>
+                          : <PriceEdit value={priceOf(l)} list={listPrice(l)} onChange={(v) => setLines((cur) => cur.map((x) => x.key === l.key ? { ...x, price: v } : x))} />}
+                        {!l.misc && (on && canLevel ? (
+                          <select aria-label={t('till.line_level')} value={levelOf(l)} onClick={(e) => e.stopPropagation()} onChange={(e) => setLineLevel(l.key, e.target.value as Level)}
+                            className={cx('mt-0.5 h-7 rounded-[7px] border px-1.5 text-[12px] font-bold outline-none', l.level ? 'border-brand bg-brand-tint text-brand' : 'border-line bg-white text-body')}>
+                            {(['detail', 'demi_gros', 'gros'] as Level[]).map((v) => <option key={v} value={v}>{t(`level.${v}`)}</option>)}
+                          </select>
+                        ) : l.level ? <span className="mt-0.5"><Badge tone="brand">{t(`level.${l.level}`)}</Badge></span> : null)}
+                        {c !== null && priceOf(l) < c && <Badge tone="bad">{t('till.below_cost', { cost: money(c) })}</Badge>}
+                      </div>
+                      <div dir="ltr" className={cx('flex shrink-0 items-center', on ? 'col-start-2 row-start-2 gap-1.5' : 'col-start-1 row-span-2 row-start-1 gap-1 self-center')}>
+                        {on && <button key="minus" type="button" aria-label="−" onClick={() => setQty(l.key, r2(l.qty - step))} className="flex h-10 w-10 items-center justify-center rounded-btn border border-line bg-white hover:border-brand hover:text-brand lg:h-9 lg:w-9"><Minus className="h-4 w-4" /></button>}
+                        <input key="qty" data-qty="" aria-label={t('till.qty')} inputMode="decimal" value={String(l.qty)}
+                          className={cx('num rounded-btn border border-line bg-white text-center font-extrabold outline-none focus:border-brand', on ? 'h-10 w-20 text-[17px] lg:h-9 lg:w-16' : 'h-8 w-12 text-[14px]', !on && String(l.qty).length > 4 && 'w-14')}
                           onChange={(e) => { const v = Number(e.target.value.replace(',', '.')); if (!Number.isNaN(v)) setQty(l.key, weight || l.misc ? Math.round(v * 1000) / 1000 : Math.floor(v)) }} />
-                        <button type="button" onClick={() => setQty(l.key, r2(l.qty + step))} className="flex h-10 w-10 items-center lg:h-9 lg:w-9 justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Plus className="h-4 w-4" /></button>
-                        {weight && <span className="text-[12px] font-bold text-mute">{t('unit.kg')}</span>}
-                        <button type="button" onClick={() => setQty(l.key, 0)} className="rounded-btn p-1.5 text-mute hover:bg-bad-tint hover:text-bad" aria-label={t('common.remove')}><X className="h-4 w-4" /></button>
+                        {on && <button key="plus" type="button" aria-label="+" onClick={() => setQty(l.key, r2(l.qty + step))} className="flex h-10 w-10 items-center justify-center rounded-btn border border-line bg-white hover:border-brand hover:text-brand lg:h-9 lg:w-9"><Plus className="h-4 w-4" /></button>}
+                        {weight && <span key="kg" className="text-[11.5px] font-bold text-mute">{t('unit.kg')}</span>}
+                        {on && <button key="x" type="button" onClick={(e) => { e.stopPropagation(); setQty(l.key, 0) }} className="rounded-btn p-1.5 text-mute hover:bg-bad-tint hover:text-bad" aria-label={t('common.remove')}><X className="h-4 w-4" /></button>}
                       </div>
-                      </div>
-                      {(() => { const c = costOf(l); return c !== null && priceOf(l) < c && (
-                            <div className="mt-1"><Badge tone="bad">{t('till.below_cost', { cost: money(c) })}</Badge></div>
-                          ) })()}
                     </li>
                   )
                 })}
               </ul>
             )}
-            {lines.length > 1 && <div className="hidden px-4 pb-2 pt-1 text-[11.5px] text-mute lg:block">{t('till.keys_hint')}</div>}
+            {/* The keys are recalled while the ticket is short; a long one keeps the room for its lines. */}
+            {lines.length > 1 && lines.length < 6 && <div className="hidden px-4 pb-2 pt-1 text-[11.5px] text-mute lg:block">{t('till.keys_hint')}</div>}
 
             <div className="shrink-0 space-y-2 border-t border-line bg-panel/50 px-4 py-3">
               <div className="flex items-center justify-between gap-3 text-[13.5px] text-body">
@@ -635,9 +706,12 @@ function Selling() {
                 <button type="button" onClick={() => setNoteOpen(true)} className="text-[12.5px] font-bold text-body underline decoration-dotted underline-offset-2 hover:text-brand">{t('till.add_note')}</button>
               )}
               {discNeedsCode && <Note tone="warn">{t('till.discount_needs_code', { max: maxPct })}</Note>}
-              <div className="flex items-baseline justify-between">
-                <span className="text-[14px] font-bold text-ink">{t('ticket.total')}</span>
-                <span className="num text-[30px] font-extrabold leading-none tracking-tight text-ink">{money(total)}</span>
+              <div className="flex items-end justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-bold text-ink">{t('ticket.total')}</span>
+                  {lines.length > 0 && <span data-testid="till-count" className="block truncate text-[12px] text-body">{t('till.bar_lines', { n: lines.length })} · {t('till.items', { n: qty(count) })}</span>}
+                </span>
+                <span className="num text-[32px] font-extrabold leading-none tracking-tight text-ink">{money(total)}</span>
               </div>
               <div className="flex gap-2">
                 <Button variant="soft" size="sm" className="flex-1 whitespace-nowrap" icon={<PauseCircle className="h-4 w-4" />} disabled={lines.length === 0} onClick={() => setModal('hold')}>{t('till.hold')}<Keycap k="F3" /></Button>
@@ -697,16 +771,82 @@ function Selling() {
       )}
       {paper && <TicketModal id={paper.id} initial={paper.mode} onClose={() => { const ids = paperIds.current; paperIds.current = []; setPaper(null); refresh(ids).catch(() => {}) }} />}
       {receipt && !paper && (
-        <Modal title={t('till.sold', { code: receipt.ticket_code })} sub={receipt.credit_amount > 0 ? t('till.sold_credit', { amount: money(receipt.credit_amount) }) : receipt.change_given > 0 ? t('till.sold_change', { amount: money(receipt.change_given) }) : undefined}
-          onClose={() => setReceipt(null)}
+        <Modal title={t('till.sold', { code: receipt.ticket_code })} onClose={() => setReceipt(null)}
           footer={<>
             <Button variant="ghost" icon={<FileText className="h-4 w-4" />} onClick={() => setPaper({ id: receipt.id, mode: 'invoice' })}>{t('tickets.invoice')}</Button>
             <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => printTicket(receipt, words, prefs).catch(deviceFault)}>{t('common.print')}</Button>
             <Button arrow onClick={() => { setReceipt(null); searchRef.current?.focus() }}>{t('till.next_customer')}</Button>
           </>}>
+          <SoldPanel sale={receipt} />
           <TicketView sale={receipt} paper={prefs.paper} />
         </Modal>
       )}
+    </div>
+  )
+}
+
+/** What the caissier must do with the money, in figures read from across the counter: the change to give back, or the credit written. */
+function SoldPanel({ sale }: { sale: any }) {
+  const { t, money } = useI18n()
+  const change = Number(sale.change_given ?? 0)
+  const credit = Number(sale.credit_amount ?? 0)
+  return (
+    <div data-testid="sold-panel" className={cx('mb-4 rounded-card px-4 py-3', change > 0 ? 'bg-ok-tint' : credit > 0 ? 'bg-warn-tint' : 'bg-panel')}>
+      {change > 0 ? (
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <div className="text-[12px] font-extrabold uppercase tracking-wider text-ok">{t('ux.change_due')}</div>
+            <div className="mt-0.5 text-[12.5px] text-body">{t('ux.received_total', { received: money(cashReceived(sale)), total: money(sale.total) })}</div>
+          </div>
+          <div data-testid="sold-change" className="num text-[40px] font-extrabold leading-none tracking-tight text-ok">{money(change)}</div>
+        </div>
+      ) : credit > 0 ? (
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <div className="text-[12px] font-extrabold uppercase tracking-wider text-warn">{t('ticket.on_credit')}</div>
+            <div className="mt-0.5 text-[12.5px] text-body">{sale.customer?.name ? `${sale.customer.name} · ` : ''}{t('ux.total_of', { total: money(sale.total) })}</div>
+          </div>
+          <div className="num text-[32px] font-extrabold leading-none tracking-tight text-warn">{money(credit)}</div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 text-[15px] font-bold text-ink"><Check className="h-5 w-5 shrink-0 text-ok" />{t('ux.paid_exact', { total: money(sale.total) })}</div>
+      )}
+    </div>
+  )
+}
+
+/** The last sale, kept on the empty ticket: its change, and a way back to its paper. */
+function LastSale({ sale, onSee, onPrint }: { sale: any; onSee: () => void; onPrint: () => void }) {
+  const { t, money } = useI18n()
+  const change = Number(sale.change_given ?? 0)
+  const credit = Number(sale.credit_amount ?? 0)
+  return (
+    <div data-testid="till-last" className="m-3 rounded-card border border-line bg-panel/60 p-3">
+      <div className="flex items-center gap-1.5 text-[11.5px] font-extrabold uppercase tracking-wider text-mute">
+        <Check className="h-3.5 w-3.5 text-ok" />{t('ux.last_ticket')}<span className="num text-ink" dir="ltr">{sale.ticket_code}</span>
+      </div>
+      <div className="mt-2 flex items-end justify-between gap-3">
+        <div>
+          <div className="text-[12px] text-body">{t('ticket.total')}</div>
+          <div className="num text-[18px] font-extrabold leading-tight text-ink">{money(sale.total)}</div>
+        </div>
+        {change > 0 && (
+          <div className="text-end">
+            <div className="text-[12px] font-bold text-ok">{t('ux.change_due')}</div>
+            <div className="num text-[22px] font-extrabold leading-tight text-ok">{money(change)}</div>
+          </div>
+        )}
+        {change <= 0 && credit > 0 && (
+          <div className="text-end">
+            <div className="text-[12px] font-bold text-warn">{t('ticket.on_credit')}</div>
+            <div className="num text-[18px] font-extrabold leading-tight text-warn">{money(credit)}</div>
+          </div>
+        )}
+      </div>
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <Button size="sm" variant="ghost" icon={<Printer className="h-4 w-4" />} onClick={onPrint}>{t('ux.reprint')}</Button>
+        <Button size="sm" variant="soft" icon={<FileText className="h-4 w-4" />} onClick={onSee}>{t('ux.see_ticket')}</Button>
+      </div>
     </div>
   )
 }
