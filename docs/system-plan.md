@@ -1,214 +1,371 @@
-# HRI: the whole system
+# HRI: the concept of the whole system
 
-12 December 2026 · the wider plan asked for after the first version. It adds to [the first concept](concept.md); where the two differ, this one wins.
+12 December 2026 · second version, written after your three messages of last night. It replaces the first plan and adds to [the first concept](concept.md). Where the two differ, this one wins. Prices are no longer in it: you set the price for each client.
 
 ## In one paragraph
 
-HRI becomes the one system a Moroccan hri runs on: it sells at the till, buys from suppliers, keeps the stock, the credit book, the cheques, the bills and the salaries, and tells the owner every evening where the shop stands. It keeps working when the internet is down. You sell it to many shops with a licence code, for ever or by subscription, and you decide from your own back office which parts each shop gets.
+HRI is the program a Moroccan hri runs on. It is installed on the shop's own computer and works with no internet, like the old Windows programs the shops know. Unlike them, it cannot lose its data, it tells the owner every evening where the shop stands, and it is yours to sell the way you want: for life or by subscription, part by part, each client at the price you agree with them. You run all your clients from a separate back office.
 
-Two things come before any feature: **it must be fast with no bugs, and it must be safe.** Section 9 says how.
+Two readings were taken from your messages. "The QR code that is on all products" is read as the barcode printed on retail products (EAN-13), which a scanner or a phone camera reads. "ATM" is read as the card payment terminal at the till (TPE). Say so if either is wrong.
 
-Two readings were taken from your message. "The QR code that is on all products" is read as the barcode printed on retail products (EAN-13), which a scanner or a phone camera reads. "ATM" is read as the card payment terminal at the till (TPE). Say so if either is wrong.
+---
 
-## 1. What the old system has, and where it goes
+## 1. The shop we are building for
 
-The management menu of the old Windows system has 27 tiles of the same weight. Every one of them has a place in HRI, grouped by what the shopkeeper is doing.
+A hri is not a supermarket and not a corner shop. It is a small wholesaler that also sells retail, and every choice below comes from how it really works.
 
-| The shopkeeper is… | HRI screen | Old tiles it covers |
+**The people.** The patron buys, deals with suppliers and the bank, and decides who gets credit. He is at the counter in the morning and often away after that. A gérant, usually family, runs the shop when he is out. One or two caissiers take the money. Helpers load and deliver, are paid by the week or the month, and often take advances.
+
+**The goods.** One to five thousand products. The same product is sold by the unit, by the pack, by the carton or by the sack, and loose goods by weight. There are three prices: détail, demi-gros and gros. Prices move whenever a supplier's price moves.
+
+**The money.** Margins are thin, so the shop lives on volume. Money comes in as cash, card, cheque and transfer. A large part of sales is credit to épiceries, snacks and cafés, who pay by the week. The shop itself buys on credit from suppliers, with cheques and effets that fall due later. Cash leaves the drawer during the day to pay a truck, a bill, an advance.
+
+**The day.** A rush in the morning, a truck to receive at noon, customers who come to pay their week, a cheque to take to the bank, and a count of the drawer at night. Before Ramadan and at the start of the month the volume doubles.
+
+**The room.** An old Windows computer, a thermal printer, a scanner, a weak connection, and power cuts.
+
+### What goes wrong in a hri
+
+These are the losses the program must stop. Each one maps to a part of HRI.
+
+| What goes wrong | What it costs | What HRI does |
 |---|---|---|
-| Selling | **Caisse**, **Tickets** | Invoice list |
-| Following customers | **Clients & crédit** | Customer, customer state, debt payment, customers in debt, customer sale details, customer details |
-| Buying | **Achats & fournisseurs** | Supplier, purchase, supplier state, supplier debt payment, supplier sale details, invoices due |
-| Keeping stock | **Stock** | Family, product, stock, warehouses, stock state, product stock tracking, transfer between warehouses, old stock state |
-| Watching money | **Journées de caisse**, **Chèques**, **Charges** | Expenses, cheques, supplier cheques |
-| Paying people | **Personnel & salaires** | (not in the old system) |
-| Steering | **Tableau de bord**, **Rapports** | Profits, profits by customer |
-| Setting up | **Équipe & accès**, **Réglages** | User list |
+| Credit is in a paper carnet | Forgotten debts, arguments, no limit | Credit book with limits, statement, oldest debt paid first |
+| A cheque is forgotten in a drawer | Late deposit, bounced cheque never followed | Every cheque has a date and a state, and shows on the day it must move |
+| Purchases are typed late or never | Stock and profit are wrong, so nobody trusts the program | Receiving goods is as fast as selling |
+| A supplier invoice falls due unseen | Bounced cheque, angry supplier | Invoices due, by date, on the home screen |
+| A ticket is cancelled after the cash is taken | Theft nobody sees | Roles, manager code, journal, and the evening report lists every cancel and discount |
+| The owner is away | He learns the day's figures the next morning, or never | The day report reaches his phone after closing |
+| The computer dies | Years of credit history gone | A backup every day, and a copy outside the shop if the client wants one |
+| Advances to workers are kept in the head | Disputes at the end of the month | Each worker's pay, advances and what is left |
 
-## 2. The parts (modules)
+---
 
-Each part can be switched on or off per client from your back office (section 8). "Built" means built and tested in this repository today.
+## 2. What the old programs do well, and where they hurt
 
-### Sell
+The programs sold to hri shops today are Windows programs with a one-time price. They won for good reasons, and we keep every one of them.
 
-| Part | What it does | State |
+| They do this well | HRI keeps it |
+|---|---|
+| Work with no internet | The database is on the shop's computer |
+| Fast with a keyboard and a scanner | Every frequent step has a key |
+| Paid once | A licence for life exists |
+| Arabic on screen | Arabic, French and English, switch at any time |
+| Print on any ticket printer | The same printers work |
+| A technician installs it and trains the shop | Installs in half an hour, with a setup guide |
+
+| Where they hurt | What HRI does instead |
+|---|---|
+| A menu of 27 tiles with the same weight | Six groups, and a home screen that says what to do today |
+| Data on one disk, backup by hand on a USB key | Automatic backup, and a copy outside the shop on request |
+| Licence tied to one machine, technician needed to move it | You move a licence from your back office in one click |
+| Cracked copies everywhere | Signed licence codes, and a service that copies do not get |
+| One shared password | Owner, gérant and caissier, each with a short code |
+| Reports are lists to print | The report arrives alone, on the phone, and is kept |
+| The owner must be in the shop to know anything | The evening report, and later the shop on his phone |
+| No updates | The program updates itself |
+| Purchases are slow to enter | Scan, quantity, cost, done; the last prices are remembered |
+| Nothing warns | Alerts for cheques, invoices, bills, salaries, limits and empty shelves |
+
+---
+
+## 3. Why a pure web SaaS fails in a hri
+
+A program that lives only in the browser and only in the cloud loses a hri on day one: the internet drops during the rush, a monthly fee feels like rent, an old computer is slow in a browser, and many owners do not want their figures outside the shop.
+
+So HRI is **local first**. The shop's computer holds everything and decides everything. The internet is a helper that is used when it is there: to copy the data outside the shop, to send the reports, to check the licence and to fetch updates. This is the model you named with SolidWorks: you install it, it runs on your machine, and a licence says what you may use and until when.
+
+It also gives you a sentence to sell with: *your figures stay in your shop, and a copy leaves only if you ask for it.*
+
+---
+
+## 4. The product in one picture
+
+| Piece | Who uses it | Where it runs |
 |---|---|---|
-| Till | Sale by touch, keyboard or scanner; packs and weight; three price levels; discounts; cash, card, cheque, transfer, credit; held tickets; ticket print; closing with a count and a Z report | Built, except held tickets |
-| Tickets | Every ticket, reprint, cancel, take goods back | Built |
-| Credit book | What each customer owes, limits, statement, payments oldest first, reminders | Built, except reminders |
-| Quotes and delivery notes | Devis and bon de livraison for wholesale customers, turned into a sale in one step | Planned |
-| Invoices | Facture with ICE and TVA for company customers, numbered without gaps | Planned |
+| **HRI Caisse** | The shop: caissier, gérant, patron | Installed on the shop's computer. First as an installable app that opens from the desktop and works offline, then as a Windows installer |
+| **The evening report** | The patron, on his phone | An e-mail or a WhatsApp message with the day, week, month and year reports |
+| **HRI Back office** | You and the people you name | A separate application with its own sign-in. The shops never see it |
+| **The HRI server** | Nobody directly | A small service in the middle: it keeps the licences, receives the backups, sends the reports and feeds your back office |
 
-### Buy
+A shop with a licence for life and no options never needs the server after the first activation. Everything else is service you can sell on top.
 
-| Part | What it does | State |
+---
+
+## 5. Six promises
+
+Everything we build must serve one of these. A feature that serves none of them waits.
+
+**1. Faster than the notebook.** A sale in three seconds: scan or tap, pay, next. Receiving a truck is as fast as selling. Nothing waits for a network, because the data is on the machine.
+
+**2. The figures stay true.** Stock, customer debt, supplier debt and drawer cash are ledgers: no balance changes without a line saying who, when and why. If the figures stay true, the shop keeps using the program. This is the promise the old programs break first.
+
+**3. The patron knows without being there.** The home screen says what must be done today. The evening report says what happened. The journal says who did it.
+
+**4. Nothing can be lost.** A backup every day on the computer, a backup on a USB key in one press, and an encrypted copy outside the shop for clients who take that option. A new computer is back at work in ten minutes.
+
+**5. Installed in half an hour, learned in an hour.** A setup guide asks six questions. Products come in by scanning their barcode, from a shared list of common Moroccan products, or from an Excel file. The till has big buttons and Arabic first.
+
+**6. Bought the way the client wants.** For life, by the month or by the year. Only the parts he needs. At the price you agreed with him.
+
+---
+
+## 6. How it looks
+
+The look stays the one you chose: deep blue on white, a dotted ground, rounded cards, large type, right-to-left in Arabic.
+
+### One home per role
+
+| Who opens it | What they see first |
+|---|---|
+| Caissier | The till, and nothing else to learn |
+| Gérant | **Aujourd'hui**: the things to do today, then the day's figures |
+| Patron | The same, plus the result of the month and what is owed both ways |
+
+### À faire aujourd'hui
+
+The first card on the home screen is a short list built by the program. Each line opens the right screen.
+
+- 2 cheques to deposit today
+- A supplier invoice of 12 400 DH falls due on Thursday
+- The electricity bill is due in 3 days
+- Salaries of November: 3 workers not paid yet
+- Café Atlas is over its credit limit
+- 4 products are out of stock
+- Last backup: 6 days ago
+
+### Six groups instead of 27 tiles
+
+| Group | Screens | What the old system called them |
 |---|---|---|
-| Suppliers | Supplier file, what the shop owes each one, statement | Built in part |
-| Receptions | Goods received add stock and refresh the average cost | Built |
-| Supplier invoices | The facture taken from the fournisseur: number, date, due date, paid or not; list of invoices due | Being built |
-| Supplier payments | Cash from the till, cheque or transfer, set against the oldest invoice first; supplier cheques with their due dates | Being built |
-| Order suggestions | What to reorder, from sales speed and the minimum stock | Planned |
+| **Vendre** | Caisse · Tickets · Clients & crédit | Invoice list, customer, customer state, debt payment, customers in debt, customer details |
+| **Acheter** | Achats & fournisseurs | Supplier, purchase, supplier state, supplier debt payment, invoices due |
+| **Stock** | Stock & produits | Family, product, stock, warehouses, stock state, stock tracking, transfers |
+| **Argent** | Journées & chèques · Charges | Expenses, cheques, supplier cheques |
+| **Équipe** | Personnel & salaires · Accès | User list |
+| **Pilotage** | Tableau de bord · Rapports | Profits, profits by customer |
 
-### Stock
+A part the client did not buy does not appear at all. A shop that took only the till sees a program with three screens.
 
-| Part | What it does | State |
+### The till
+
+The scan field always has the cursor. The ticket is on one side, the products by family on the other, the total and the pay button are the biggest things on screen. Keys for the fast cashiers: search, quantity, hold the ticket, pay, exact cash. A discount above the cashier's limit asks for the manager's code on the spot.
+
+### The evening report, as the patron reads it
+
+> **Hri Al Baraka · Friday 12 December**
+> Sales 18 450 DH in 212 tickets · profit 1 320 DH
+> Cash 11 200 · card 1 850 · cheques 2 400 · credit 3 000
+> Credit collected 4 100 DH · customers owe 86 300 DH
+> Purchases 9 800 DH · charges 350 DH
+> Drawer: 20 DH short · 3 tickets cancelled · 5 discounts
+> Tomorrow: 1 cheque to deposit, 1 supplier invoice due
+
+---
+
+## 7. The parts, and what each client can have
+
+Each part is a switch per client in your back office. The till is always there.
+
+| Part | What it gives the shop |
+|---|---|
+| **Caisse** (always) | Till, tickets, returns, till days with count and Z, products and prices, owner and cashier codes, journal |
+| **Crédit** | Credit book, limits, statements, payments, customer cheques with their dates |
+| **Stock** | Quantities per stock room, movements, transfers, inventory count, alerts, value at cost |
+| **Achats** | Suppliers, goods received, supplier invoices with due dates, supplier payments, cheques and effets given |
+| **Charges** | Expenses by kind, the bills that come back (rent, electricity, water, internet, taxes), what is due |
+| **Personnel** | Workers, monthly pay, advances, bonuses and deductions, what is left to pay |
+| **Rapports** | Day, week, month and year reports, kept and sent |
+| **Sauvegarde** | The encrypted copy outside the shop, restored on request |
+
+Later parts, each a new switch: quotes, delivery notes and invoices with ICE and TVA; several tills and several shops; expiry dates; price labels; order suggestions.
+
+---
+
+## 8. The licence, like the big desktop programs
+
+### Four kinds
+
+| Kind | The client pays | The program works |
 |---|---|---|
-| Quantities | Stock per stock room, alerts, value at cost | Built |
-| Movements | Every entry and exit, with who and why | Built |
-| Transfers | Between the shop floor and depots | Built |
-| Inventory count | Count a shelf or a whole room, see the gaps, apply them | Rules built, screen planned |
-| Product entry by barcode | Scan the barcode on the product: a known product opens, a new one starts a short form with the code filled in | Being built |
-| Shared product list | A list of common Moroccan products (code, name in French and Arabic) that you keep in the back office, so a new shop does not type names | Planned |
-| Expiry dates | Lots with a use-by date, alerts before they pass | Planned |
-| Loss and breakage | Casse, périmé and theft written off with a reason | Built as a stock correction |
-| Labels | Print a barcode and price label for products that have none | Planned |
+| **Trial** | Nothing | 14 days, every part on |
+| **For life** | Once | For ever, on the version he bought. A yearly service (updates, the copy outside the shop, the evening report on the phone) can be sold on top |
+| **Monthly** | Each month | While he pays, with everything in his parts included |
+| **Yearly** | Each year | The same, paid once a year |
 
-### Money
+The price of each is not in the program. You type the price you agreed with that client in your back office, and the back office follows what he paid and what is due.
 
-| Part | What it does | State |
+### The life of a licence
+
+1. **Install.** The shop installs HRI and the trial starts.
+2. **Create.** In the back office you create the licence for that client: kind, end date, number of tills, parts.
+3. **Activate.** With internet, the shop types a short key and the program fetches its licence. Without internet, the shop reads you its device code and you send back the licence as a file or a long code by WhatsApp.
+4. **Live.** When the internet is there, the program checks its licence, picks up what you changed (a part switched on, a renewal) and tells your back office it is alive.
+5. **Renew.** You record the payment, the end date moves, the shop follows at its next check or with a new code.
+6. **Move.** A new computer: you release the old device in the back office and the licence activates on the new one.
+7. **End.** A subscription that is not renewed warns for some days, then works for a grace period, then becomes read only.
+
+### When a licence ends, the shop is never locked out of its data
+
+A program that takes a shop's credit book hostage destroys trust in one day, and word travels fast between shopkeepers. So an ended licence can still open, read, print and export everything. It cannot sell or record. The client pays, and everything is back at once.
+
+### How copying is held back
+
+- A licence is signed. A code cannot be invented or changed, and the key that signs never leaves you.
+- A licence names its device. The same key on a second computer shows in your back office.
+- The clock is watched. Setting the date back does not extend a subscription.
+- And the real lock is the service: updates, the copy outside the shop and the evening report only reach real clients.
+
+No protection of an installed program is perfect, and we should not pretend otherwise. This level stops the casual copy, which is the one that costs you clients.
+
+---
+
+## 9. Where the data lives, and who may see it
+
+| | Where | Who can read it |
 |---|---|---|
-| Till days | Opening float, cash in and out, expected cash, count, gap, Z number | Built |
-| Cheques | Received and given, due dates, deposited, cleared, bounced | Received built, given being built |
-| Charges | Expenses by kind, and the bills that come back: electricity, water, rent, internet, taxes; what is due this month | Being built |
-| Treasury view | Cash in the tills, cheques to come, what is owed to the shop and by the shop | Planned |
+| The shop's database | On the shop's computer | The shop's people, each by their role |
+| Daily backup | On the shop's computer, and a USB key when they press the button | The shop |
+| Copy outside the shop (option) | On the HRI server, encrypted | The shop, and you under the rule below |
+| Licence and health | On the HRI server | You |
 
-### People
+**What your back office always sees** for every client: licence, parts, device, program version, last time alive, last backup, and counters (tickets and sales per day). This is what the analytics are built from.
 
-| Part | What it does | State |
+**What your back office sees only with the client's agreement:** his records themselves (customers, debts, sales). You asked to see all the data of your clients clearly, and the back office can open a client's latest copy and read it, without changing anything. I advise three rules, as your partner:
+
+1. The contract the client signs says in plain words that you can read his data to help him, and his file in the back office records the date he agreed.
+2. Every opening of a client's data is written in the back office journal with who and why.
+3. Before you sell widely, ask a lawyer what Moroccan law 09-08 on personal data and the CNDP require of you, because these databases hold the names and debts of people.
+
+A shop that trusts you with its figures stays for years. A shop that learns you looked without telling it leaves and tells the others.
+
+---
+
+## 10. Devices
+
+| Device | How HRI talks to it |
+|---|---|
+| Barcode scanner (USB or Bluetooth) | It types the code like a keyboard. Nothing to install |
+| Phone or tablet camera | Reads the barcode where the browser allows it |
+| Receipt printer, 80 or 58 mm | Through the system's printer today. Direct printing (ESC/POS) so the ticket leaves in one press |
+| Cash drawer | Opens through the receipt printer on a cash sale |
+| Card terminal (TPE) | The cashier takes the card on the terminal and HRI records the payment with its slip number. A terminal driven by the till needs the bank's or the CMI's own kit, which they give to approved partners |
+| Scale | Labels printed by the scale carry the weight in the barcode, and HRI reads them |
+| Label printer | Price and barcode labels for products that have none |
+| Second screen | Shows the total to the customer |
+
+The Windows installer will need Windows 10 or later. Shops still on Windows 7 will need a newer machine, and a small one is enough.
+
+---
+
+## 11. Reports that arrive alone
+
+| Report | When it is made | What is in it |
 |---|---|---|
-| Access | Owner, gérant, caissier; rights table; manager PIN at the till; journal | Built |
-| Staff and salaries | Each worker, their monthly pay, advances taken, what is left to pay, pay day | Being built |
-| PIN sign-in | Each cashier enters with a short PIN on the shared till | Planned with the offline part |
-
-### Steer
-
-| Part | What it does | State |
-|---|---|---|
-| Dashboard | Today and the week at a glance | Built |
-| Reports | Day, week, month and year: sales, profit, purchases, charges, salaries, result, credit, stock | Being built |
-| Sending | The day report after closing time, the week report, the month report and the year report, sent to the owner and kept in the system | Report archive being built; automatic sending needs the server (section 10) |
-
-## 3. Made for a real hri
-
-What changes compared with a generic point of sale:
-
-- **Three ways to work the till.** Touch for a cashier standing up, scanner for packaged goods, keyboard for the fast ones. No step needs the mouse.
-- **Wholesale and retail in the same sale.** Détail, demi-gros and gros prices, by carton, sack or unit, by weight for loose goods.
-- **Credit is the heart.** The credit book counts alone, knows each limit, and a payment always clears the oldest debt first.
-- **Cheques have dates.** A cheque is followed until it clears; a bounced cheque puts the debt back.
-- **The owner is often away.** The evening report comes to their phone, and nothing sensitive happens without a trace in the journal.
-- **Arabic first on the counter**, French for the papers, English available.
-- **Slow or no internet is normal.** See section 5.
-
-## 4. Two licences
-
-| | Licence for ever | Subscription |
-|---|---|---|
-| Payment | Once | Each month or year |
-| Where the data lives | On the shop's own computer | On the shop's computer and in the cloud |
-| Internet | Needed once to activate, then never | Needed from time to time; the shop keeps selling without it |
-| Backup outside the shop | An option the client can ask for | Included |
-| Several tills, owner's phone | One main till | Yes |
-| Stops working when | Never (updates and backup can be a yearly option) | The subscription ends, after a grace period |
-
-**The licence code.** You create it in the back office for one client. It carries the client, the kind of licence, the end date if any, the number of tills and the parts that client paid for. It is signed, so a code cannot be invented or changed. The shop types it once. With internet the system checks now and then that the licence is still good and picks up changes you made (a part switched on, a renewal); without internet a for-ever licence keeps working and a subscription keeps working for a set number of days.
-
-## 5. Working without internet
-
-The till keeps the whole shop's database on its own computer. Selling, credit, stock, reports and printing all work with no connection, at full speed, because nothing waits for a network.
-
-When the connection is there, the system does four things in the background: it sends a backup if the client has that option, sends the reports that are waiting, checks the licence, and picks up updates.
-
-A backup can also be saved to a USB key at any time, and restored on a new computer.
-
-## 6. Devices
-
-| Device | How HRI talks to it | State |
-|---|---|---|
-| Barcode scanner (USB or Bluetooth) | It types the code like a keyboard; nothing to install | Works at the till today |
-| Phone camera as a scanner | The camera reads the barcode | Planned |
-| Receipt printer, 80 or 58 mm | The system's print window today; direct printing (ESC/POS) so a ticket leaves in one press | Print window built, direct printing planned |
-| Cash drawer | Opens through the receipt printer when a cash sale is done | Planned with direct printing |
-| Card terminal (TPE) | The cashier takes the card on the terminal and HRI records the payment and its slip number. A terminal driven by the till needs the bank's or CMI's own programme, which they give to approved partners | Recording built; direct link depends on the bank |
-| Scale | Labels printed by the scale carry the weight in the barcode; HRI reads them | Planned |
-| Label printer | Price and barcode labels | Planned |
-| Customer display | A second screen showing the total | Planned |
-
-## 7. Reports that arrive alone
-
-| Report | When | What is in it |
-|---|---|---|
-| Day | After the shop's closing time, or when the last till closes | Sales, how people paid, credit given and collected, expenses, cash gap, profit, alerts |
-| Week | Monday morning | The week against the one before, best sellers, debtors, stock to reorder |
-| Month | The 1st | Sales, purchases, charges, salaries, result of the month, supplier and customer debts |
+| Day | At the shop's closing time, or when the last till closes | Sales, how people paid, credit given and collected, purchases, charges, drawer gap, profit, cancels and discounts, what is due tomorrow |
+| Week | Monday morning | The week against the one before, best sellers, biggest debtors, products to reorder |
+| Month | The 1st | Sales, purchases, charges, salaries, result of the month, what customers owe and what is owed to suppliers |
 | Year | 1 January | The twelve months side by side, kept for good |
 
-Each report is kept in the system and can be printed or shared. Sending goes by e-mail first; WhatsApp needs a WhatsApp Business provider, which is an account to open.
+Each report is frozen when it is made, kept in the program and can be printed or shared in one press. Sending it alone to the patron's e-mail or WhatsApp passes through the HRI server, so it needs the accounts listed in section 15.
 
-## 8. Your back office
+---
 
-A separate application, only for you and the people you name. The shops never see it.
+## 12. Your back office
+
+A separate application, with its own sign-in and its own journal.
+
+**It opens on your own "to do today":** licences ending in the next 14 days, trials ending, clients silent for a week, backups that failed, payments late, clients on an old version.
 
 | Section | What you do there |
 |---|---|
-| Clients | Every shop: who, where, which licence, which parts, last time seen, version |
-| Licences | Create a code, renew, suspend, move to another computer, end |
-| Parts per client | Switch each part on or off for one client; the shop follows at its next check |
-| Backups | Each client's backups with date and size; open one to read it, give one back to the client |
-| Client data | Read a client's figures and records from their latest backup or their cloud space, without changing anything |
-| Analytics | Active shops, sales volume passing through HRI, parts most used, clients going quiet, renewals coming |
-| Access | Your own team: who may see what in the back office; every action written to a journal |
-| Money | What each client paid and owes you, renewals due |
-| Support | Notes per client, a message shown in the shop's system |
-| Shared product list | The common product list every new shop starts from |
+| Clients | Every shop: who, where, licence, parts, device, version, last time alive |
+| Client file | Contract (kind, price, period), parts, devices, payments, backups, notes, journal |
+| Licences | Create, renew, change the parts, suspend, move to another computer, end |
+| Money | The price agreed with each client, what he paid, what is due and when |
+| Backups | Each client's copies with date and size. Open one to read it, give one back to the client |
+| Analytics | Active shops, income per month and per year, sales passing through HRI, parts most used, clients going quiet |
+| Access | Your own team: who may see what. For example a support person who sees health but not money |
+| Journal | Every action in the back office, with who and when |
+| Product list | The shared list of common products that every new shop starts from |
 
-## 9. Speed, no bugs, security
+Later, if you sell through local installers: each reseller gets a sign-in that shows only his own clients.
+
+---
+
+## 13. Speed, no bugs, security
 
 **Speed**
 
-- The till reads from the computer's own database: a product appears as the code is scanned, a sale is saved in well under a second.
-- Every frequent step has a key: search, quantity, pay, cash exact, print.
-- Lists load a page at a time; reports are computed in the database.
+- The till reads the computer's own database. A scanned product shows at once, and a sale is saved in well under a second.
+- Every frequent step has a key.
+- Long lists load a page at a time, and reports are computed in the database.
 
 **No bugs**
 
-- Every money rule lives in one place, the database, and is tested: today 97 automatic checks, and more with each part.
-- Stock, customer debt, supplier debt and till cash are ledgers: a balance never changes without a line that says why.
+- Every money rule lives in one place, the database, and each one has a test.
 - A sale sent twice is saved once.
-- Each new part is opened and clicked by tests as each role before it is published, then looked at in a real browser.
+- Each new part is opened and clicked by tests as each role, then looked at in a real browser, before it is published.
+- An update never touches the data without a backup first.
 
 **Security**
 
-- Three access levels with a rights table; sensitive steps need a manager's PIN; five wrong PINs lock it.
-- Each shop's data is closed to every other shop, at the level of the database.
-- The journal keeps who did what and cannot be edited from the app.
-- Licence codes are signed; the key that signs them never leaves your back office.
-- Backups travel and rest encrypted.
-- The back office is a separate application with its own sign-in and its own journal.
+- Three access levels with a rights table. Sensitive steps ask for a manager's code, and five wrong codes lock it.
+- The journal cannot be edited from the program.
+- Licence codes are signed.
+- Backups are encrypted before they leave the computer.
+- On the server, each shop's data is closed to every other shop at the level of the database.
+- The back office is a separate application, and the shops' program holds no way into it.
 
-## 10. What only you can open
+---
 
-These are accounts in your name, so they are yours to create. The code is written so that each one plugs in with a setting, and the demo runs without them.
+## 14. How we win shops
 
-- **The server** (a Supabase project): holds the back office, the licences, the cloud copies and the backups.
+You asked me to think as a partner, so here is what I would do beyond the program.
+
+1. **Start with three pilot shops** that you can visit. One week each. Watch the cashier, not the patron. What slows the cashier down is what we fix first.
+2. **Move their data in for them.** The first objection is "my products and my credit book are in the old program". An import from Excel, and a first setup done by you, removes it.
+3. **Sell the evening report.** It is the one thing no old program does, and the patron feels it on the first night.
+4. **Sell the backup with a story.** Every shopkeeper knows someone who lost everything with a dead disk.
+5. **Let the for-life client grow into service.** He buys once because that is what he knows, then takes the yearly service when he sees the report and the copy outside the shop work.
+6. **Work with the technicians who already install the old programs.** They have the shops' trust. A reseller access in the back office, later, turns them from rivals into sellers.
+7. **Support by WhatsApp**, with a button in the program that sends you the problem with the client's name and version.
+
+## 15. What only you can open
+
+These are accounts in your name, so they are yours to create. Everything is written so that each one plugs in with a setting, and the demo runs without them.
+
+- **The server** (a Supabase project): licences, copies outside the shop, reports, back office.
 - **E-mail sending** for the reports.
-- **A WhatsApp Business provider**, if reports and reminders should go by WhatsApp.
-- **The signing key** of the licences: made once, kept by you.
+- **A WhatsApp Business provider**, if reports and reminders must arrive by WhatsApp without anyone pressing a button.
+- **The signing key** of the licences: made once, kept by you, never in the repository. The demo uses a demo key that is marked as such.
+- **A code-signing certificate** for the Windows installer, so Windows does not warn at install.
 - **A card payment partner**, if the terminal must be driven by the till.
 
-## 11. Order of work
+## 16. What I would leave out for now
 
-| Step | What | State |
-|---|---|---|
-| 1 | Till, tickets, credit book, stock, till days, team, dashboard | Built, online as a demo |
-| 2 | Parts that can be switched per client | Being built |
-| 3 | Purchases, supplier invoices and payments, supplier cheques | Being built |
-| 4 | Charges and bills, staff and salaries | Being built |
-| 5 | Reports for day, week, month and year, with their archive | Being built |
-| 6 | Product entry by barcode | Being built |
-| 7 | Offline computer mode with PIN sign-in and backups | Next |
-| 8 | Licence codes | Next |
-| 9 | Direct printing, cash drawer, camera scanner | Next |
-| 10 | The back office | After the shop system, as you asked |
-| 11 | Server pieces: cloud copies, automatic sending, licence checks | When the server exists |
-| Later | Inventory count screen, quotes and invoices with TVA, expiry dates, labels, order suggestions, shared product list |
+Saying no keeps the program fast and the promise clear.
+
+- Full accounting and tax returns. HRI gives the accountant clean exports instead.
+- Payslips and CNSS declarations. The staff part follows pay and advances, nothing legal.
+- An online shop.
+- Loyalty points.
+
+## 17. Where the build stands
+
+| Part | State on 12 December |
+|---|---|
+| Till, tickets, credit book, stock, till days, team, dashboard | Built and tested, online as a demo |
+| Parts that switch per client | Being built |
+| Purchases, supplier invoices, payments, cheques given | Being built |
+| Charges and bills, staff and salaries | Being built |
+| Day, week, month and year reports, kept | Being built |
+| Home screen "to do today" | Being built |
+| Product entry by barcode | Being built |
+| Installed mode: database on the computer, setup guide, sign-in by code, backup | Being built |
+| Licence codes: trial, for life, monthly, yearly | Being built |
+| Back office | Being built |
+| Server pieces: activation, copies outside the shop, sending | Written after the above, not put online until the server exists |
+| Direct printing, cash drawer, camera scanner | Next |
+| Windows installer | Next. It has to be built and tried on a Windows machine |
+| Inventory count screen, quotes and invoices with TVA, expiry dates, labels, order suggestions, import from Excel | Later |
