@@ -76,7 +76,7 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
           <div className="truncate text-[14px] font-bold text-ink">{s.m.org_name}</div>
           <div className="truncate text-[12px] text-body">{s.m.city}{s.register ? ` · ${s.register.name}` : ''}</div>
         </div>
-        <nav className="flex-1 overflow-y-auto px-3 pb-2">
+        <nav className="thin-scroll flex-1 overflow-y-auto overscroll-contain px-3 pb-2">
           {NAV_GROUPS.map((g) => {
             const list = items.filter((n) => n.group === g)
             if (list.length === 0) return null
@@ -139,7 +139,7 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
       {more && rest.length > 1 && (
         <>
           <button type="button" aria-label={t('common.cancel')} onClick={() => setMore(false)} className="no-print fixed inset-0 z-30 cursor-default lg:hidden" />
-          <div role="menu" className="no-print fixed bottom-[62px] end-2 z-40 max-h-[70vh] w-64 overflow-y-auto rounded-card border border-line bg-white shadow-pop lg:hidden">
+          <div role="menu" className="no-print fixed bottom-[62px] end-2 z-40 thin-scroll max-h-[70vh] w-64 overflow-y-auto rounded-card border border-line bg-white shadow-pop lg:hidden">
             {rest.map((n) => (
               <button key={n.id} type="button" role="menuitem" onClick={() => { setMore(false); go(n.id) }}
                 className={cx('flex w-full items-center gap-3 border-b border-line px-4 py-3 text-start text-[14px] font-bold last:border-b-0', route === n.id ? 'text-brand' : 'text-ink')}>
