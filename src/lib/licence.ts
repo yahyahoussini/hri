@@ -153,6 +153,68 @@ export async function readLicence(code: string, publicKeys: string[]): Promise<R
   return { ok: false, reason: 'signature' }
 }
 
+// ───────────────────────── The list of stopped licences ─────────────────────────
+// A shop that works without internet cannot be switched off from afar. What the seller can do
+// is publish a small signed list of the licences he has stopped, next to the shop program's
+// files. Whenever a shop has internet it reads the list; a licence named in it is suspended,
+// and one that is no longer named comes back. The list carries a serial number that only
+// grows, so an older list cannot be played again to bring a stopped licence back.
+export interface StatusList {
+  v: 1
+  /** Grows by one each time the seller publishes the list. */
+  serial: number
+  /** The instant it was made (ISO). */
+  issued: string
+  stopped: Array<{ id: string; reason: string | null }>
+}
+
+export type StatusResult =
+  | { ok: true; list: StatusList; key: string }
+  | { ok: false; reason: 'format' | 'signature' | 'version' }
+
+const STATUS_PREFIX = 'HRI1S'
+/** The file the shop program looks for, next to its own index.html. */
+export const STATUS_FILE = 'hri-licences.txt'
+
+export async function signStatusList(list: Omit<StatusList, 'v'>, privateJwk: JsonWebKey): Promise<string> {
+  const tidy: StatusList = {
+    v: 1, serial: Math.max(1, Math.round(list.serial)), issued: list.issued,
+    stopped: list.stopped.map((x) => ({ id: String(x.id), reason: x.reason ? String(x.reason).slice(0, 200) : null })),
+  }
+  const key = await subtle().importKey('jwk', privateJwk, ALG, false, ['sign'])
+  const body = toB64u(enc.encode(JSON.stringify(tidy)))
+  const sig = new Uint8Array(await subtle().sign(SIGN, key, enc.encode(`${STATUS_PREFIX}.${body}`)))
+  return `${STATUS_PREFIX}.${body}.${toB64u(sig)}`
+}
+
+export async function readStatusList(text: string, publicKeys: string[]): Promise<StatusResult> {
+  const parts = text.replace(/\s+/g, '').split('.')
+  if (parts.length !== 3 || parts[0] !== STATUS_PREFIX) return { ok: false, reason: 'format' }
+  let list: StatusList, sig: Uint8Array<ArrayBuffer>
+  try {
+    list = JSON.parse(dec.decode(fromB64u(parts[1])))
+    sig = fromB64u(parts[2])
+  } catch {
+    return { ok: false, reason: 'format' }
+  }
+  const signed = enc.encode(`${parts[0]}.${parts[1]}`)
+  for (const pk of publicKeys) {
+    try {
+      const key = await subtle().importKey('raw', fromB64u(pk), ALG, false, ['verify'])
+      if (await subtle().verify(SIGN, key, sig, signed)) {
+        if (!list || list.v !== 1) return { ok: false, reason: 'version' }
+        if (!Number.isInteger(list.serial) || !Array.isArray(list.stopped)) return { ok: false, reason: 'format' }
+        return { ok: true, list, key: pk }
+      }
+    } catch { /* not a usable key: try the next one */ }
+  }
+  return { ok: false, reason: 'signature' }
+}
+
+/** Is this licence stopped by the list? */
+export const stoppedBy = (list: StatusList, licenceId: string | null): { id: string; reason: string | null } | null =>
+  (licenceId && list.stopped.find((x) => x.id === licenceId)) || null
+
 // ───────────────────────── The device ─────────────────────────
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'   // no 0/O, 1/I: it is read out over the phone
 
