@@ -4,6 +4,18 @@ import { useSession } from '../../lib/session'
 import { TriangleAlert } from 'lucide-react'
 import { rpc } from '../../lib/api'
 import { Badge, Field, cx, useLoad } from '../../ui/kit'
+import type { Lang } from '../../lib/types'
+
+/**
+ * A number put back into an edit box, written as the rest of the program writes it there: the language's decimal
+ * sign ("10,40" in French and Arabic, "10.40" in English), with `dec` decimals when given. num() reads both back.
+ */
+export const inBox = (n: number, lang: Lang, dec?: number): string => {
+  const s = dec === undefined ? String(n) : n.toFixed(dec)
+  return lang === 'en' ? s : s.replace('.', ',')
+}
+/** A percentage shown in a sentence: one decimal at most, with the language's decimal sign ("25,4"). */
+export const pctText = (n: number, lang: Lang): string => inBox(Math.round(n * 10) / 10, lang)
 
 /** A number typed by a person ("12,5" or "12.5"); null when empty or not a number. */
 export const num = (v: string | number | null | undefined): number | null => {

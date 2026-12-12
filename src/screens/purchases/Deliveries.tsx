@@ -7,7 +7,7 @@ import { useSession } from '../../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Refused, Spinner, Stat, Toggle, cx, useLoad } from '../../ui/kit'
 import { PayModal } from './Pay'
 import { ReturnModal } from './Return'
-import { OwedLine, StateBadge } from './shared'
+import { OwedLine, StateBadge, pctText } from './shared'
 
 export function DeliveriesTab({ suppliers, version, onReceive, onChanged }: { suppliers: any[]; version: number; onReceive: () => void; onChanged: () => void }) {
   const { t, money, date } = useI18n()
@@ -75,7 +75,7 @@ export function DeliveriesTab({ suppliers, version, onReceive, onChanged }: { su
 
 /** One delivery: its lines, what paid it, what went back, what is left. */
 export function DeliveryModal({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { t, money, date, nm, qty } = useI18n()
+  const { t, money, date, nm, qty, lang } = useI18n()
   const s = useSession()
   const d = useLoad(() => rpc('get_purchase', { p_org: s.org, p_purchase: id }), [id])
   const [modal, setModal] = useState<null | 'pay' | 'return'>(null)
@@ -108,7 +108,7 @@ export function DeliveryModal({ id, onClose, onChanged }: { id: string; onClose:
                         {(Number(l.free_qty) > 0 || Number(l.discount_pct) > 0 || l.expiry_date) && (
                           <div className="text-[12px] text-body">{[
                             Number(l.free_qty) > 0 ? t('purchases.free_line', { qty: qty(l.free_qty, l.unit) }) : null,
-                            Number(l.discount_pct) > 0 ? t('purchases.disc_line', { pct: Number(l.discount_pct) }) : null,
+                            Number(l.discount_pct) > 0 ? t('purchases.disc_line', { pct: pctText(Number(l.discount_pct), lang) }) : null,
                             l.expiry_date ? t('purchases.expiry_line', { date: date(l.expiry_date) }) : null,
                           ].filter(Boolean).join(' · ')}</div>
                         )}

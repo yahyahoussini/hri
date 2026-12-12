@@ -10,7 +10,7 @@ import { useSession } from '../../lib/session'
 import { Button, Field, Modal, Note, Seg, Spinner, useAction, useLoad } from '../../ui/kit'
 import {
   CashLimitNote, DEFAULT_MARGIN, MARGIN_KEY, PRICE_LEVELS, PayMethodFields, addDays, cents, emptyCheque, isoDay, num, paperTotals,
-  payMethodReady, paymentPayload, priceAdvice, type ChequeInput, type PayMethod, type PriceLevel,
+  pctText, payMethodReady, paymentPayload, priceAdvice, type ChequeInput, type PayMethod, type PriceLevel,
 } from './shared'
 
 export const DRAFT_KEY = 'hri.buy.draft'
@@ -55,7 +55,7 @@ const readMargin = () => {
 }
 
 export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: any[]; draft: Draft | null; onClose: () => void; onDone: () => void }) {
-  const { t, money, nm, qty, date } = useI18n()
+  const { t, money, nm, qty, date, lang } = useI18n()
   const s = useSession()
   const { busy, run } = useAction()
   const prods = useLoad(() => rpc('purchase_products', { p_org: s.org }), [s.org])
@@ -330,7 +330,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
                       </label>
                       <label className="text-[12px] font-bold text-body">{t('purchases.vat_rate')}
                         <select className="input mt-1" value={l.rate === '' ? String(Number(p.vat_rate)) : l.rate} onChange={(e) => setLine(l.key, { rate: e.target.value })}>
-                          {[...new Set([...VAT_RATES, Number(p.vat_rate)])].sort((a, b) => a - b).map((r) => <option key={r} value={String(r)}>{r} %</option>)}
+                          {[...new Set([...VAT_RATES, Number(p.vat_rate)])].sort((a, b) => a - b).map((r) => <option key={r} value={String(r)}>{pctText(r, lang)} %</option>)}
                         </select>
                       </label>
                       <label className="text-[12px] font-bold text-body">{t('purchases.expiry')}
@@ -347,7 +347,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
                     {above && <p className="mt-1.5 flex items-center gap-1.5 text-[13px] font-bold text-bad"><TriangleAlert className="h-4 w-4" />{t('purchases.cost_above_price')}</p>}
                     {advice.length > 0 && (
                       <div className="mt-2 rounded-btn border border-warn/40 bg-warn-tint p-2.5" data-advice={p.id}>
-                        <div className="text-[12.5px] font-bold text-warn">{t('purchases.prices_follow', { margin })}</div>
+                        <div className="text-[12.5px] font-bold text-warn">{t('purchases.prices_follow', { margin: pctText(margin, lang) })}</div>
                         <div className="mt-1.5 space-y-1.5">
                           {advice.map((a) => {
                             const value = l.prices[a.level] ?? String(a.suggested)
@@ -359,7 +359,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
                                 <span className="text-mute">→</span>
                                 <input className="input num h-9 w-[110px]" dir="ltr" inputMode="decimal" aria-label={t('purchases.new_price', { level: priceLabel(a.level) })}
                                   value={value} disabled={!canPrice} onChange={(e) => setLine(l.key, { prices: { ...l.prices, [a.level]: e.target.value } })} />
-                                {v !== null && v > 0 && <span className="text-[12px] text-body">{t('purchases.margin_after', { pct: Math.round(((v - real.unitCost) / real.unitCost) * 1000) / 10 })}</span>}
+                                {v !== null && v > 0 && <span className="text-[12px] text-body">{t('purchases.margin_after', { pct: pctText(((v - real.unitCost) / real.unitCost) * 100, lang) })}</span>}
                                 {canPrice && (
                                   <label className="ms-auto flex items-center gap-1.5 text-[12.5px] font-bold text-body">
                                     <input type="checkbox" className="h-4 w-4" aria-label={t('purchases.apply_price_of', { level: priceLabel(a.level) })} checked={!!l.apply[a.level]}
