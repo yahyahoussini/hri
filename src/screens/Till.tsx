@@ -315,12 +315,17 @@ function Selling() {
     if (!code) return
     const hit = byCode(cleanCode(code))
     if (hit) { add(hit.product, hit.pack); setSearch(''); return }
+    // A code typed by hand that nothing carries: the same choice as a scanned one (never a quantity of 6 digits or more).
+    if (/^\d{6,}$/.test(code) && shown.length === 0) {
+      if (!byScale(code)) setUnknown(code)
+      setSearch('')
+      return
+    }
     // A number alone, with a line in hand: its quantity.
     const n = parseQty(code)
     if (n !== null && setSelectedQty(n)) { setSearch(''); return }
     if (shown.length === 1) { add(shown[0]); setSearch(''); return }
     if (byScale(cleanCode(code))) { setSearch(''); return }
-    if (/^\d{6,}$/.test(code)) { setUnknown(code); setSearch('') }
   }
 
   const bump = (sign: 1 | -1) => {
@@ -456,7 +461,11 @@ function Selling() {
             <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
             <input ref={searchRef} className="input ps-9 pe-16" placeholder={t('till.search')} value={search} data-keys="pass"
               onChange={(e) => { const n = parseTimes(e.target.value); if (n !== null) { qk.setTimes(n); setSearch('') } else setSearch(e.target.value) }}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.defaultPrevented) onSearchEnter() }} />
+              onKeyDown={(e) => {
+                // The Enter is the search box's own: once read here, no window opened by it (the unknown code's
+                // choice) may take the same key press as its own "Enter".
+                if (e.key === 'Enter' && !e.nativeEvent.defaultPrevented) { e.preventDefault(); onSearchEnter() }
+              }} />
             <span className="pointer-events-none absolute end-3 top-1/2 flex -translate-y-1/2 items-center text-mute"><ScanBarcode className="h-4 w-4" /><Keycap k="F2" /></span>
           </div>
           <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
