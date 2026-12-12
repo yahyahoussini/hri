@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Plus, ShieldCheck } from 'lucide-react'
 import { useI18n } from '../../../src/lib/i18n'
-import { Badge, Button, Card, Empty, Field, Modal, PageHead, Refused, Spinner, Toggle, useAction, useLoad } from '../../../src/ui/kit'
+import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Spinner, Toggle, useAction, useLoad } from '../../../src/ui/kit'
 import { MIN_PASSPHRASE, newSecret, passHash } from '../lib/pass'
 import { call } from '../lib/store'
 import { PassInput, SectionTitle, useBo, type Row } from '../ui/bits'
@@ -100,6 +100,7 @@ export function Access() {
     <div>
       <PageHead kicker={t('bo.nav.access')} title={t('bo.access.title')} sub={t('bo.access.sub')}
         actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setEditing('new')}>{t('bo.access.add')}</Button>} />
+      <div className="mb-4"><Note tone="warn">{t('bo.access.this_computer')}</Note></div>
       <div className="mb-4 grid gap-3 lg:grid-cols-3">
         {ROLES.map((r) => (
           <Card key={r} className="p-4">

@@ -28,9 +28,9 @@ beforeAll(async () => {
 
 /** What the back office does when a code is made: draft, sign with the opened key, file it. */
 async function makeCode(jwk: JsonWebKey, dev: string | null = device) {
-  const d = await bo.as(bo.sales, 'bo_licence_draft', { p_client: client, p_device: dev })
+  const d = await bo.as(bo.owner, 'bo_licence_draft', { p_client: client, p_device: dev })
   const code = await signLicence(d.licence as Licence, jwk)
-  const line = await bo.as(bo.sales, 'bo_licence_save', { p_client: client, p_licence: d.licence, p_code: code, p_public_key: d.public_key, p_reason: d.reason })
+  const line = await bo.as(bo.owner, 'bo_licence_save', { p_client: client, p_licence: d.licence, p_code: code, p_public_key: d.public_key, p_reason: d.reason })
   return { d, code, line }
 }
 
@@ -38,7 +38,7 @@ describe('a licence code from the back office in the shop program', () => {
   it('signs only once the sealed key is opened with the signing passphrase', async () => {
     forgetKey()
     expect(unlockedKey(publicKey)).toBeNull()
-    const kept = await bo.as(bo.sales, 'bo_key_get')
+    const kept = await bo.as(bo.owner, 'bo_key_get')
     expect(kept).toMatchObject({ public_key: publicKey, is_demo: false })
     await refused(unlockKey(kept.sealed, 'pas la bonne phrase', publicKey), 'bo_wrong_signing_passphrase')
     const jwk = await unlockKey(kept.sealed, PASS, publicKey)

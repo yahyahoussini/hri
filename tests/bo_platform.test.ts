@@ -2,7 +2,7 @@
 // what is owed and what is late, licence codes kept in step with the contract, the stopped list, the journal.
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DEMO_PUBLIC_KEY } from '../src/lib/licenceDemoKey'
-import { addClient, freshBo, hashOf, newUuid, refused, SALT, setDay, type Bo } from '../backoffice/testing/helpers'
+import { addClient, freshBo, hashOf, newUuid, refused, ROUNDS, SALT, setDay, type Bo } from '../backoffice/testing/helpers'
 
 const ALL = ['credit', 'stock', 'purchases', 'charges', 'staff', 'reports', 'backup']
 const CODE = `HRI1.${'x'.repeat(60)}.${'y'.repeat(40)}`
@@ -15,12 +15,12 @@ describe('first start and sign-in', () => {
   it('has one owner and refuses a second first start', async () => {
     const s = await bo.call('bo_state')
     expect(s).toMatchObject({ has_owner: true, has_key: false, demo_key: false })
-    await refused(bo.call('bo_setup_owner', { p_name: 'Autre', p_email: 'x@hri.example', p_salt: SALT, p_iterations: 1000, p_hash: hashOf('d') }), 'bo_already_set_up')
+    await refused(bo.call('bo_setup_owner', { p_name: 'Autre', p_email: 'x@hri.example', p_salt: SALT, p_iterations: ROUNDS, p_hash: hashOf('d') }), 'bo_already_set_up')
   })
 
   it('gives the salt, signs in, and never says whether an address exists', async () => {
     const known = await bo.call('bo_sign_in_start', { p_email: 'VENDEUR@hri.example' })
-    expect(known).toEqual({ salt: SALT, iterations: 1000 })
+    expect(known).toEqual({ salt: SALT, iterations: ROUNDS })
     const unknown = await bo.call('bo_sign_in_start', { p_email: 'personne@hri.example' })
     expect(unknown.salt).toMatch(/^[0-9a-f]{32}$/)
     expect(await bo.call('bo_sign_in', { p_email: 'personne@hri.example', p_hash: hashOf('a') })).toMatchObject({ ok: false, code: 'bo_wrong_passphrase' })
@@ -41,17 +41,17 @@ describe('first start and sign-in', () => {
   })
 
   it('lets someone change his own passphrase only with the old one', async () => {
-    await refused(bo.as(bo.support, 'bo_change_passphrase', { p_old_hash: hashOf('x'), p_salt: SALT, p_iterations: 1000, p_hash: hashOf('e') }), 'bo_old_passphrase_wrong')
-    await bo.as(bo.support, 'bo_change_passphrase', { p_old_hash: hashOf('c'), p_salt: SALT, p_iterations: 1000, p_hash: hashOf('e') })
+    await refused(bo.as(bo.support, 'bo_change_passphrase', { p_old_hash: hashOf('x'), p_salt: SALT, p_iterations: ROUNDS, p_hash: hashOf('e') }), 'bo_old_passphrase_wrong')
+    await bo.as(bo.support, 'bo_change_passphrase', { p_old_hash: hashOf('c'), p_salt: SALT, p_iterations: ROUNDS, p_hash: hashOf('e') })
     expect(await bo.call('bo_sign_in', { p_email: 'aide@hri.example', p_hash: hashOf('c') })).toMatchObject({ ok: false })
     expect(await bo.call('bo_sign_in', { p_email: 'aide@hri.example', p_hash: hashOf('e') })).toMatchObject({ ok: true })
   })
 
   it('keeps accounts for the owner alone, and the owner stays the owner', async () => {
     await refused(bo.as(bo.sales, 'bo_accounts'), 'bo_not_allowed')
-    await refused(bo.as(bo.sales, 'bo_account_save', { p_account: { name: 'Ami', email: 'ami@hri.example', role: 'sales', salt: SALT, iterations: 1000, hash: hashOf('f') } }), 'bo_not_allowed')
-    await refused(bo.as(bo.owner, 'bo_account_save', { p_account: { name: 'Deux', email: 'ventes@hri.example', role: 'support', salt: SALT, iterations: 1000, hash: hashOf('f') } }), 'bo_email_taken')
-    await refused(bo.as(bo.owner, 'bo_account_save', { p_account: { name: 'Chef', email: 'chef@hri.example', role: 'owner', salt: SALT, iterations: 1000, hash: hashOf('f') } }), 'bo_role_wrong')
+    await refused(bo.as(bo.sales, 'bo_account_save', { p_account: { name: 'Ami', email: 'ami@hri.example', role: 'sales', salt: SALT, iterations: ROUNDS, hash: hashOf('f') } }), 'bo_not_allowed')
+    await refused(bo.as(bo.owner, 'bo_account_save', { p_account: { name: 'Deux', email: 'ventes@hri.example', role: 'support', salt: SALT, iterations: ROUNDS, hash: hashOf('f') } }), 'bo_email_taken')
+    await refused(bo.as(bo.owner, 'bo_account_save', { p_account: { name: 'Chef', email: 'chef@hri.example', role: 'owner', salt: SALT, iterations: ROUNDS, hash: hashOf('f') } }), 'bo_role_wrong')
     await refused(bo.as(bo.owner, 'bo_account_save', { p_account: { id: bo.owner, name: 'Le vendeur', email: 'vendeur@hri.example', role: 'sales' } }), 'bo_owner_stays')
     const list = await bo.as(bo.owner, 'bo_accounts')
     expect(list.accounts.map((a: any) => a.role)).toEqual(['owner', 'support', 'sales'])
@@ -222,7 +222,7 @@ describe('licence codes follow the contract', () => {
     bo = await freshBo('2027-01-15')
     id = await addClient(bo, 'Épicerie Zitoun', monthly({ tills: 2, modules: ['credit', 'stock', 'backup'] }))
   })
-  const draft = (device: string | null = null) => bo.as(bo.sales, 'bo_licence_draft', { p_client: id, p_device: device })
+  const draft = (device: string | null = null) => bo.as(bo.owner, 'bo_licence_draft', { p_client: id, p_device: device })
   const status = async () => (await bo.as(bo.sales, 'bo_client', { p_id: id })).client.licence_status
 
   it('makes nothing before a signing key exists, and only the owner sets the key', async () => {
@@ -232,7 +232,8 @@ describe('licence codes follow the contract', () => {
     await bo.as(bo.owner, 'bo_key_save', { p_public_key: DEMO_PUBLIC_KEY, p_sealed: null, p_is_demo: true })
     expect(await bo.call('bo_state')).toMatchObject({ has_key: true, demo_key: true })
     await refused(bo.as(bo.support, 'bo_key_get'), 'bo_not_allowed')
-    expect(await bo.as(bo.sales, 'bo_key_get')).toMatchObject({ public_key: DEMO_PUBLIC_KEY, is_demo: true })
+    await refused(bo.as(bo.sales, 'bo_key_get'), 'bo_not_allowed')
+    expect(await bo.as(bo.owner, 'bo_key_get')).toMatchObject({ public_key: DEMO_PUBLIC_KEY, is_demo: true })
   })
 
   it('drafts what the contract says and keeps the code', async () => {
@@ -241,23 +242,23 @@ describe('licence codes follow the contract', () => {
     expect(d.licence).toEqual({ v: 1, id: 'L-000001', client: 'Épicerie Zitoun', kind: 'monthly', issued: '2027-01-15', until: '2027-02-01', grace: 7, tills: 2,
       modules: ['credit', 'stock', 'backup'], device: null, service_until: null })
     expect(await status()).toBe('none')
-    const saved = await bo.as(bo.sales, 'bo_licence_save', { p_client: id, p_licence: d.licence, p_code: CODE, p_public_key: d.public_key, p_reason: d.reason })
-    expect(saved).toMatchObject({ id: 'L-000001', status: 'live', made_by_name: 'Commerciale', sent_at: null })
+    const saved = await bo.as(bo.owner, 'bo_licence_save', { p_client: id, p_licence: d.licence, p_code: CODE, p_public_key: d.public_key, p_reason: d.reason })
+    expect(saved).toMatchObject({ id: 'L-000001', status: 'live', made_by_name: 'Le vendeur', sent_at: null })
     expect(await status()).toBe('unsent')
     await bo.as(bo.sales, 'bo_licence_sent', { p_id: 'L-000001', p_how: 'whatsapp' })
     expect(await status()).toBe('ok')
-    await refused(bo.as(bo.sales, 'bo_licence_save', { p_client: id, p_licence: d.licence, p_code: CODE, p_public_key: d.public_key }), 'bo_licence_exists')
+    await refused(bo.as(bo.owner, 'bo_licence_save', { p_client: id, p_licence: d.licence, p_code: CODE, p_public_key: d.public_key }), 'bo_licence_exists')
   })
 
   it('refuses a code that does not say what was agreed', async () => {
     const d = await draft()
-    const save = (licence: any) => bo.as(bo.sales, 'bo_licence_save', { p_client: id, p_licence: licence, p_code: CODE, p_public_key: d.public_key, p_reason: 'change' })
+    const save = (licence: any) => bo.as(bo.owner, 'bo_licence_save', { p_client: id, p_licence: licence, p_code: CODE, p_public_key: d.public_key, p_reason: 'change' })
     expect((await refused(save({ ...d.licence, until: '2028-02-01' }), 'bo_licence_mismatch')).detail.field).toBe('until')
     expect((await refused(save({ ...d.licence, tills: 9 }), 'bo_licence_mismatch')).detail.field).toBe('tills')
     expect((await refused(save({ ...d.licence, modules: ALL }), 'bo_licence_mismatch')).detail.field).toBe('modules')
     expect((await refused(save({ ...d.licence, kind: 'lifetime', until: null }), 'bo_licence_mismatch')).detail.field).toBe('kind')
     expect((await refused(save({ ...d.licence, id: 'L-000999' }), 'bo_licence_mismatch')).detail.field).toBe('id')
-    await refused(bo.as(bo.sales, 'bo_licence_save', { p_client: id, p_licence: d.licence, p_code: CODE, p_public_key: 'another-key-another-key-another-key-another-key' }), 'bo_key_changed')
+    await refused(bo.as(bo.owner, 'bo_licence_save', { p_client: id, p_licence: d.licence, p_code: CODE, p_public_key: 'another-key-another-key-another-key-another-key' }), 'bo_key_changed')
   })
 
   it('says the code is out of date when the contract changes, and ties a code to a known computer only', async () => {
@@ -271,7 +272,7 @@ describe('licence codes follow the contract', () => {
     const d = await draft('ABCD-2345')
     expect(d).toMatchObject({ reason: 'move', previous: 'L-000001' })
     expect(d.licence).toMatchObject({ tills: 3, device: 'ABCD-2345', modules: ['credit', 'stock', 'reports', 'backup'] })
-    await bo.as(bo.sales, 'bo_licence_save', { p_client: id, p_licence: d.licence, p_code: CODE, p_public_key: d.public_key, p_reason: d.reason })
+    await bo.as(bo.owner, 'bo_licence_save', { p_client: id, p_licence: d.licence, p_code: CODE, p_public_key: d.public_key, p_reason: d.reason })
     const f = await bo.as(bo.sales, 'bo_client', { p_id: id })
     expect(f.licences.map((l: any) => [l.id, l.status])).toEqual([[d.licence.id, 'live'], ['L-000001', 'replaced']])
     expect(f.client.licence_status).toBe('unsent')
@@ -318,8 +319,8 @@ describe('what each role sees and may not do', () => {
     bo = await freshBo('2027-01-15')
     id = await addClient(bo, 'Épicerie Zitoun', monthly())
     await bo.as(bo.owner, 'bo_key_save', { p_public_key: DEMO_PUBLIC_KEY, p_sealed: null, p_is_demo: true })
-    const d = await bo.as(bo.sales, 'bo_licence_draft', { p_client: id })
-    await bo.as(bo.sales, 'bo_licence_save', { p_client: id, p_licence: d.licence, p_code: CODE, p_public_key: d.public_key, p_reason: d.reason })
+    const d = await bo.as(bo.owner, 'bo_licence_draft', { p_client: id })
+    await bo.as(bo.owner, 'bo_licence_save', { p_client: id, p_licence: d.licence, p_code: CODE, p_public_key: d.public_key, p_reason: d.reason })
     await bo.as(bo.sales, 'bo_payment_record', { p_client: id, p_payment: { id: newUuid(), amount: 300, method: 'cash' } })
   })
 
@@ -348,7 +349,7 @@ describe('what each role sees and may not do', () => {
     expect(todo).toMatchObject({ collect: null, unsent: null, to_make: null })
   })
 
-  it('sales sells, renews and takes payments, but keeps away from accounts, the key, the stopped list and the safety copy', async () => {
+  it('sales sells, renews and takes payments, sees the codes but does not sign them, and keeps away from accounts, the key, the stopped list and the safety copy', async () => {
     const f = await bo.as(bo.sales, 'bo_client', { p_id: id })
     expect(f.client.price).toBe(300)
     expect(f.licences).toHaveLength(1)
@@ -356,6 +357,7 @@ describe('what each role sees and may not do', () => {
       ['bo_accounts', {}], ['bo_key_save', { p_public_key: DEMO_PUBLIC_KEY, p_sealed: null, p_is_demo: true }], ['bo_licence_stop', { p_id: 'L-000001', p_reason: 'unpaid' }],
       ['bo_status_list_draft', {}], ['bo_status_lists', {}], ['bo_settings_save', { p_settings: {} }], ['bo_export_done', {}], ['bo_journal', {}],
       ['bo_backup_open', { p_id: newUuid() }], ['bo_backup_file', { p_id: newUuid() }], ['bo_client_remove', { p_id: id }], ['bo_demo_load', { p_data: {} }],
+      ['bo_key_get', {}], ['bo_licence_draft', { p_client: id }],
     ] as const) {
       await refused(bo.as(bo.sales, fn, args as any), 'bo_not_allowed')
     }
@@ -366,7 +368,7 @@ describe('what each role sees and may not do', () => {
   it('writes who did what in the journal, and keeps a file with history', async () => {
     const j = await bo.as(bo.owner, 'bo_journal')
     const seen = j.lines.map((l: any) => `${l.action}|${l.actor_name}`)
-    for (const line of ['client.added|Le vendeur', 'contract.set|Le vendeur', 'charge.added|Le vendeur', 'key.made|Le vendeur', 'licence.made|Commerciale',
+    for (const line of ['client.added|Le vendeur', 'contract.set|Le vendeur', 'charge.added|Le vendeur', 'key.made|Le vendeur', 'licence.made|Le vendeur',
       'payment.recorded|Commerciale', 'client.changed|Assistance', 'account.added|Le vendeur']) {
       expect(seen).toContain(line)
     }

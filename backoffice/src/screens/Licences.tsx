@@ -210,6 +210,7 @@ export function Licences() {
   return (
     <div>
       <PageHead kicker={t('bo.nav.licences')} title={t('bo.licences.title')} sub={t('bo.licences.sub')} />
+      {!s.can('licences.sign') && <div className="mb-4"><Note tone="brand">{t('bo.code.owner_only')}</Note></div>}
       {s.can('stoplist') && lists.data && (
         <Card className="mb-4 p-4">
           <SectionTitle right={lists.data.dirty ? <Badge tone="warn">{t('bo.stoplist.dirty')}</Badge> : <Badge tone="ok">{t('bo.stoplist.clean')}</Badge>}>{t('bo.stoplist.title')}</SectionTitle>

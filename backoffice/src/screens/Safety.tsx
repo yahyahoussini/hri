@@ -143,10 +143,11 @@ export function Safety() {
         </Card>
         <Card className="p-4">
           <SectionTitle>{t('bo.config.title')}</SectionTitle>
-          {d.key ? <ConfigFile api={s.api} /> : <Note tone="brand">{t('bo.frame.no_key')}</Note>}
+          {d.key ? <ConfigFile key={d.key.public_key} api={s.api} /> : <Note tone="brand">{t('bo.frame.no_key')}</Note>}
         </Card>
         <Card className="p-4">
           <SectionTitle>{t('bo.safety.copy')}</SectionTitle>
+          <div className="mb-3"><Note tone="warn">{t('bo.safety.one_computer')}</Note></div>
           <p className="text-[13.5px] text-body">{d.last_export_at ? t('bo.safety.last_export', { date: date(d.last_export_at, true) }) : t('bo.frame.export_never')}</p>
           {s.me.export_due && <div className="mt-2"><Note tone="warn">{t('bo.safety.export_due')}</Note></div>}
           <div className="mt-3 flex flex-wrap gap-2">

@@ -69,3 +69,13 @@ export function shopConfigText(publicKeys: string[], trialDays: number, seller: 
     seller: { name: seller.name ?? '', phone: seller.phone ?? '', whatsapp: seller.whatsapp ?? '', email: seller.email ?? '' },
   }, null, 2)
 }
+
+/**
+ * The line for the shop program's index.html: it names the public keys the shop trusts. The shop reads it
+ * before hri-config.json, and it is inside the program's own page, so a stray or changed config file next to
+ * it cannot swap the keys. Keys are base64url (letters, digits, - and _): nothing in them needs escaping.
+ */
+export function keysMetaLine(publicKeys: string[]): string {
+  const keys = publicKeys.filter((k) => /^[A-Za-z0-9_-]+$/.test(k))
+  return `<meta name="hri-licence-keys" content="${keys.join(',')}">`
+}

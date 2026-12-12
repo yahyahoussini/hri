@@ -158,9 +158,11 @@ export function BackupList({ rows, onChange, showShop }: { rows: Row[]; onChange
   const give = (b: Row) => act.run(async () => {
     const r = await s.api<Row>('bo_backup_file', { p_id: b.id })
     download(r.file_name, r.content, 'application/json')
+    onChange()   // the journal has a new line
   })
   return (
     <>
+      {!s.can('backups.open') && <div className="mb-2"><Note tone="brand">{t('bo.backups.open_who')}</Note></div>}
       <ul className="divide-y divide-line">
         {rows.map((b) => (
           <li key={b.id} className="flex flex-wrap items-center gap-3 py-2.5">
@@ -171,14 +173,15 @@ export function BackupList({ rows, onChange, showShop }: { rows: Row[]; onChange
                 {b.sealed && <Badge>{t('bo.backups.sealed_badge')}</Badge>}
               </div>
               <div className="text-[12.5px] text-mute">{b.file_name} · {sizeText(b.size_bytes, t)} · {t('bo.backups.received_on', { date: date(b.received_at) })}</div>
+              {s.can('backups.open') && !b.agreed && <div className="text-[12.5px] font-semibold text-warn">{t('bo.backups.need_agreement')}</div>}
             </div>
-            {s.can('backups.write') && <Button size="sm" variant="secondary" busy={act.busy} icon={<Download className="h-3.5 w-3.5" />} onClick={() => give(b)}>{t('bo.backups.hand_back')}</Button>}
+            {s.can('backups.open') && <Button size="sm" variant="secondary" busy={act.busy} disabled={!b.agreed} icon={<Download className="h-3.5 w-3.5" />} onClick={() => give(b)}>{t('bo.backups.hand_back')}</Button>}
             {s.can('backups.open') && <Button size="sm" variant="soft" disabled={!b.agreed} icon={<Eye className="h-3.5 w-3.5" />} onClick={() => setView(b)}>{t('bo.backups.open')}</Button>}
             {s.can('backups.write') && <Button size="sm" variant="ghost" onClick={() => setRemoving(b)}>{t('bo.common.remove')}</Button>}
           </li>
         ))}
       </ul>
-      {view && <ShopView backup={view} onClose={() => setView(null)} />}
+      {view && <ShopView backup={view} onClose={() => { setView(null); onChange() }} />}
       {removing && <ConfirmBox danger title={t('bo.backups.remove_title')} text={t('bo.backups.remove_text')} okLabel={t('bo.common.remove')} onClose={() => setRemoving(null)}
         onOk={async () => { await s.api('bo_backup_remove', { p_id: removing.id }); onChange() }} />}
     </>

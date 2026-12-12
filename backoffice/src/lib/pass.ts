@@ -1,9 +1,13 @@
 // A passphrase never reaches the database as typed: it is mixed with a salt and
 // run through many rounds of PBKDF2 here, and only the result is compared.
-import { testConfig } from './store'
 
-/** Slow on purpose. Tests ask for fewer rounds. */
-export const passIterations = (): number => testConfig().iterations ?? 210_000
+/**
+ * Slow on purpose: each guess costs this many rounds of PBKDF2-SHA256 (as the shop program's strongbox).
+ * The database refuses a new passphrase hash with fewer. Tests use the same number: it takes a few
+ * hundredths of a second.
+ */
+export const PASS_ITERATIONS = 310_000
+export const passIterations = (): number => PASS_ITERATIONS
 export const MIN_PASSPHRASE = 10
 
 const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
@@ -30,3 +34,6 @@ export async function newSecret(passphrase: string): Promise<{ salt: string; ite
   const iterations = passIterations()
   return { salt, iterations, hash: await passHash(passphrase, salt, iterations) }
 }
+
+/** A passphrase saved earlier with fewer rounds: true when it should be hashed again the new way. */
+export const weakRounds = (iterations: number): boolean => iterations < PASS_ITERATIONS

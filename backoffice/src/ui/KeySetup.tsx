@@ -1,14 +1,14 @@
 // The signing key: made here, imported from a sealed copy, or (chosen on purpose) the public demonstration key.
 // And the settings file the shop program needs to trust that key.
 import { useState } from 'react'
-import { KeyRound, FileUp, FlaskConical, Download } from 'lucide-react'
+import { Copy, KeyRound, FileUp, FlaskConical, Download } from 'lucide-react'
 import { HriError } from '../../../src/lib/api'
 import { useI18n } from '../../../src/lib/i18n'
 import { DEMO_PUBLIC_KEY } from '../../../src/lib/licenceDemoKey'
-import { Button, cx, Field, Note, useAction } from '../../../src/ui/kit'
+import { Button, cx, Field, Note, Refused, Spinner, useAction, useLoad, useToast } from '../../../src/ui/kit'
 import { MIN_PASSPHRASE } from '../lib/pass'
-import { download, readFileText } from '../lib/share'
-import { KEY_FILE_NAME, keyFileText, makeKey, readKeyFile, shopConfigText } from '../lib/signing'
+import { copyText, download, readFileText } from '../lib/share'
+import { KEY_FILE_NAME, keyFileText, keysMetaLine, makeKey, readKeyFile, shopConfigText } from '../lib/signing'
 import type { Sealed } from '../../../src/lib/strongbox'
 import { PassInput } from './bits'
 
@@ -129,20 +129,43 @@ export function KeySetup({ api, replacing, onDone }: { api: Api; replacing?: boo
   )
 }
 
-/** The hri-config.json the shop program reads next to its index.html. */
+/**
+ * What the shop program needs to trust this back office's codes: the line for its index.html (read first)
+ * and the hri-config.json next to it. Both list the key in use and every earlier key of this back office,
+ * so codes signed before a key was replaced keep working.
+ */
 export function ConfigFile({ api }: { api: Api }) {
   const { t } = useI18n()
   const act = useAction()
+  const toast = useToast()
+  const q = useLoad(() => api<any>('bo_settings'), [])
+  const s = q.data
+  const keys: string[] = s?.trusted_keys ?? []
+  const line = keysMetaLine(keys)
   const go = () => act.run(async () => {
-    const s = await api<any>('bo_settings')
-    if (!s.key) throw new HriError('bo_no_key')
-    download('hri-config.json', shopConfigText([s.key.public_key], s.trial_days,
+    if (!s?.key || keys.length === 0) throw new HriError('bo_no_key')
+    download('hri-config.json', shopConfigText(keys, s.trial_days,
       { name: s.seller_name, phone: s.seller_phone, whatsapp: s.seller_whatsapp, email: s.seller_email }), 'application/json')
   })
+  if (q.error) return <Refused error={q.error} />
+  if (!s) return <Spinner />
+  if (!s.key) return <Note tone="brand">{t('bo.frame.no_key')}</Note>
   return (
-    <div className="space-y-3">
-      <p className="text-[13.5px] text-body">{t('bo.config.explain')}</p>
-      <Button variant="secondary" busy={act.busy} icon={<Download className="h-4 w-4" />} onClick={go}>{t('bo.config.download')}</Button>
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <div className="text-[14px] font-extrabold text-ink">{t('bo.config.meta_title')}</div>
+        <p className="text-[13.5px] text-body">{t('bo.config.meta_where')} {t('bo.config.meta_why')}</p>
+        <textarea readOnly dir="ltr" aria-label={t('bo.config.meta_title')} className="input h-20 font-mono text-[12px]" value={line} onFocus={(e) => e.currentTarget.select()} />
+        <Button variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={async () => {
+          if (await copyText(line)) toast(t('bo.config.meta_copied')); else toast(t('bo.code.copy_failed'), 'bad')
+        }}>{t('bo.config.meta_copy')}</Button>
+      </div>
+      <div className="space-y-2">
+        <div className="text-[14px] font-extrabold text-ink">hri-config.json</div>
+        <p className="text-[13.5px] text-body">{t('bo.config.explain')}</p>
+        <Button variant="secondary" busy={act.busy} icon={<Download className="h-4 w-4" />} onClick={go}>{t('bo.config.download')}</Button>
+      </div>
+      {keys.length > 1 && <Note tone="brand">{t('bo.config.old_keys', { n: keys.length - 1 })}</Note>}
     </div>
   )
 }
