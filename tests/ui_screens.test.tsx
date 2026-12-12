@@ -53,6 +53,9 @@ async function settle() {
 const RAW_KEY = /(?:^|[\s(>·])((?:nav|role|level|method|unit|shell|boot|signin|auth|onboard|common|approval|ticket|till|stock|pay|cheque|z|tickets|customers|catalog|purchases|cash|cheques|expense|team|dash|permgroup|perm|err|ledger|move|audit)\.[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*)/
 
 /** The page as it stands must show no refusal, no raw text key and no complaint. */
+/** A plain ground colour class, with no state or screen-size prefix. */
+const GROUND = /^bg-(white|ink|panel|line|mute|body|brand|ok|bad|warn|transparent)(-[a-z]+)?(\/\d+)?$/
+
 function check(where: string) {
   const refused = [...document.querySelectorAll('div.rounded-btn.bg-bad-tint')].map((e) => e.textContent)
   expect(refused, `${where}: the screen shows a refusal`).toEqual([])
@@ -61,6 +64,12 @@ function check(where: string) {
   const leak = [document.body.textContent ?? '', ...labels].map((s) => s.match(RAW_KEY)).find(Boolean)
   expect(leak?.[1], `${where}: a text key is shown instead of its sentence`).toBeUndefined()
   expect(document.querySelector('main')?.textContent?.trim().length, `${where}: the screen is empty`).toBeGreaterThan(20)
+  // Two ground colours on one element: the stylesheet's order picks the winner, not the code, and these
+  // tests load no stylesheet. A blue card once came out white, with white text, this way.
+  const clash = [...document.querySelectorAll<HTMLElement>('[class]')]
+    .map((e) => [...e.classList].filter((c) => GROUND.test(c)))
+    .find((grounds) => grounds.length > 1)
+  expect(clash, `${where}: two ground colours on one element`).toBeUndefined()
   expect(problems, `${where}: the page complained`).toEqual([])
 }
 

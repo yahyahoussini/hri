@@ -229,7 +229,7 @@ function Selling() {
                 <span className="flex items-center gap-1.5" dir="ltr">
                   <input className="num h-8 w-24 rounded-btn border border-line bg-white px-2 text-end text-[14px] font-bold outline-none focus:border-brand" inputMode="decimal" placeholder="0" value={discount}
                     onChange={(e) => setDiscount(e.target.value.replace(',', '.'))} />
-                  <span className="text-[12px] font-bold text-mute">DH</span>
+                  <span className="text-[12px] font-bold text-mute">{lang === 'ar' ? 'درهم' : 'DH'}</span>
                 </span>
               </div>
               <div className="flex items-baseline justify-between">

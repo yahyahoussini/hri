@@ -114,8 +114,14 @@ function Panel({ title, rows, empty, action, icon, head, subLabel }: { title: st
           {rows.map((r) => (
             <li key={r.key} className="flex items-center gap-3 px-4 py-2.5">
               {r.lead}
-              <div className="min-w-0 flex-1"><div className="truncate text-[14px] font-bold text-ink">{r.main}</div>{r.sub && <div className="text-[12px] text-body">{r.sub}{subLabel ? ` ${subLabel.toLowerCase()}` : ''}</div>}</div>
-              {r.badge}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[14px] font-bold text-ink">{r.main}</div>
+                {(r.sub || r.badge) && (
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-body">
+                    {r.sub && <span className="whitespace-nowrap">{r.sub}{subLabel ? ` ${subLabel.toLowerCase()}` : ''}</span>}{r.badge}
+                  </div>
+                )}
+              </div>
               <div className="num whitespace-nowrap text-[14px] font-extrabold text-ink">{r.value}</div>
             </li>
           ))}

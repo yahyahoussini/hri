@@ -76,9 +76,9 @@ export function Shell({ route, go, children }: { route: string; go: (id: string)
               <Badge tone={roleTone}>{t(`role.${s.m.role}`)}</Badge>
             </div>
           </div>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <LangSwitch />
-            <button type="button" onClick={s.signOut} className="inline-flex items-center gap-1.5 rounded-btn px-2 py-1.5 text-[12.5px] font-bold text-body hover:bg-panel hover:text-ink">
+            <button type="button" onClick={s.signOut} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-btn px-2 py-1.5 text-[12.5px] font-bold text-body hover:bg-panel hover:text-ink">
               <LogOut className="h-4 w-4 rtl:rotate-180" />{s.demoUsers ? t('nav.switch_role') : t('nav.sign_out')}
             </button>
           </div>

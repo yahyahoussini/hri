@@ -91,12 +91,14 @@ export function PageHead({ kicker, title, sub, actions }: { kicker?: ReactNode; 
 }
 
 export function Stat({ label, value, sub, tone, locked }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: 'brand'; locked?: boolean }) {
+  const brand = tone === 'brand'
   return (
-    <Card className={cx('p-4', tone === 'brand' && 'border-brand bg-brand text-white shadow-[0_18px_40px_-20px_rgba(26,27,191,.8)]')}>
-      <div className={cx('text-[11px] font-bold uppercase tracking-wider', tone === 'brand' ? 'text-white/75' : 'text-mute')}>{label}</div>
+    // Not a Card: the blue one must not carry Card's white ground, which wins over it in the built CSS.
+    <div className={cx('rounded-card border p-4', brand ? 'border-brand bg-brand text-white shadow-[0_18px_40px_-20px_rgba(26,27,191,.8)]' : 'border-line bg-white shadow-card')}>
+      <div className={cx('text-[11px] font-bold uppercase tracking-wider', brand ? 'text-white/75' : 'text-mute')}>{label}</div>
       <div className={cx('num mt-1.5 text-[24px] font-extrabold leading-none tracking-tight', locked && 'text-mute')}>{value}</div>
-      {sub && <div className={cx('mt-2 text-[12.5px]', tone === 'brand' ? 'text-white/80' : 'text-body')}>{sub}</div>}
-    </Card>
+      {sub && <div className={cx('mt-2 text-[12.5px]', brand ? 'text-white/80' : 'text-body')}>{sub}</div>}
+    </div>
   )
 }
 

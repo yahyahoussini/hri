@@ -171,6 +171,10 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
   }
   const dateIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
 
+  // What the paper book and the shelves already held is older than the week played below.
+  await q(`update hri.customer_ledger set created_at = created_at - make_interval(days => 30) where kind = 'opening'`)
+  await q(`update hri.stock_movements set created_at = created_at - make_interval(days => 30) where kind = 'opening'`)
+
   for (let daysAgo = 6; daysAgo >= 1; daysAgo--) {
     const [mark] = await q<{ ledger: string; stock: string; cash: string; audit: string }>(
       `select (select coalesce(max(id), 0) from hri.customer_ledger) as ledger, (select coalesce(max(id), 0) from hri.stock_movements) as stock,
