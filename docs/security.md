@@ -133,7 +133,7 @@ The seller can see none of this from the back office: nothing reports back to it
 - A readable label stays outside the seal: the shop's name and city, its internal id, the date, the program version, the computer's code, the licence id, the schema files, and a few counts (sales, products, customers). The label is bound to the sealed data (AES-GCM additional data): a label changed afterwards, or the binding taken away, breaks the seal. Files made before this binding still open.
 - Without a passphrase the file is not sealed. Anyone with the file can read the whole shop.
 - For automatic backups, the passphrase is saved in the browser's storage on the shop's computer, unencrypted, so the program can seal each copy. Anyone with access to that browser profile can read it.
-- The program never sends an unsealed file to `backupUrl` (see [hosting.md](hosting.md), part (e)).
+- The program never sends an unsealed file to `backupUrl` or to the seller's online server (see [server.md](server.md)). The server stores the sealed file and cannot open it.
 
 ## 9. The back office
 

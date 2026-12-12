@@ -81,12 +81,14 @@ export async function readKeyFile(text: string, passphrase: string): Promise<{ p
 }
 
 /** The settings file the shop program reads next to its index.html. */
-export function shopConfigText(publicKeys: string[], trialDays: number, seller: { name: string | null; phone: string | null; whatsapp: string | null; email: string | null }): string {
+export function shopConfigText(publicKeys: string[], trialDays: number, seller: { name: string | null; phone: string | null; whatsapp: string | null; email: string | null }, server?: string | null): string {
   return JSON.stringify({
     mode: 'local',
     licencePublicKeys: publicKeys,
     trialDays,
     seller: { name: seller.name ?? '', phone: seller.phone ?? '', whatsapp: seller.whatsapp ?? '', email: seller.email ?? '' },
+    // The seller's server: the shop links to it, receives its codes from it and sends it its day's totals.
+    ...(server ? { server } : {}),
   }, null, 2)
 }
 

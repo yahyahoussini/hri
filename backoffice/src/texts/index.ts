@@ -6,9 +6,10 @@ import { CORE, ERRORS } from './core'
 import { CLIENTS } from './clients'
 import { MORE } from './more'
 import { AUTO } from './auto'
+import { SERVER } from './server'
 import { TEMPLATE_IDS, TEMPLATES } from '../lib/links'
 
-export const TEXTS: Record<string, Row> = { ...CORE, ...ERRORS, ...CLIENTS, ...MORE, ...AUTO }
+export const TEXTS: Record<string, Row> = { ...CORE, ...ERRORS, ...CLIENTS, ...MORE, ...AUTO, ...SERVER }
 addTexts(TEXTS)
 
 const actions = [
@@ -19,18 +20,19 @@ const actions = [
   'backup.received', 'backup.shop_linked', 'backup.handed_back', 'backup.opened', 'backup.removed',
   'key.made', 'key.replaced', 'key.resealed', 'settings.changed', 'export.made', 'stoplist.published', 'demo.loaded', 'demo.removed',
   'offer.saved', 'offer.removed', 'settings.messages', 'message.sent', 'activation.asked',
+  'link.made', 'link.asked', 'link.approved', 'link.refused', 'link.revoked', 'shop.options', 'pay.asked', 'pay.received', 'pay.refused', 'pay.cancelled',
 ]
 
 /** Prefix → the codes that can follow it on screen. */
 export const FAMILIES: Record<string, string[]> = {
   'bo.act.': actions,
-  'bo.family.': ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message', 'activation'],
+  'bo.family.': ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message', 'activation', 'link', 'shop', 'pay'],
   'bo.state.': ['trial', 'trial_ended', 'active', 'grace', 'ended', 'stopped', 'lost'],
   'bo.kind.': ['trial', 'monthly', 'yearly', 'lifetime'],
   'bo.part.': ['credit', 'stock', 'purchases', 'charges', 'staff', 'reports', 'backup'],
   'bo.role.': ['owner', 'sales', 'support'],
   'bo.role_desc.': ['owner', 'sales', 'support'],
-  'bo.nav.': ['today', 'clients', 'licences', 'money', 'backups', 'analytics', 'access', 'journal', 'safety', 'setup'],
+  'bo.nav.': ['today', 'watch', 'clients', 'licences', 'money', 'backups', 'analytics', 'access', 'journal', 'safety', 'setup'],
   'bo.first.step_': ['account', 'key', 'config'],
   'bo.todo.': ['collect', 'call', 'renew', 'convert', 'make_code', 'send_code', 'ask_backup'],
   'bo.client.': ['shop_name', 'owner_name', 'phone', 'whatsapp', 'email', 'city', 'address', 'ice'],
@@ -40,7 +42,7 @@ export const FAMILIES: Record<string, string[]> = {
   'bo.lic.status_': ['live', 'replaced', 'over', 'stopped'],
   'bo.licstat.': ['none', 'outdated', 'unsent', 'ok', 'stopped'],
   'bo.reason.': ['new', 'renew', 'change', 'move'],
-  'bo.sent.': ['whatsapp', 'email', 'file', 'print', 'copy', 'hand'],
+  'bo.sent.': ['whatsapp', 'email', 'file', 'print', 'copy', 'hand', 'server'],
   'bo.stop.': ['unpaid', 'moved', 'mistake', 'ended', 'other'],
   'bo.settings.': ['seller_name', 'seller_phone', 'seller_whatsapp', 'seller_email', 'trial_days', 'auto_lock_minutes', 'keep_backups'],
   'bo.lang.': ['fr', 'ar', 'en'],
@@ -54,4 +56,9 @@ export const FAMILIES: Record<string, string[]> = {
   'bo.blank.': [...new Set(Object.values(TEMPLATES).flat())],
   'bo.due.k.': ['renew_paid', 'to_make', 'unsent', 'late', 'ending', 'grace', 'trial', 'backup'],
   'bo.due.d.': ['ending', 'grace', 'trial'],
+  'bo.watch.rep_': ['day', 'week', 'month', 'year'],
+  'bo.watch.req_': ['new_device', 'again'],
+  'bo.watch.pay_st_': ['open', 'paid', 'cancelled', 'expired', 'failed'],
+  'bo.watch.pay_by_': ['shop', 'seller', 'auto'],
+  'bo.watch.opt_': ['watch', 'watch_hint', 'report_mail', 'report_mail_hint', 'auto_pay', 'auto_pay_hint'],
 }

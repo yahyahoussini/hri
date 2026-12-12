@@ -37,6 +37,11 @@ export interface Config {
   supabaseAnonKey: string | null
   /** Where sealed automatic backups are also sent, when the shop has the outside-backup part. */
   backupUrl: string | null
+  /**
+   * The seller's server, when there is one: the shop visits it every few minutes for its licence code, the list of
+   * stopped licences and a payment waiting, and hands over what the seller's contract includes (see local/serverLink.ts).
+   */
+  server: string | null
   /** device: kept in the browser's own storage. memory: gone when the page closes (tests). */
   storage: 'device' | 'memory'
 }
@@ -61,6 +66,15 @@ export function builtInKeys(): string[] {
     const doc = (globalThis as { document?: Document }).document
     return cleanKeys(doc?.querySelector(`meta[name="${KEYS_META}"]`)?.getAttribute('content') ?? '')
   } catch { return [] }
+}
+
+/** An http(s) address with no query, no fragment and no name or password in it; trailing slashes go. Anything else is no server. */
+export function serverAddress(v: unknown): string | null {
+  try {
+    const u = new URL(text(v))
+    if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password || u.search || u.hash) return null
+    return `${u.origin}${u.pathname.replace(/\/+$/, '')}`
+  } catch { return null }
 }
 
 export interface ReadOptions {
@@ -99,6 +113,7 @@ export function readConfig(raw: unknown, env: { url?: string; key?: string } = {
     seller: { name: text(s.name), phone: text(s.phone), whatsapp: text(s.whatsapp), email: text(s.email) },
     supabaseUrl, supabaseAnonKey,
     backupUrl: /^https?:\/\//i.test(text(f.backupUrl)) ? text(f.backupUrl) : null,
+    server: serverAddress(f.server),
     storage: f.storage === 'memory' ? 'memory' : 'device',
   }
 }

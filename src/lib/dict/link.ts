@@ -1,0 +1,80 @@
+// Texts of the link with the seller's server (Réglages › Licence), shown only when the settings file names a server.
+import type { Row } from './base'
+
+export const LINK: Record<string, Row> = {
+  'link.title': ['Liaison avec le vendeur', 'الربط مع البائع', 'Link with the seller'],
+  'link.sub': [
+    'Le magasin marche sans cette liaison. Elle sert à recevoir le code de licence renouvelé, à payer en ligne et à envoyer au vendeur ce que votre contrat prévoit.',
+    'يعمل المتجر دون هذا الربط. فائدته استلام رمز الرخصة المجدد، والأداء عبر الإنترنت، وإرسال ما ينص عليه عقدك إلى البائع.',
+    'The shop works without this link. It brings the renewed licence code, lets you pay online and sends the seller what your contract includes.',
+  ],
+  'link.state_linked': ['Liée', 'مربوط', 'Linked'],
+  'link.state_waiting': ['En attente du vendeur', 'في انتظار البائع', 'Waiting for the seller'],
+  'link.state_refused': ['Coupée par le vendeur', 'قطعها البائع', 'Cut by the seller'],
+  'link.state_no_ref': ['Référence à saisir', 'المرجع مطلوب', 'Reference needed'],
+  'link.state_new': ['Pas encore liée', 'غير مربوط بعد', 'Not linked yet'],
+  'link.last_ok': ['Dernière visite au serveur du vendeur : {date}', 'آخر زيارة لخادم البائع: {date}', 'Last visit to the seller’s server: {date}'],
+  'link.never': ['Aucune visite réussie pour le moment.', 'لم تنجح أي زيارة بعد.', 'No successful visit yet.'],
+  'link.unreachable': [
+    'Le serveur du vendeur ne répond pas. Le magasin marche sans lui, et la prochaine visite se fait toute seule.',
+    'خادم البائع لا يجيب. يعمل المتجر بدونه، والزيارة المقبلة تتم تلقائيا.',
+    'The seller’s server is not answering. The shop works without it, and the next visit happens by itself.',
+  ],
+  'link.waiting_text': [
+    'Le vendeur doit accepter cet ordinateur ({device}). Le magasin marche normalement en attendant.',
+    'يجب أن يقبل البائع هذا الحاسوب ({device}). يعمل المتجر بشكل عادي في انتظار ذلك.',
+    'The seller has to accept this computer ({device}). The shop works normally meanwhile.',
+  ],
+  'link.refused_text': [
+    'Le vendeur a coupé la liaison de cet ordinateur. Le magasin continue avec son code de licence. Contactez le vendeur, puis redemandez la liaison.',
+    'قطع البائع ربط هذا الحاسوب. يستمر المتجر برمز رخصته. اتصل بالبائع ثم اطلب الربط من جديد.',
+    'The seller cut this computer’s link. The shop carries on with its licence code. Contact the seller, then ask for the link again.',
+  ],
+  'link.ask_again': ['Redemander la liaison', 'طلب الربط من جديد', 'Ask for the link again'],
+  'link.asked': ['Demande envoyée au vendeur', 'أُرسل الطلب إلى البائع', 'Request sent to the seller'],
+  'link.ref_label': ['Référence donnée par le vendeur', 'المرجع الذي أعطاه البائع', 'Reference given by the seller'],
+  'link.ref_hint': ['4 à 12 lettres ou chiffres, sur votre invitation ou votre facture.', 'من 4 إلى 12 حرفا أو رقما، في الدعوة أو الفاتورة.', '4 to 12 letters or digits, on your invitation or invoice.'],
+  'link.ref_save': ['Enregistrer et lier', 'حفظ وربط', 'Save and link'],
+  'link.check_now': ['Vérifier maintenant', 'تحقق الآن', 'Check now'],
+  'link.checked': ['Visite faite', 'تمت الزيارة', 'Visit done'],
+  'link.gets_title': ['Ce que le vendeur reçoit', 'ما يتوصل به البائع', 'What the seller receives'],
+  'link.gets_basic': ['L’état de la licence et la version du programme.', 'حالة الرخصة ونسخة البرنامج.', 'The licence’s state and the program’s version.'],
+  'link.gets_watch': [
+    'Les totaux du jour : ventes, tickets, crédit, alertes de stock, caisse ouverte ou fermée. Jamais le nom d’un client, d’un produit ou d’un employé.',
+    'مجاميع اليوم: المبيعات، التذاكر، الكريدي، تنبيهات المخزون، الصندوق مفتوح أو مغلق. لا يُرسل أبدا اسم زبون أو منتج أو مستخدم.',
+    'The day’s totals: sales, tickets, credit, stock alerts, till open or closed. Never the name of a customer, a product or an employee.',
+  ],
+  'link.gets_no_watch': ['Le vendeur ne suit pas les chiffres de ce magasin.', 'البائع لا يتابع أرقام هذا المتجر.', 'The seller does not follow this shop’s figures.'],
+  'link.gets_reports': [
+    'Les rapports pour votre adresse e-mail passent par son serveur, qui en garde une copie. Sans adresse dans Réglages › Rapports, aucun rapport ne part.',
+    'التقارير الموجهة إلى بريدك الإلكتروني تمر عبر خادمه الذي يحتفظ بنسخة منها. دون عنوان في الإعدادات › التقارير لا يُرسل أي تقرير.',
+    'The reports for your e-mail address go through their server, which keeps a copy. With no address in Settings › Reports, no report leaves.',
+  ],
+  'link.gets_backup': [
+    'Les sauvegardes automatiques, scellées par votre phrase secrète : le vendeur les garde sans pouvoir les lire.',
+    'النسخ الاحتياطية التلقائية مختومة بعبارتك السرية: يحفظها البائع دون أن يستطيع قراءتها.',
+    'The automatic backups, sealed with your passphrase: the seller keeps them and cannot read them.',
+  ],
+  'link.contract': ['Abonnement : {kind}, payé jusqu’au {date}', 'الاشتراك: {kind}، مؤدى إلى غاية {date}', 'Subscription: {kind}, paid until {date}'],
+  'link.pay_asked': [
+    'Paiement à faire : {amount} pour la période du {from} au {until}.',
+    'أداء مطلوب: {amount} عن الفترة من {from} إلى {until}.',
+    'Payment due: {amount} for the period from {from} to {until}.',
+  ],
+  'link.pay_online': ['Payer en ligne', 'الأداء عبر الإنترنت', 'Pay online'],
+  'link.pay_online_hint': [
+    'La page de paiement s’ouvre dans une autre fenêtre. La licence se renouvelle toute seule quelques minutes après.',
+    'تفتح صفحة الأداء في نافذة أخرى. تتجدد الرخصة تلقائيا بعد دقائق.',
+    'The payment page opens in another window. The licence renews itself a few minutes later.',
+  ],
+  'link.pay_offline': [
+    'Réglez ce montant auprès du vendeur. La licence se renouvelle toute seule dès qu’il enregistre le paiement.',
+    'أدِّ هذا المبلغ للبائع. تتجدد الرخصة تلقائيا فور تسجيله الأداء.',
+    'Pay this amount to the seller. The licence renews itself as soon as they record the payment.',
+  ],
+  'link.pay_start': ['Payer la prochaine période', 'أداء الفترة المقبلة', 'Pay the next period'],
+  'link.pay_made': ['Demande de paiement enregistrée', 'سُجل طلب الأداء', 'Payment request recorded'],
+  'err.link_not_ready': ['Cet ordinateur n’est pas encore lié au vendeur.', 'هذا الحاسوب غير مربوط بالبائع بعد.', 'This computer is not linked to the seller yet.'],
+  'err.link_unreachable': ['Le serveur du vendeur ne répond pas. Réessayez plus tard.', 'خادم البائع لا يجيب. حاول لاحقا.', 'The seller’s server is not answering. Try again later.'],
+  'err.link_pay_refused': ['Le vendeur ne prend pas de paiement en ligne pour ce contrat. Contactez-le.', 'البائع لا يقبل الأداء عبر الإنترنت لهذا العقد. اتصل به.', 'The seller takes no online payment for this contract. Contact them.'],
+}

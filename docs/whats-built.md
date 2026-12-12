@@ -53,6 +53,7 @@ Across the whole program: every text in French, Arabic and English with count fo
 - **Cash drawers.** Opened by a pulse through the printer. Never tried.
 - **Barcode scanners and scale labels.** Read as fast keyboard input. Never tried with a real scanner or a real scale's label.
 - **Card terminals.** Only the slip reference is typed. Nothing talks to the terminal.
+- **The online server.** A real shop program and the real server are run against each other in the tests: the link asked and accepted, the first code delivered, the day's totals, a payment through the stand-in and its renewal, a report mailed, a sealed backup stored, a licence stopped. It has never run on a real server with a domain and a certificate, with a real mail account or a real payment company. See [server.md](server.md).
 - **Printed layouts.** Tickets, receipts, statements, invoices, the collecting list and the Z report have not been checked on paper, nor Arabic on a thermal printer.
 - **Power cuts on a real disk.** Measured with a stand-in for the browser's storage: about 20 to 50 ms more per sale. Each sale rewrites about 17 MB in the engine's storage. Real disk time on an old computer is not measured.
 - **The browser's storage over months.** Size, speed, and whether a browser clears it, are not known. The program asks the browser to keep its storage.
@@ -68,9 +69,8 @@ The live demonstration was opened in a real browser on 12 December and starts co
 
 - **Several computers sharing one shop's data.** One database per computer, one browser tab at a time.
 - **A live view on the owner's phone.**
-- **Unattended sending** of reports by e-mail or WhatsApp. A person presses a button.
-- **Backups that reach the seller by themselves.** The shop can `PUT` a sealed backup to a `backupUrl`, but nothing receives it.
-- **A licence server**: online activation, renewal, check-ins.
+- **A real payment company's adapter.** The online server ([server.md](server.md)) has the whole payment path and a stand-in that charges nothing; charging cards needs the seller's merchant account and one adapter file.
+- **Unattended sending by WhatsApp.** The online server mails the reports by itself; WhatsApp still needs a press.
 - **A desktop installer** (Windows), and code signing.
 - **A TVA switch** for shops not subject to TVA.
 - **Camera scanning** of barcodes.

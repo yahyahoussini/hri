@@ -9,6 +9,7 @@ import { Button, cx, Field, Note, Refused, Spinner, useAction, useLoad, useToast
 import { MIN_PASSPHRASE } from '../lib/pass'
 import { copyText, download, readFileText } from '../lib/share'
 import { KEY_FILE_NAME, keyFileText, keysMetaLine, makeKey, readKeyFile, shopConfigText } from '../lib/signing'
+import { isRemote, serverFacts } from '../lib/store'
 import type { Sealed } from '../../../src/lib/strongbox'
 import { PassInput } from './bits'
 
@@ -144,8 +145,10 @@ export function ConfigFile({ api }: { api: Api }) {
   const line = keysMetaLine(keys)
   const go = () => act.run(async () => {
     if (!s?.key || keys.length === 0) throw new HriError('bo_no_key')
+    // Served by the seller's server: the file also tells the shop where that server is.
+    const server = isRemote() ? ((await serverFacts())?.public_url || location.origin) : null
     download('hri-config.json', shopConfigText(keys, s.trial_days,
-      { name: s.seller_name, phone: s.seller_phone, whatsapp: s.seller_whatsapp, email: s.seller_email }), 'application/json')
+      { name: s.seller_name, phone: s.seller_phone, whatsapp: s.seller_whatsapp, email: s.seller_email }, server), 'application/json')
   })
   if (q.error) return <Refused error={q.error} />
   if (!s) return <Spinner />

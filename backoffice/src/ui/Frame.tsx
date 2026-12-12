@@ -1,7 +1,7 @@
 // The frame around every screen: a dark side menu on a computer, a top bar and a drawer on a phone,
 // and the warnings that must stay in view (demonstration key, no key yet, safety copy too old).
 import { useEffect, useState, type ReactNode } from 'react'
-import { Settings, BarChart3, BookText, CalendarCheck, DatabaseBackup, KeyRound, Lock, Menu, ShieldCheck, Users, Wallet, X, type LucideIcon } from 'lucide-react'
+import { Settings, Activity, BarChart3, BookText, CalendarCheck, DatabaseBackup, KeyRound, Lock, Menu, ShieldCheck, Users, Wallet, X, type LucideIcon } from 'lucide-react'
 import { useI18n } from '../../../src/lib/i18n'
 import type { Lang } from '../../../src/lib/types'
 import { cx } from '../../../src/ui/kit'
@@ -11,6 +11,7 @@ import { MyPassphrase } from '../screens/Access'
 
 const NAV: Array<{ id: Page; icon: LucideIcon }> = [
   { id: 'today', icon: CalendarCheck },
+  { id: 'watch', icon: Activity },
   { id: 'clients', icon: Users },
   { id: 'licences', icon: KeyRound },
   { id: 'money', icon: Wallet },

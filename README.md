@@ -58,6 +58,7 @@ Everything in it is made up: "Hri Al Baraka" in Casablanca, with a dépôt, two 
 | [docs/fit-check.md](docs/fit-check.md) | Does HRI fit how a Moroccan hri really works? Point by point, with what is still open and a first-week checklist. |
 | [docs/whats-built.md](docs/whats-built.md) | Each screen, what the tests cover, what is proven in code only, what is not built. |
 | [docs/hosting.md](docs/hosting.md) | Hosting both programs, the web-server files in `deploy/`, the licence key, the first client. |
+| [docs/server.md](docs/server.md) | The seller's online server: shops linked to it, codes renewed by themselves, payments, the day's totals, mailed reports, sealed backups. |
 | [docs/security.md](docs/security.md) | What protects what, and what is not protected. |
 | [docs/hardening.md](docs/hardening.md) | The locks against getting round the licence, one by one. |
 | [docs/system-plan.md](docs/system-plan.md) | The plan of the whole system. |

@@ -15,6 +15,7 @@ import type { LocalShop } from '../../lib/local/shop'
 import { useSession } from '../../lib/session'
 import type { LicenceState } from '../../lib/types'
 import { Badge, Button, Card, Modal, Note, cx, useAction, useToast } from '../../ui/kit'
+import { SellerLink } from './SellerLink'
 
 const STATE_TONE: Record<LicenceState, 'ok' | 'warn' | 'bad' | 'brand'> = {
   trial: 'brand', trial_ended: 'bad', ok: 'ok', grace: 'warn', ended: 'bad', suspended: 'bad',
@@ -95,6 +96,8 @@ export default function LicenceSettings() {
             {PARTS.map((p) => <Badge key={p} tone={s.has(p) ? 'ok' : 'neutral'} className={cx(!s.has(p) && 'line-through opacity-70')}>{t(`module.${p}`)}</Badge>)}
           </div>
         </Card>
+
+        {shop?.link && <SellerLink shop={shop} />}
 
         {(shop ? shop.keySource === 'demo' : !!demo && !!config?.demoKey) && <Note tone="warn">{t('local.demo_key')}</Note>}
         {shop && shop.keys.length === 0 && <Note tone="warn">{t('local.no_key')}</Note>}

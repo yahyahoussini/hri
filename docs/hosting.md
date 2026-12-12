@@ -109,7 +109,8 @@ Optional fields the program also reads:
 | Field | What it does |
 |---|---|
 | `supabaseUrl`, `supabaseAnonKey` | For `cloud` mode only. |
-| `backupUrl` | An `https://` address where sealed automatic backups are also sent (part (e)). Leave it out: nothing receives them yet. |
+| `server` | The `https://` address of the seller's online server ([server.md](server.md)). With it, a linked shop gets its licence codes, sends its day's totals, reports and sealed backups, and can pay online. Leave it out for a shop that works with typed codes only. |
+| `backupUrl` | An `https://` address of your own where sealed automatic backups are also sent (part (e)). Not needed with `server`, which receives them. |
 | `demoKey` | `true` lets the program trust the public demonstration key when no other key is found. Default `false`. Never set it for real shops. |
 
 If the file cannot be fetched (no internet), the program uses the copy it remembered at its last start for the seller's contact and the like, never for keys (the shop's pinned keys serve then). If the file is missing on the server or is not valid JSON, the program uses the defaults: `local` mode and no key from the file. A shop that already pinned its keys, or whose page holds keys, is not affected. A new shop that starts then gets no key until the file is right. Check the file after each upload.
@@ -312,14 +313,16 @@ The back office keeps the backup files that you import yourself (Backups page, o
 
 ---
 
-## (e) What needs a server later, and is not built
+## (e) What needs a server
+
+The online server is built: see [server.md](server.md) for what it does, how to start it and its limits. The table below says, for each wish, what works without it and what the server adds.
 
 | Wanted | What exists | What is missing |
 |---|---|---|
-| Reports sent with nobody at the computer | Reports are made and kept in the shop program. Réglages › Rapports chooses which are sent; a person sends them with one press, as an e-mail or WhatsApp message prepared on their own device. | A server that sends e-mail or WhatsApp by itself. Nothing is sent when nobody presses. |
-| Backups arriving at the seller by themselves | The shop program can send each automatic backup, sealed, by HTTP `PUT` to `<backupUrl>/<licence id>/<file name>`, with headers `x-hri-licence` and `x-hri-device`, when `backupUrl` is set and a backup passphrase is saved. It never sends an unsealed file. | Anything that receives, stores or authenticates those uploads, and a way for the back office to fetch them. Leave `backupUrl` unset. |
+| Reports sent with nobody at the computer | Reports are made and kept in the shop program. Réglages › Rapports chooses which are sent; a person sends them with one press, as an e-mail or WhatsApp message prepared on their own device. | With the online server and an SMTP account, the reports are mailed by themselves after closing time. WhatsApp still needs a press. |
+| Backups arriving at the seller by themselves | The shop program can send each automatic backup, sealed, by HTTP `PUT` to `<backupUrl>/<licence id>/<file name>`, with headers `x-hri-licence` and `x-hri-device`, when `backupUrl` is set and a backup passphrase is saved. It never sends an unsealed file. | The online server receives the sealed backups of linked shops and the back office lists them. `backupUrl` is only for a store of your own. |
 | Several tills on several computers sharing one database | In `local` mode each computer has its own database; the licence's number of tills is recorded but two computers do not share data. The `cloud` mode runs the same screens against Supabase: `supabase/migrations/` creates the schema `hri`, row-level security with no policies, and API functions in `public` that check the caller's shop and rights; sign-in is by e-mail and password. Sales carry an id made on the device, so a retried sale is saved once. | The `cloud` mode has not been run against a real Supabase project. It has no PIN sign-in on a shared till, no queue for working offline, no licence or backup screens of its own (Réglages › Licence says the licence is managed online, but nothing in the back office talks to Supabase), and no sync between a local database and the cloud. |
-| Licences activated or renewed online | Codes are typed by hand; the stopped list is a static file. | A licence server. |
+| Licences activated or renewed online | Codes are typed by hand; the stopped list is a static file. | With the online server, a linked shop receives its first code and each renewal by itself, and a stopped licence reaches it at its next visit. Real card payments still need a payment company's adapter. |
 | A desktop installer | The program installs as an app from Chrome or Edge. | A signed Windows installer. |
 
 To try the `cloud` mode on a Supabase project kept for HRI alone: run the files of `supabase/migrations/` in order (never the files of `db/`), then put `"mode": "cloud"`, `"supabaseUrl"` and `"supabaseAnonKey"` in `hri-config.json`. The last migration takes every right away from the `anon` role on functions in `public`, so use a project that holds nothing else.

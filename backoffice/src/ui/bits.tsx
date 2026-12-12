@@ -4,7 +4,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useI18n } from '../../../src/lib/i18n'
 import { Badge, Button, cx, Field, Modal, useAction } from '../../../src/ui/kit'
 
-export type Page = 'today' | 'clients' | 'client' | 'licences' | 'money' | 'backups' | 'analytics' | 'access' | 'journal' | 'safety' | 'setup'
+export type Page = 'today' | 'watch' | 'clients' | 'client' | 'licences' | 'money' | 'backups' | 'analytics' | 'access' | 'journal' | 'safety' | 'setup'
 
 export interface Me {
   id: string; name: string; email: string; role: 'owner' | 'sales' | 'support'; rights: string[]
@@ -150,7 +150,7 @@ export function PassInput({ value, onChange, autoFocus, name }: { value: string;
 
 /** Which right opens which page. */
 export const PAGE_RIGHT: Record<Page, string> = {
-  today: 'clients.read', clients: 'clients.read', client: 'clients.read', licences: 'licences', money: 'money',
+  today: 'clients.read', watch: 'clients.read', clients: 'clients.read', client: 'clients.read', licences: 'licences', money: 'money',
   backups: 'backups.read', analytics: 'analytics', access: 'accounts', journal: 'journal', safety: 'settings', setup: 'settings',
 }
 

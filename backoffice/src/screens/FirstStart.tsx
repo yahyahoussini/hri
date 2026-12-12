@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useI18n } from '../../../src/lib/i18n'
 import { Button, Card, Field, Note, useAction } from '../../../src/ui/kit'
 import { MIN_PASSPHRASE, newSecret } from '../lib/pass'
-import { call } from '../lib/store'
+import { call, isRemote } from '../lib/store'
 import { PassInput } from '../ui/bits'
 import { LangSwitch, Wordmark } from '../ui/Frame'
 import { ConfigFile, KeySetup } from '../ui/KeySetup'
@@ -18,13 +18,16 @@ export function FirstStart({ onDone }: { onDone: (id: string, email: string) => 
   const [p1, setP1] = useState('')
   const [p2, setP2] = useState('')
   const [id, setId] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const remote = isRemote()
 
   const api = <T,>(fn: string, args: Record<string, unknown> = {}) => call<T>(fn, { p_actor: id, ...args })
-  const ok = name.trim().length >= 2 && /.@./.test(email) && p1.length >= MIN_PASSPHRASE && p1 === p2
+  const ok = name.trim().length >= 2 && /.@./.test(email) && p1.length >= MIN_PASSPHRASE && p1 === p2 && (!remote || code.trim().length >= 8)
 
   const create = () => act.run(async () => {
     const secret = await newSecret(p1)
-    const r = await call<{ id: string }>('bo_setup_owner', { p_name: name, p_email: email, p_salt: secret.salt, p_iterations: secret.iterations, p_hash: secret.hash })
+    const r = await call<{ id: string }>('bo_setup_owner', { p_name: name, p_email: email, p_salt: secret.salt, p_iterations: secret.iterations, p_hash: secret.hash,
+      ...(remote ? { p_setup_code: code.trim() } : {}) })
     setId(r.id)
     setStep('key')
   })
@@ -43,6 +46,11 @@ export function FirstStart({ onDone }: { onDone: (id: string, email: string) => 
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (ok) void create() }}>
             <h1 className="text-[22px] font-extrabold text-ink">{t('bo.first.title')}</h1>
             <p className="text-[14px] text-body">{t('bo.first.sub')}</p>
+            {remote && (
+              <Field label={t('bo.first.setup_code')} hint={t('bo.first.setup_code_hint')}>
+                <PassInput name="setup-code" value={code} onChange={setCode} />
+              </Field>
+            )}
             <Field label={t('bo.first.name')}><input className="input" name="name" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></Field>
             <Field label={t('bo.first.email')} hint={t('bo.first.email_hint')}>
               <input className="input" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />

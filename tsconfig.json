@@ -12,5 +12,5 @@
     "resolveJsonModule": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "backoffice", "tests", "vite.config.ts", "vite.backoffice.config.ts", "vitest.config.ts"]
+  "include": ["src", "backoffice", "server", "tests", "vite.config.ts", "vite.backoffice.config.ts", "vite.backoffice.remote.config.ts", "vite.server.config.ts", "vitest.config.ts"]
 }

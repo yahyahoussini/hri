@@ -23,6 +23,8 @@ import { callFn, isReadOnlyRefusal } from '../pgrpc'
 import type { Role } from '../types'
 import { closeDb, EngineError, flushDb, openEngine, wipeStorage, type SqlFile } from './engine'
 import { blobBytes, folderPermission, pruneFolder, writeToFolder, type FolderHandle } from './files'
+import { onPageLeaving } from './pageLeave'
+import { ServerLink } from './serverLink'
 import { cleanSeller, hasContact, pickCode, type Invite } from './setup'
 import { memoryVault, openVault, recall, remember, type Vault } from './vault'
 
@@ -109,14 +111,20 @@ export class LocalShop implements Driver {
   private listeners = new Set<() => void>()
   private timer: ReturnType<typeof setInterval> | null = null
 
+  /** The link with the seller's server, when the settings file names one (see serverLink.ts). */
+  readonly link: ServerLink | null
+
   constructor(db: PGlite, readonly config: Config, readonly vault: Vault, private readonly where: { dataDir?: string; files?: SqlFile[] }) {
     this.db = db
+    this.link = config.server ? new ServerLink(this, config.server, APP_VERSION) : null
   }
 
   // ───────── Following changes ─────────
   subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
   getVersion = (): number => this.version
   private emit(): void { this.version += 1; for (const fn of this.listeners) fn() }
+  /** Tells the screens that something they show changed outside the database's own facts (the server link). */
+  touch(): void { this.emit() }
 
   /** The keys a licence code, or the list of stopped licences, must be signed with on this shop. */
   get keys(): string[] {
@@ -221,6 +229,7 @@ export class LocalShop implements Driver {
     await this.refresh()
     await this.verifyLicence()
     await this.checkClock()
+    await this.link?.load()
   }
 
   /** The licence in use, once its code was checked: null with no code or an unverified one. */
@@ -303,6 +312,29 @@ export class LocalShop implements Driver {
   }
 
   /**
+   * A code the seller's server handed over (a renewal after a payment, a first code after the link). It passes
+   * the same checks as a typed one: the seller's signature, this computer, not older than the code in use, its dates.
+   * Then it is saved with nobody at the keyboard, which a typed code never is.
+   */
+  async applyCodeFromServer(text: string): Promise<CodeResult> {
+    const code = pickCode(text)
+    if (!this.org) throw new HriError('no_shop')
+    const r = await this.readCode(code)
+    if (!r.ok) return r
+    if (!this.unverified && this.summary?.licence?.code === normalizeCode(code)) return { ok: true, licence: r.licence, state: this.summary?.shop?.state }
+    try {
+      await this.local('apply_licence_from_server', { p_org: this.org, p_code: normalizeCode(code), p_licence: r.licence }, null)
+    } catch (e) {
+      if (e instanceof HriError && e.code === 'code_not_new') return { ok: false, problem: 'older', licence: r.licence }
+      throw e
+    }
+    await this.refresh()
+    await this.verifyLicence()
+    await this.evaluateStopList()
+    return { ok: true, licence: r.licence, state: this.summary?.shop?.state }
+  }
+
+  /**
    * The code in use must still be the seller's and must be for this computer (a restored backup may come from another one).
    * The shop's dates, parts and number of tills are then set again from the licence that code carries, so values
    * changed by hand in the database do not hold; with no good code, the shop has its trial and nothing more.
@@ -361,6 +393,12 @@ export class LocalShop implements Driver {
       if (!res.ok) return 'unreachable'
       text = await res.text()
     } catch { return 'unreachable' }
+    return this.takeStopList(text)
+  }
+
+  /** Follows a list of stopped licences, wherever it came from: the file next to the program, or the seller's server. */
+  async takeStopList(text: string): Promise<'invalid' | 'stale' | 'checked'> {
+    if (!this.org) return 'invalid'
     const r = await readStatusList(text, this.keys)
     if (!r.ok) return 'invalid'
     // A list older than the last one seen is a replay: it cannot bring a stopped licence back.
@@ -484,7 +522,7 @@ export class LocalShop implements Driver {
   /** Is an automatic copy owed? (The part is on, somewhere to put it is set, and the last one is more than a day old.) */
   async autoBackupDue(): Promise<boolean> {
     if (!this.org || !this.summary?.shop?.backup_part) return false
-    if (!(await this.backupFolder()) && !this.config.backupUrl) return false
+    if (!(await this.backupFolder()) && !this.config.backupUrl && !(await this.link?.backupDoor())) return false
     const last = Date.parse(this.summary.auto_backup?.at ?? '') || 0
     return this.now() - last > DAY
   }
@@ -494,7 +532,9 @@ export class LocalShop implements Driver {
     await this.refresh()
     if (!this.summary?.shop?.backup_part) return null
     const folder = await this.backupFolder()
-    const url = this.config.backupUrl
+    // The seller's server when this computer is linked to it and the contract includes his keeping; else the address the settings give.
+    const door = (await this.link?.backupDoor()) ?? (this.config.backupUrl ? { url: this.config.backupUrl, headers: {} as Record<string, string> } : null)
+    const url = door?.url
     if (!folder && !url) return null
     const passphrase = await this.backupPassphrase()
     const b = await this.makeBackup(passphrase ?? undefined)
@@ -518,7 +558,7 @@ export class LocalShop implements Driver {
           const id = this.summary.shop.licence_id ?? this.org
           const to = new URL(url)
           to.pathname = `${to.pathname.replace(/\/+$/, '')}/${encodeURIComponent(id)}/${encodeURIComponent(b.name)}`
-          const res = await fetcher!(to.toString(), { method: 'PUT', body: b.text, headers: { 'content-type': 'application/octet-stream', 'x-hri-licence': id, 'x-hri-device': this.device } })
+          const res = await fetcher!(to.toString(), { method: 'PUT', body: b.text, headers: { 'content-type': 'application/octet-stream', 'x-hri-licence': id, 'x-hri-device': this.device, ...door!.headers } })
           status.server = res.ok ? 'sent' : 'failed'
         } catch { status.server = 'failed' }
       }
@@ -530,7 +570,10 @@ export class LocalShop implements Driver {
   }
 
   // ───────── Looking after itself while the page stays open ─────────
-  /** Every few minutes: the clock; once a day, when there is internet, the list of stopped licences; an automatic backup when one is owed. */
+  /**
+   * Every few minutes: the clock; once a day, when there is internet, the list of stopped licences; a visit to the
+   * seller's server when the settings name one; an automatic backup when one is owed.
+   */
   startTimers(everyMs = 5 * 60_000): void {
     if (this.timer) return
     const tick = async () => {
@@ -539,19 +582,13 @@ export class LocalShop implements Driver {
       const checked = Date.parse(this.summary?.stop_list?.checked_at ?? '') || 0
       const online = (globalThis.navigator as { onLine?: boolean } | undefined)?.onLine !== false
       if (online && this.now() - Math.max(checked, this.lastListTry) > DAY) { this.lastListTry = this.now(); await this.checkStopList() }
+      if (online && this.link) await this.link.visit()
       if (await this.autoBackupDue()) await this.autoBackup('daily')
     }
     this.timer = setInterval(() => { void tick().catch(() => { /* tried again at the next turn */ }) }, everyMs)
     void tick().catch(() => { /* tried again at the next turn */ })
     // The page hidden (another window, the screen locked) or closed: whatever is still in memory goes to storage now.
-    if (typeof document !== 'undefined' && typeof window !== 'undefined') {
-      const now = () => { void this.flush().catch(() => { /* nothing more can be done while the page goes */ }) }
-      const onHide = () => { if (document.visibilityState === 'hidden') now() }
-      document.addEventListener('visibilitychange', onHide)
-      window.addEventListener('pagehide', now)
-      window.addEventListener('beforeunload', now)
-      this.unlisten = () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', now); window.removeEventListener('beforeunload', now) }
-    }
+    this.unlisten = onPageLeaving(() => { void this.flush().catch(() => { /* nothing more can be done while the page goes */ }) })
   }
   private unlisten: (() => void) | null = null
   private lastListTry = 0

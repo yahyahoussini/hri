@@ -147,13 +147,23 @@ export default function App() {
 
   // ───────── The local shop, while someone works ─────────
   // A restore or the idle lock signs the person out; a licence stopped or brought back changes what the screens allow.
+  // A code that arrived from the seller's server (a renewal) changes the licence's number and dates the same way.
   const shopState = shop?.summary?.shop?.state ?? null
+  const shopLicence = shop?.summary?.shop?.licence_id ?? null
   const shopUser = shop?.userId ?? null
+  const followed = useRef('')
   useEffect(() => {
     if (!shop || aside || !signedIn) return
     if (shopUser === null) { leave(); return }
-    if (ctx && shopState && ctx.memberships[0]?.licence.state !== shopState) void loadCtx().catch(() => {})
-  }, [shop, aside, signedIn, shopUser, shopState, ctx, leave, loadCtx])
+    const m = ctx?.memberships[0]
+    if (!m || !shopState) return
+    if (m.licence.state === shopState && (m.licence.id ?? null) === shopLicence) return
+    // Asked once for each change, so a difference that stays never turns into a loop.
+    const mark = `${shopState}|${shopLicence ?? ''}`
+    const was = followed.current
+    followed.current = mark
+    if (m.licence.state !== shopState || was !== mark) void loadCtx().catch(() => {})
+  }, [shop, aside, signedIn, shopUser, shopState, shopLicence, ctx, leave, loadCtx])
 
   // The screen locks itself after the idle time the owner chose (0 = never).
   const idle = shop?.summary?.idle_minutes ?? 0

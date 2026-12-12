@@ -9,6 +9,7 @@
     "dev:backoffice": "vite --config vite.backoffice.config.ts",
     "build:backoffice": "tsc --noEmit && vite build --config vite.backoffice.config.ts",
     "preview:backoffice": "vite preview --config vite.backoffice.config.ts",
+    "build:server": "tsc --noEmit && vite build --config vite.server.config.ts && vite build --config vite.backoffice.remote.config.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
