@@ -499,7 +499,7 @@ end $$;
 create or replace function public.bo_due(p_actor uuid) returns jsonb
 language plpgsql as $$
 declare a platform.accounts; s platform.settings; v_today date := platform.today();
-  v_money boolean; v_contract boolean; v_lic boolean; v_items jsonb := '[]'::jsonb; c platform.clients; l jsonb; v_show jsonb;
+  v_money boolean; v_contract boolean; v_lic boolean; v_items jsonb[] := '{}'; c platform.clients; l jsonb; v_show jsonb;
   v_kind text; v_tpl text[]; v_offer jsonb; v_first jsonb; v_live platform.licences;
 begin
   a := platform.actor(p_actor, 'clients.read');
@@ -535,15 +535,15 @@ begin
       end if;
       v_live := null;
       if v_kind = 'unsent' then v_live := platform.live_licence(c.id); end if;
-      v_items := v_items || jsonb_build_object(
+      v_items := array_append(v_items, jsonb_build_object(
         'kind', v_kind, 'client', v_show, 'offer', v_offer,
         'licence', case when v_live.id is not null then platform.licence_line(v_live) end,
         'tone', case when v_kind = 'late' then case when (l->>'owed_since')::date + c.grace_days + 30 < v_today then 'firm' else 'soft' end end,
         'last_sent', (select max(sent_on) from platform.messages m where m.client_id = c.id and m.kind = any (v_tpl)),
-        'done_today', exists (select 1 from platform.messages m where m.client_id = c.id and m.kind = any (v_tpl) and m.sent_on = v_today));
+        'done_today', exists (select 1 from platform.messages m where m.client_id = c.id and m.kind = any (v_tpl) and m.sent_on = v_today)));
     end loop;
   end loop;
-  return jsonb_build_object('items', v_items,
+  return jsonb_build_object('items', coalesce(to_jsonb(v_items), '[]'::jsonb),
     'clients', (select count(*) from platform.clients where lost_on is null),
     'windows', jsonb_build_object('due_days', s.due_days, 'trial_warn_days', s.trial_warn_days, 'backup_days', s.backup_days),
     'flags', jsonb_build_object(
@@ -577,3 +577,7 @@ begin
       'address', c.address, 'ice', c.ice, 'phone', coalesce(c.phone, c.whatsapp), 'kind', c.kind, 'currency', c.currency),
     'biz', platform.setup_of(s)->'biz');
 end $$;
+
+-- ── 6. Fast with hundreds of clients ──────────────────────────────────────────────────────
+create index if not exists devices_client on platform.devices (client_id);
+create index if not exists licences_live on platform.licences (client_id) where stopped_at is null and replaced_by is null;

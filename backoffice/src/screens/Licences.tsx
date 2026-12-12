@@ -205,6 +205,7 @@ export function Licences() {
   const [open, setOpen] = useState<Row | null>(null)
   const [stopping, setStopping] = useState<Row | null>(null)
   const [publish, setPublish] = useState(false)
+  const [shown, setShown] = useState(100)
   const list = useLoad(() => s.api<Row>('bo_licences', { p_filter: { q, status: status === 'all' ? '' : status } }), [q, status])
   const lists = useLoad(() => (s.can('stoplist') ? s.api<Row>('bo_status_lists') : Promise.resolve(null)), [list.data])
   const d = list.data
@@ -247,7 +248,7 @@ export function Licences() {
               </tr>
             </thead>
             <tbody>
-              {d.licences.map((l: Row) => (
+              {d.licences.slice(0, shown).map((l: Row) => (
                 <tr key={l.id} className="border-b border-line last:border-b-0">
                   <td className="px-4 py-2.5 font-bold text-ink">
                     <button type="button" className="hover:text-brand" onClick={() => setOpen(l)}>{l.id}</button>
@@ -269,6 +270,11 @@ export function Licences() {
               ))}
             </tbody>
           </table>
+          {d.licences.length > shown && (
+            <button type="button" className="w-full border-t border-line py-2.5 text-[13px] font-bold text-brand" onClick={() => setShown(shown + 400)}>
+              {t('bo.today.more', { n: d.licences.length - shown })}
+            </button>
+          )}
         </Card>
       )}
       {open && <CodeSheet licence={open} client={{ shop_name: open.shop_name, whatsapp: open.whatsapp, email: open.email, city: open.city, lang: open.lang }} onClose={() => setOpen(null)} onSent={reload} />}
