@@ -1,11 +1,12 @@
 // The suppliers' book: what the shop owes each one, their account line by line, paying them, sending goods back.
 import { useState } from 'react'
-import { Factory, HandCoins, Pencil, Plus, Printer, Search, Undo2 } from 'lucide-react'
+import { Factory, HandCoins, Pencil, Plus, Printer, ReceiptText, Search, Undo2 } from 'lucide-react'
 import { rpc } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Note, Refused, Spinner, Stat, Toggle, cx, useAction, useLoad } from '../../ui/kit'
 import { PrintCopy } from '../charges/shared'
+import { CreditModal } from './Credit'
 import { PayModal } from './Pay'
 import { ReturnModal } from './Return'
 import { StateBadge, isoDay, num } from './shared'
@@ -79,7 +80,7 @@ function StatementModal({ id, onClose, onChanged, onEdit }: { id: string; onClos
   const { t, money, date } = useI18n()
   const s = useSession()
   const st = useLoad(() => rpc('supplier_statement', { p_org: s.org, p_supplier: id }), [id])
-  const [modal, setModal] = useState<null | 'pay' | 'return'>(null)
+  const [modal, setModal] = useState<null | 'pay' | 'return' | 'credit'>(null)
   const d = st.data
   const x = d?.supplier
   const done = () => { setModal(null); st.reload(); onChanged() }
@@ -89,6 +90,7 @@ function StatementModal({ id, onClose, onChanged, onEdit }: { id: string; onClos
         <Button variant="ghost" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(x)}>{t('common.edit')}</Button>
         <Button variant="ghost" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>{t('common.print')}</Button>
         <Button variant="secondary" icon={<Undo2 className="h-4 w-4" />} onClick={() => setModal('return')}>{t('purchases.return_goods')}</Button>
+        <Button variant="secondary" icon={<ReceiptText className="h-4 w-4" />} onClick={() => setModal('credit')}>{t('purchases.credit_add')}</Button>
         <Button icon={<HandCoins className="h-4 w-4" />} disabled={Number(x.balance) <= 0} onClick={() => setModal('pay')}>{t('purchases.pay')}</Button>
       </>}>
       {st.error ? <Refused error={st.error} /> : !d ? <Spinner /> : (
@@ -99,6 +101,12 @@ function StatementModal({ id, onClose, onChanged, onEdit }: { id: string; onClos
             <Stat label={t('purchases.advance')} value={money(x.advance)} sub={t('purchases.advance_sub')} />
           </div>
           {x.note && <Note tone="brand">{x.note}</Note>}
+          {Number(d.credit_left) > 0 && (
+            <Note tone="ok">
+              <div className="font-bold" data-credit-left>{t('purchases.credit_waiting', { amount: money(d.credit_left) })}</div>
+              <div className="mt-1 text-[12.5px]">{d.credits.map((k: any) => `${t(`purchases.credit_reason_${k.reason}`)}${k.doc_no ? ` ${k.doc_no}` : ''} · ${money(k.credit_left)}`).join(' — ')}</div>
+            </Note>
+          )}
           {(d.open.length > 0 || Number(x.opening_due) > 0) && (
             <div>
               <h3 className="mb-2 text-[12px] font-bold uppercase tracking-wider text-mute">{t('purchases.open_invoices')}</h3>
@@ -130,6 +138,7 @@ function StatementModal({ id, onClose, onChanged, onEdit }: { id: string; onClos
                         <td className="td num text-body">{date(l.created_at)}</td>
                         <td className="td">
                           <span className="font-semibold">{t(`purchases.entry_${l.kind}`)}</span>
+                          {l.credit_reason && <span className="text-body"> · {t(`purchases.credit_reason_${l.credit_reason}`)}</span>}
                           {l.method && <span className="text-body"> · {t(`purchases.method_${l.method}`)}</span>}
                           {(l.doc_no || l.cheque_no) && <span className="num text-body" dir="ltr"> · {l.doc_no ?? l.cheque_no}</span>}
                           {l.note && l.note !== l.doc_no && <span className="text-[12px] text-mute"> · {l.note}</span>}
@@ -148,6 +157,7 @@ function StatementModal({ id, onClose, onChanged, onEdit }: { id: string; onClos
       {d && x && <PrintCopy sheet><StatementSheet d={d} shop={s.m.org_name} /></PrintCopy>}
       {modal === 'pay' && x && <PayModal supplierId={x.id} onClose={() => setModal(null)} onDone={done} />}
       {modal === 'return' && x && <ReturnModal supplierId={x.id} onClose={() => setModal(null)} onDone={done} />}
+      {modal === 'credit' && x && <CreditModal supplier={x} onClose={() => setModal(null)} onDone={done} />}
     </Modal>
   )
 }
@@ -197,6 +207,7 @@ function StatementSheet({ d, shop }: { d: any; shop: string }) {
               <td className="num py-1">{date(l.created_at)}</td>
               <td className="py-1">
                 {t(`purchases.entry_${l.kind}`)}
+                {l.credit_reason && <> · {t(`purchases.credit_reason_${l.credit_reason}`)}</>}
                 {l.method && <> · {t(`purchases.method_${l.method}`)}</>}
                 {(l.doc_no || l.cheque_no) && <span dir="ltr"> · {l.doc_no ?? l.cheque_no}</span>}
               </td>

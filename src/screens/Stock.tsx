@@ -10,10 +10,11 @@ import { useSession } from '../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, cx, useAction, useLoad, useToast } from '../ui/kit'
 import { ProductForm, ProductsTab, num } from './Catalog'
 import { CountTab } from './stock/Count'
+import { ExpiryTab } from './stock/Expiry'
 import { LabelsTab } from './stock/Labels'
 import { ToolsTab } from './stock/Tools'
 
-type Tab = 'levels' | 'products' | 'count' | 'moves' | 'labels' | 'tools'
+type Tab = 'levels' | 'products' | 'count' | 'moves' | 'labels' | 'tools' | 'expiry'
 
 export default function Stock() {
   const { t, money, nm } = useI18n()
@@ -27,6 +28,7 @@ export default function Stock() {
     { value: 'products', label: t('stock.tab_products') },
     ...(stockOn && s.can('stock.count') ? [{ value: 'count' as Tab, label: t('stock.tab_count') }] : []),
     ...(stockOn && s.can('stock.view') ? [{ value: 'moves' as Tab, label: t('stock.tab_moves') }] : []),
+    ...(stockOn && s.can('stock.view') ? [{ value: 'expiry' as Tab, label: t('stock.tab_expiry') }] : []),
     ...(stockOn ? [{ value: 'labels' as Tab, label: t('stock.tab_labels') }] : []),
     ...(stockOn && canManage ? [{ value: 'tools' as Tab, label: t('stock.tab_tools') }] : []),
   ]
@@ -72,6 +74,7 @@ export default function Stock() {
       {tab === 'moves' && <Moves />}
       {tab === 'labels' && <LabelsTab />}
       {tab === 'tools' && <ToolsTab />}
+      {tab === 'expiry' && <ExpiryTab />}
       {form && <ProductForm key={form.product.id ?? `new-${form.startCode ?? ''}`} product={form.product} startCode={form.startCode} onClose={() => setForm(null)}
         onSaved={(keep) => { if (!keep) setForm(null); setReloadKey((k) => k + 1) }} />}
     </div>

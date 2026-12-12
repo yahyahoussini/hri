@@ -102,7 +102,15 @@ export function DeliveryModal({ id, onClose, onChanged }: { id: string; onClose:
                 <tbody>
                   {p.lines.map((l: any) => (
                     <tr key={l.id} className="row">
-                      <td className="td"><div className="font-semibold">{nm(l)}</div>{Number(l.returned_qty) > 0 && <div className="text-[12px] text-warn">{t('purchases.returned_qty', { qty: qty(l.returned_qty, l.unit) })}</div>}</td>
+                      <td className="td"><div className="font-semibold">{nm(l)}</div>
+                        {(Number(l.free_qty) > 0 || Number(l.discount_pct) > 0 || l.expiry_date) && (
+                          <div className="text-[12px] text-body">{[
+                            Number(l.free_qty) > 0 ? t('purchases.free_line', { qty: qty(l.free_qty, l.unit) }) : null,
+                            Number(l.discount_pct) > 0 ? t('purchases.disc_line', { pct: Number(l.discount_pct) }) : null,
+                            l.expiry_date ? t('purchases.expiry_line', { date: date(l.expiry_date) }) : null,
+                          ].filter(Boolean).join(' · ')}</div>
+                        )}
+                        {Number(l.returned_qty) > 0 && <div className="text-[12px] text-warn">{t('purchases.returned_qty', { qty: qty(l.returned_qty, l.unit) })}</div>}</td>
                       <td className="td num text-end">{l.packs ? `${qty(l.packs)} × ${nm({ label: l.pack_label, label_ar: l.pack_label_ar })}` : qty(l.qty, l.unit)}</td>
                       <td className="td num text-end text-body">{money(l.unit_cost, false)}</td>
                       <td className="td num text-end font-bold">{money(l.line_total, false)}</td>
@@ -112,13 +120,23 @@ export function DeliveryModal({ id, onClose, onChanged }: { id: string; onClose:
               </table>
             </div>
           </div>
+          {p.total_ht !== null && (
+            <div className="ms-auto max-w-[380px] space-y-1 text-[13.5px]" data-totals>
+              <div className="flex justify-between gap-3"><span>{t('purchases.total_ht')}</span><b className="num">{money(p.total_ht)}</b></div>
+              {Number(p.discount_amount) > 0 && <div className="flex justify-between gap-3 text-body"><span>{t('purchases.discount_line')}</span><span className="num">{'‎'}− {money(p.discount_amount)}</span></div>}
+              {p.vat_lines.map((v: any) => (
+                <div key={v.rate} className="flex justify-between gap-3 text-body"><span>{t('purchases.vat_line', { rate: Number(v.rate), base: money(v.base) })}</span><span className="num">{money(v.vat)}</span></div>
+              ))}
+              <div className="flex justify-between gap-3 border-t border-line pt-1 font-bold"><span>{t('purchases.total_ttc')}</span><span className="num">{money(p.total)}</span></div>
+            </div>
+          )}
           <div>
             <h3 className="mb-2 text-[12px] font-bold uppercase tracking-wider text-mute">{t('purchases.payments')}</h3>
             {p.payments.length === 0 ? <p className="text-[13.5px] text-body">{t('purchases.no_payment')}</p> : (
               <div className="space-y-1.5">
                 {p.payments.map((x: any, i: number) => (
                   <div key={i} className="flex flex-wrap items-center gap-2 rounded-btn border border-line px-3 py-2 text-[13.5px]">
-                    <span className="font-bold">{x.source === 'return' ? t('purchases.by_return') : t(`purchases.method_${x.method}`)}</span>
+                    <span className="font-bold">{x.source === 'return' ? t('purchases.by_return') : x.source === 'credit' ? t('purchases.by_credit') : t(`purchases.method_${x.method}`)}</span>
                     {x.cheque_no && <span className="num text-body" dir="ltr">{x.cheque_no}{x.cheque_bank ? ` · ${x.cheque_bank}` : ''}</span>}
                     {x.cheque_due && <span className="text-body">{t('purchases.cheque_due_on', { date: date(x.cheque_due) })}</span>}
                     <span className="text-mute">{date(x.paid_on)}</span>

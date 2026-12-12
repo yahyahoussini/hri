@@ -1,7 +1,9 @@
 // Small pieces shared by the tabs of the buying screen.
 import { useI18n } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
-import { Badge, Field, cx } from '../../ui/kit'
+import { TriangleAlert } from 'lucide-react'
+import { rpc } from '../../lib/api'
+import { Badge, Field, cx, useLoad } from '../../ui/kit'
 
 /** A number typed by a person ("12,5" or "12.5"); null when empty or not a number. */
 export const num = (v: string | number | null | undefined): number | null => {
@@ -21,8 +23,10 @@ export const addDays = (day: string, n: number) => {
   return isoDay(new Date(y, m - 1, d + n))
 }
 
-/** Rounds money to the centime, as the database does. */
-export const cents = (n: number) => Math.round(n * 100) / 100
+/** Rounds money to the centime, as the database does (half away from zero, without the float's 1.005 trap). */
+export const cents = (n: number) => Math.sign(n) * Math.round(Number((Math.abs(n) * 100).toPrecision(15))) / 100
+/** Rounds a unit cost to four decimals, as the database keeps it. */
+export const cost4 = (n: number) => Math.sign(n) * Math.round(Number((Math.abs(n) * 10000).toPrecision(15))) / 10000
 
 export type PurchaseState = 'paid' | 'partial' | 'unpaid' | 'overdue'
 const STATE_TONE: Record<PurchaseState, 'ok' | 'warn' | 'neutral' | 'bad'> = { paid: 'ok', partial: 'warn', unpaid: 'neutral', overdue: 'bad' }
@@ -94,3 +98,121 @@ export const paymentPayload = (method: PayMethod, cheque: ChequeInput, registerI
   ...(method === 'cash_till' ? { register_id: registerId } : {}),
   ...(method === 'cheque' || method === 'effet' ? { cheque: { number: cheque.number.trim(), bank: cheque.bank.trim(), due_date: cheque.due_date } } : {}),
 })
+
+// ── The supplier's paper: line discounts, free goods, the invoice's discount, VAT by rate ──
+
+export interface PaperLine { qty: number; cost: number; disc: number; free: number; rate: number; units: number }
+export interface PaperTotals {
+  discount: number
+  ht: number
+  vat: number
+  ttc: number
+  vatLines: Array<{ rate: number; base: number; vat: number; ttc: number }>
+  /** Each line's share of the total with tax, and what one base unit really cost (free units included). */
+  lines: Array<{ total: number; unitCost: number }>
+}
+
+/**
+ * The totals exactly as the database works them out in receive_purchase: each line after its own discount,
+ * the invoice's discount shared over the lines (the last centimes on the biggest one), then the VAT by rate
+ * (prices before tax) or the part of VAT inside the prices (prices with tax).
+ */
+export function paperTotals(lines: PaperLine[], pricesHt: boolean, discount: { pct: number } | { amount: number }): PaperTotals {
+  const net = lines.map((l) => { const g = cents(l.qty * l.cost); return g - cents(g * l.disc / 100) })
+  const sum = cents(net.reduce((n, x) => n + x, 0))
+  const R = 'amount' in discount ? cents(discount.amount) : cents(sum * discount.pct / 100)
+  let big = 0
+  net.forEach((x, i) => { if (x > net[big]) big = i })
+  const share = net.map((x) => (sum > 0 ? cents(R * x / sum) : 0))
+  share[big] = cents(share[big] + R - share.reduce((n, x) => n + x, 0))
+  const net2 = net.map((x, i) => cents(x - share[i]))
+  const vat = net2.map(() => 0)
+  const vatLines: PaperTotals['vatLines'] = []
+  for (const rate of [...new Set(lines.map((l) => l.rate))].sort((a, b) => a - b)) {
+    const idx = lines.map((l, i) => (l.rate === rate ? i : -1)).filter((i) => i >= 0)
+    const base = cents(idx.reduce((n, i) => n + net2[i], 0))
+    let gbig = idx[0]
+    for (const i of idx) if (net2[i] > net2[gbig]) gbig = i
+    if (pricesHt) {
+      for (const i of idx) vat[i] = cents(net2[i] * rate / 100)
+      const g = cents(base * rate / 100)
+      vat[gbig] = cents(vat[gbig] + g - idx.reduce((n, i) => n + vat[i], 0))
+      vatLines.push({ rate, base, vat: g, ttc: cents(base + g) })
+    } else {
+      const g = cents(base - cents(base * 100 / (100 + rate)))
+      vatLines.push({ rate, base: cents(base - g), vat: g, ttc: base })
+    }
+  }
+  const out = lines.map((l, i) => {
+    const total = cents(net2[i] + vat[i])
+    const plain = !pricesHt && l.free === 0 && l.disc === 0 && R === 0
+    const units = (l.qty + l.free) * l.units
+    return { total, unitCost: plain ? cost4(l.cost / l.units) : units > 0 ? cost4(total / units) : 0 }
+  })
+  return {
+    discount: R, lines: out,
+    ht: cents(vatLines.reduce((n, v) => n + v.base, 0)),
+    vat: cents(vatLines.reduce((n, v) => n + v.vat, 0)),
+    ttc: cents(out.reduce((n, l) => n + l.total, 0)),
+    vatLines,
+  }
+}
+
+// ── Prices that follow costs ──
+
+export type PriceLevel = 'detail' | 'demi_gros' | 'gros'
+export const PRICE_LEVELS: PriceLevel[] = ['detail', 'demi_gros', 'gros']
+/** The smallest margin, in % over the cost, under which the receiving form offers new prices. Kept on this computer. */
+export const MARGIN_KEY = 'hri.buy.margin'
+export const DEFAULT_MARGIN = 10
+
+/** A selling price rounded up to the next 10 centimes. */
+export const priceUp = (n: number) => Math.ceil(Number((n * 10).toPrecision(12)) - 1e-9) / 10
+
+/**
+ * For each of the product's prices that a new cost leaves at a loss or under the margin: the price now and a new price
+ * that keeps the margin it had over the old cost (or the chosen margin, when there was no cost).
+ */
+export function priceAdvice(prices: Record<PriceLevel, number | null>, oldCost: number, newCost: number, minMargin: number) {
+  const out: Array<{ level: PriceLevel; now: number; suggested: number }> = []
+  if (!(newCost > 0)) return out
+  for (const level of PRICE_LEVELS) {
+    const now = prices[level]
+    if (now === null || !(now > 0)) continue
+    if (now >= newCost && ((now - newCost) / newCost) * 100 >= minMargin) continue
+    const ratio = oldCost > 0 && now > oldCost ? now / oldCost : 1 + minMargin / 100
+    out.push({ level, now, suggested: priceUp(newCost * ratio) })
+  }
+  return out
+}
+
+// ── Cash paid to one supplier ──
+
+/**
+ * Tax code (art. 193 and 106, CGI): cash paid to one supplier above 5,000 DH a day (50,000 DH a month) is not
+ * accepted as a cost, and the VAT on it cannot be taken back. The program warns; it never blocks.
+ */
+export const CASH_LIMIT_DAY = 5000
+export const CASH_LIMIT_MONTH = 50000
+
+/** A warning, before saving, when this cash payment takes what one supplier got in cash past the tax code's limits. */
+export function CashLimitNote({ supplierId, amount, method }: { supplierId: string | null; amount: number; method: PayMethod }) {
+  const { t, money } = useI18n()
+  const s = useSession()
+  const isCash = method === 'cash' || method === 'cash_till'
+  const paid = useLoad(() => (supplierId && isCash && amount > 0
+    ? rpc('supplier_cash_paid', { p_org: s.org, p_supplier: supplierId })
+    : Promise.resolve(null)), [supplierId, isCash, amount > 0])
+  if (!supplierId || !isCash || !(amount > 0) || !paid.data) return null
+  const day = cents(Number(paid.data.day) + amount)
+  const month = cents(Number(paid.data.month) + amount)
+  if (day <= CASH_LIMIT_DAY && month <= CASH_LIMIT_MONTH) return null
+  return (
+    <div className="flex items-start gap-2 rounded-btn border border-warn/40 bg-warn-tint px-3 py-2 text-[13px] font-semibold text-warn" data-cash-limit>
+      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+      <span>{day > CASH_LIMIT_DAY
+        ? t('purchases.cash_limit_day', { amount: money(day), limit: money(CASH_LIMIT_DAY) })
+        : t('purchases.cash_limit_month', { amount: money(month), limit: money(CASH_LIMIT_MONTH) })}</span>
+    </div>
+  )
+}

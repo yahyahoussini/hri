@@ -8,11 +8,12 @@ import { useSession } from '../lib/session'
 import { Button, PageHead, Seg, useLoad, useToast } from '../ui/kit'
 import { ChequesTab } from './purchases/Cheques'
 import { DeliveriesTab } from './purchases/Deliveries'
+import { DepositsTab } from './purchases/Deposits'
 import { DuesTab } from './purchases/Dues'
 import { ReceiveForm, takeDraft } from './purchases/Receive'
 import { SuppliersTab } from './purchases/Suppliers'
 
-type Tab = 'deliveries' | 'dues' | 'suppliers' | 'cheques'
+type Tab = 'deliveries' | 'dues' | 'suppliers' | 'cheques' | 'deposits'
 
 export default function Purchases() {
   const { t } = useI18n()
@@ -32,12 +33,13 @@ export default function Purchases() {
       <PageHead kicker={t('purchases.kicker')} title={t('nav.purchases')} sub={t('purchases.sub')}
         actions={<Button icon={<Truck className="h-4 w-4" />} disabled={!suppliers.data} onClick={() => setReceive(true)}>{t('purchases.receive')}</Button>} />
       <div className="mb-4 max-w-full overflow-x-auto">
-        <Seg value={tab} onChange={setTab} options={(['deliveries', 'dues', 'suppliers', 'cheques'] as Tab[]).map((x) => ({ value: x, label: t(`purchases.tab_${x}`) }))} />
+        <Seg value={tab} onChange={setTab} options={(['deliveries', 'dues', 'suppliers', 'cheques', 'deposits'] as Tab[]).map((x) => ({ value: x, label: t(`purchases.tab_${x}`) }))} />
       </div>
       {tab === 'deliveries' && <DeliveriesTab suppliers={sups} version={version} onReceive={() => setReceive(true)} onChanged={changed} />}
       {tab === 'dues' && <DuesTab version={version} onChanged={changed} />}
       {tab === 'suppliers' && <SuppliersTab version={version} onChanged={changed} />}
       {tab === 'cheques' && <ChequesTab version={version} onChanged={changed} />}
+      {tab === 'deposits' && <DepositsTab version={version} onChanged={changed} />}
       {receive && suppliers.data && (
         <ReceiveForm suppliers={sups} draft={draft} onClose={close}
           onDone={() => { close(); toast(t('purchases.received')); changed() }} />
