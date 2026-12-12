@@ -37,6 +37,8 @@ export function EmployeeCard({ id, onClose, onAction }: { id: string; onClose: (
   const d = st.data as any
   const e = d?.employee
   const months: any[] = d?.months ?? []
+  /** What a month takes off besides advances: unpaid absences, deductions and what was carried in from before. */
+  const minus = (m: any) => Math.round((Number(m.absence_amount ?? 0) + Number(m.deductions ?? 0) + Number(m.carry_in ?? 0)) * 100) / 100
   const entries: any[] = d?.entries ?? []
   const payable = e ? payableMonth(e, d.current_month) : null
   const open = months.find((m) => m.month === (payable ?? e?.open_month)) ?? months.find((m) => !m.settled)
@@ -78,9 +80,10 @@ export function EmployeeCard({ id, onClose, onAction }: { id: string; onClose: (
           <div>
             <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-mute">{t('staff.months')}</div>
             <div className="overflow-x-auto rounded-btn border border-line">
-              <table className="w-full min-w-[560px]">
+              <table className="w-full min-w-[720px]">
                 <thead><tr>
-                  <th className="th">{t('staff.month')}</th><th className="th text-end">{t('staff.salary')}</th><th className="th text-end">{t('staff.line_advances')}</th>
+                  <th className="th">{t('staff.month')}</th><th className="th text-end">{t('staff.salary')}</th>
+                  <th className="th text-end">{t('staff.line_bonuses')}</th><th className="th text-end">{t('staff.col_minus')}</th><th className="th text-end">{t('staff.line_advances')}</th>
                   <th className="th text-end">{t('staff.paid_or_rest')}</th><th className="th">{t('stock.state')}</th><th className="th" />
                 </tr></thead>
                 <tbody>
@@ -88,7 +91,11 @@ export function EmployeeCard({ id, onClose, onAction }: { id: string; onClose: (
                       <tr key={m.month} className="row">
                         <td className="td font-bold">{monthName(lang, m.month)}</td>
                         <td className="td num text-end">{money(m.base, false)}</td>
-                        <td className="td num text-end text-body">{money(m.advances, false)}</td>
+                        {/* Bonuses and what is taken off are shown, so the line adds up by eye: salary + bonuses − absences
+                            and deductions − advances = paid (or left to pay). */}
+                        <td className="td num text-end text-body" data-col="bonuses">{Number(m.bonuses) > 0 ? `+ ${money(m.bonuses, false)}` : money(0, false)}</td>
+                        <td className="td num text-end text-body" data-col="minus">{minus(m) > 0 ? `\u200E− ${money(minus(m), false)}` : money(0, false)}</td>
+                        <td className="td num text-end text-body" data-col="advances">{Number(m.advances) > 0 ? `\u200E− ${money(m.advances, false)}` : money(0, false)}</td>
                         <td className="td num text-end font-bold">{money(m.settled ? m.paid : m.rest, false)}</td>
                         <td className="td"><MonthBadge m={m} /></td>
                         <td className="td"><span className="flex justify-end gap-1">

@@ -3,7 +3,7 @@
 // Round 3 fixes (misc3) on the screens of the demonstration shop.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Lang } from '../src/lib/types'
-import { check, enterAs, fireEvent, mountApp, open, openTab, screen, setTestLang, settle, tx, waitFor, watchPage, within } from './ui_helpers'
+import { check, closeDialogs, enterAs, fireEvent, mountApp, open, openTab, screen, topDialog, setTestLang, settle, tx, waitFor, watchPage, within } from './ui_helpers'
 
 watchPage()
 
@@ -84,5 +84,26 @@ describe('7. Réglages: the row of tabs', () => {
       for (const c of ['max-w-full', 'overflow-x-auto']) expect(list.className).toContain(c)
       expect(list.querySelector('[aria-selected=true]')!.textContent).toBe(tx(tab))
     }
+  })
+})
+
+describe('8. Personnel › an employee’s months', () => {
+  it('shows bonuses and what was taken off, so the paid amount adds up by eye', async () => {
+    await open('staff')
+    const row = screen.getAllByText('Nadia Chraibi').map((e) => e.closest('tr')).find(Boolean) as HTMLElement
+    fireEvent.click(row)
+    await settle()
+    const d = topDialog()
+    check('staff › employee months')
+    expect(d.textContent).toContain(tx('staff.line_bonuses'))
+    expect(d.textContent).toContain(tx('staff.col_minus'))
+    const paidRow = [...d.querySelectorAll('tbody tr')].find((r) => r.querySelector('[data-col=bonuses]')?.textContent?.includes('200')) as HTMLElement
+    expect(paidRow).toBeTruthy()
+    const cell = (c: string) => (paidRow.querySelector(`[data-col=${c}]`)!.textContent ?? '').replace(/\D/g, '')
+    expect(cell('bonuses')).toBe('20000')
+    expect(cell('minus')).toBe('10769')
+    // 2 800 + 200 − 107,69 − 0 = 2 892,31
+    expect(paidRow.textContent!.replace(/\D/g, '')).toContain('289231')
+    await closeDialogs()
   })
 })
