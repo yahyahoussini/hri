@@ -23,6 +23,7 @@ import { HeldList, HoldDialog, WeightDialog } from './till/Dialogs'
 import { deviceSentence, usePaperWords } from './till/deviceText'
 import { useKeys } from './till/keys'
 import { Keycap, PayModal, amountText, type Part } from './till/PayModal'
+import { draftKey, readDraft, writeDraft, type Draft } from './till/draft'
 
 type Pack = CatalogProduct['packagings'][number]
 /** The till's product: `cost` (purchase cost per base unit) comes only to those allowed to see costs. */
@@ -69,7 +70,7 @@ function OpenTill() {
 
 // ───────── Selling ─────────
 function Selling() {
-  const { t, money, qty, nm, time, lang } = useI18n()
+  const { t, money, qty, nm, time, date, lang } = useI18n()
   const s = useSession()
   const reg = s.register!
   const approve = useApproval()
@@ -85,6 +86,8 @@ function Selling() {
   const [selected, setSelected] = useState<string | null>(null)
   const [customer, setCustomer] = useState<any | null>(null)
   const [discount, setDiscount] = useState('')
+  const [note, setNote] = useState('')
+  const [noteOpen, setNoteOpen] = useState(false)
   const [modal, setModal] = useState<null | 'pay' | 'customer' | 'close' | 'cash' | 'hold' | 'held' | 'return'>(null)
   const [weighing, setWeighing] = useState<{ product: CatalogProduct; price: number } | null>(null)
   const [unknown, setUnknown] = useState<string | null>(null)
@@ -114,6 +117,59 @@ function Selling() {
   const heldRows: any[] = held.data ?? []
 
   const products: TillProduct[] = catalog.data?.products ?? []
+
+  // ── The ticket in progress, kept in this browser for this person on this till (see till/draft.ts) ──
+  const sessionId = reg.open_session!.id
+  const key = draftKey(s.org, s.ctx.user_id, reg.id)
+  const ready = useRef(false)                    // nothing is written before the kept ticket has been read back
+  const [offer, setOffer] = useState<Draft | null>(null)
+  const linesFrom = (d: Draft): { lines: Line[]; missing: number } => {
+    const out: Line[] = []
+    let missing = 0
+    for (const x of d.lines) {
+      const p = products.find((pp) => pp.id === x.product_id)
+      const pack = p && x.packaging_id ? p.packagings.find((k) => k.id === x.packaging_id) ?? null : null
+      if (!p || (x.packaging_id && !pack) || !(x.qty > 0)) { missing++; continue }
+      out.push({ key: p.id + (pack?.id ?? ''), product: p, pack, qty: x.qty, price: x.price ?? null })
+    }
+    return { lines: out, missing }
+  }
+  const restore = (d: Draft) => {
+    const r = linesFrom(d)
+    setLines(r.lines)
+    setSelected(r.lines.length ? r.lines[r.lines.length - 1].key : null)
+    setCustomer(d.customer ?? null)
+    setDiscount(d.discount ?? '')
+    setNote(d.note ?? '')
+    if (d.note) setNoteOpen(true)
+    if (r.missing > 0) toast(t('held.missing', { n: r.missing }), 'bad')
+    // The customer's debt may have changed meanwhile (a payment taken in Clients): read it again.
+    if (d.customer?.id) {
+      rpc('list_customers', { p_org: s.org, p_search: d.customer.name }).then((all: any[]) => {
+        const fresh = all.find((c) => c.id === d.customer!.id)
+        if (fresh) setCustomer((cur: any) => (cur?.id === fresh.id ? fresh : cur))
+      }).catch(() => {})
+    }
+  }
+  useEffect(() => {
+    if (ready.current || !catalog.data) return
+    ready.current = true
+    const old = readDraft(key + ':old')
+    const d = readDraft(key)
+    if (d && d.session === sessionId) restore(d)
+    else if (d) { writeDraft(key + ':old', d); writeDraft(key, null); setOffer(d) }
+    if (old && !(d && d.session !== sessionId)) setOffer(old)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog.data])
+  useEffect(() => {
+    if (!ready.current) return
+    writeDraft(key, {
+      v: 1, session: sessionId, saved_at: new Date().toISOString(), customer, discount, note,
+      lines: lines.map((l) => ({ product_id: l.product.id, packaging_id: l.pack?.id ?? null, qty: l.qty, price: l.price })),
+    })
+  }, [key, sessionId, lines, customer, discount, note])
+  const takeOffer = () => { if (offer && lines.length === 0) { restore(offer); writeDraft(key + ':old', null); setOffer(null) } }
+  const dropOffer = () => { writeDraft(key + ':old', null); setOffer(null) }
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
     return products.filter((p) => (!family || p.family_id === family) && (!q || p.name.toLowerCase().includes(q) || (p.name_ar ?? '').includes(q)
@@ -135,7 +191,7 @@ function Selling() {
     else addQty(product, pack, 1)
   }
   const setQty = (key: string, value: number) => setLines((cur) => value <= 0 ? cur.filter((l) => l.key !== key) : cur.map((l) => l.key === key ? { ...l, qty: value } : l))
-  const clear = () => { setLines([]); setSelected(null); setCustomer(null); setDiscount(''); saleId.current = newId() }
+  const clear = () => { setLines([]); setSelected(null); setCustomer(null); setDiscount(''); setNote(''); setNoteOpen(false); saleId.current = newId() }
 
   const byCode = (code: string): { product: CatalogProduct; pack: Pack | null } | null => {
     for (const p of products) {
@@ -202,7 +258,7 @@ function Selling() {
     const sale = await approve((approvalId) => rpc('create_sale', { p_org: s.org, p_sale: {
       client_uuid: saleId.current, register_id: reg.id, customer_id: customer?.id ?? null,
       lines: lines.map((l) => ({ product_id: l.product.id, packaging_id: l.pack?.id ?? null, qty: l.qty, unit_price: l.price ?? undefined })),
-      discount: disc, payments, approval_id: approvalId,
+      discount: disc, payments, approval_id: approvalId, note: note.trim() || null,
     } }))
     setModal(null)
     setReceipt(sale)
@@ -326,6 +382,16 @@ function Selling() {
               <Keycap k="F4" />
             </button>
 
+            {offer && (
+              <div className="border-b border-line bg-warn-tint/50 px-4 py-3">
+                <div className="text-[13.5px] font-bold text-ink">{t('till.kept_title', { date: date(offer.saved_at, true), n: offer.lines.length })}</div>
+                {lines.length > 0 && <div className="mt-0.5 text-[12.5px] text-body">{t('held.finish_first')}</div>}
+                <div className="mt-2 flex flex-wrap justify-end gap-2">
+                  <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={dropOffer}>{t('till.kept_drop')}</Button>
+                  <Button size="sm" disabled={lines.length > 0} icon={<RotateCcw className="h-4 w-4" />} onClick={takeOffer}>{t('till.kept_take')}</Button>
+                </div>
+              </div>
+            )}
             {lines.length === 0 ? <Empty icon={<ShoppingCart className="h-5 w-5" />} title={t('till.ticket_empty')} sub={t('till.ticket_empty_sub')} /> : (
               <ul className="max-h-[46vh] divide-y divide-line overflow-y-auto">
                 {lines.map((l) => {
@@ -344,10 +410,10 @@ function Selling() {
                         <div className="num text-[15px] font-extrabold text-ink">{money(r2(l.qty * priceOf(l)), false)}</div>
                       </div>
                       <div className="mt-1.5 flex items-center gap-2" dir="ltr">
-                        <button type="button" onClick={() => setQty(l.key, r2(l.qty - step))} className="flex h-8 w-8 items-center justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Minus className="h-4 w-4" /></button>
-                        <input className="num h-8 w-16 rounded-btn border border-line text-center text-[14px] font-bold outline-none focus:border-brand" inputMode="decimal" value={String(l.qty)}
+                        <button type="button" onClick={() => setQty(l.key, r2(l.qty - step))} className="flex h-10 w-10 items-center justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Minus className="h-4 w-4" /></button>
+                        <input data-qty="" aria-label={t('till.qty')} className="num h-10 w-20 rounded-btn border border-line text-center text-[17px] font-extrabold outline-none focus:border-brand" inputMode="decimal" value={String(l.qty)}
                           onChange={(e) => { const v = Number(e.target.value.replace(',', '.')); if (!Number.isNaN(v)) setQty(l.key, weight ? v : Math.floor(v)) }} />
-                        <button type="button" onClick={() => setQty(l.key, r2(l.qty + step))} className="flex h-8 w-8 items-center justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Plus className="h-4 w-4" /></button>
+                        <button type="button" onClick={() => setQty(l.key, r2(l.qty + step))} className="flex h-10 w-10 items-center justify-center rounded-btn border border-line hover:border-brand hover:text-brand"><Plus className="h-4 w-4" /></button>
                         {weight && <span className="text-[12px] font-bold text-mute">{t('unit.kg')}</span>}
                         <button type="button" onClick={() => setQty(l.key, 0)} className="ms-auto rounded-btn p-1.5 text-mute hover:bg-bad-tint hover:text-bad" aria-label={t('common.remove')}><X className="h-4 w-4" /></button>
                       </div>
@@ -366,6 +432,11 @@ function Selling() {
                   <span className="text-[12px] font-bold text-mute">{lang === 'ar' ? 'درهم' : 'DH'}</span>
                 </span>
               </div>
+              {noteOpen ? (
+                <input className="input h-9 text-[13.5px]" maxLength={200} placeholder={t('till.note_ph')} aria-label={t('common.note')} value={note} onChange={(e) => setNote(e.target.value)} />
+              ) : (
+                <button type="button" onClick={() => setNoteOpen(true)} className="text-[12.5px] font-bold text-body underline decoration-dotted underline-offset-2 hover:text-brand">{t('till.add_note')}</button>
+              )}
               {discNeedsCode && <Note tone="warn">{t('till.discount_needs_code', { max: maxPct })}</Note>}
               <div className="flex items-baseline justify-between">
                 <span className="text-[14px] font-bold text-ink">{t('ticket.total')}</span>

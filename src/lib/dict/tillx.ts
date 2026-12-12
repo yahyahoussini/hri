@@ -228,4 +228,12 @@ export const TILLX: Record<string, Row> = {
   'audit.invoice.issued': ['Facture établie', 'إصدار فاتورة', 'Invoice issued'],
   'audit.drawer.opened': ['Tiroir ouvert sans vente', 'فتح الدرج بدون بيع', 'Drawer opened with no sale'],
   'audit.org.identity_changed': ['Identifiants légaux modifiés', 'تعديل المعرفات القانونية', 'Legal identifiers changed'],
+
+  // ── The ticket in progress, kept on this computer ──
+  'till.kept_title': ['Ticket non encaissé du {date} · lignes : {n}', 'تذكرة لم تُحصَّل بتاريخ {date} · عدد الأسطر: {n}', 'Ticket not rung up, from {date} · lines: {n}'],
+  'till.kept_take': ['Reprendre ce ticket', 'استرجاع هذه التذكرة', 'Take this ticket back'],
+  'till.kept_drop': ['Le jeter', 'تجاهلها', 'Throw it away'],
+  'till.add_note': ['+ Note sur le ticket', '+ ملاحظة على التذكرة', '+ Note on the ticket'],
+  'till.note_ph': ['Par exemple : livrer demain matin', 'مثلا: التسليم غدا صباحا', 'For example: deliver tomorrow morning'],
+  'till.qty': ['Quantité', 'الكمية', 'Quantity'],
 }
