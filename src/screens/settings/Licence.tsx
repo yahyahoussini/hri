@@ -29,7 +29,7 @@ export default function LicenceSettings() {
   const demo = s.mode === 'demo' ? rt.demo : null
   const config = rt.config
   const device = shop?.device ?? demo?.device ?? null
-  const inUse: Licence | null = shop?.summary?.licence?.licence ?? demo?.licence?.licence ?? null
+  const inUse: Licence | null = shop ? shop.licenceInUse : demo?.licence?.licence ?? null
   const [code, setCode] = useState('')
   const [problem, setProblem] = useState<CodeProblem | null>(null)
   const now = new Date()
@@ -83,6 +83,7 @@ export default function LicenceSettings() {
           <p className="mt-2 text-[14px] text-body">{sentence}</p>
           {stoppedReason && <p className="mt-1 text-[13px] text-body">« {stoppedReason} »</p>}
           {hold && <div className="mt-3"><Note tone="bad">{t(`local.hold_${hold}`)}</Note></div>}
+          {shop?.unverified && <div className="mt-3"><Note tone="bad">{t('local.lic_unverified')}</Note></div>}
           <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-[13.5px]">
             {facts.map(([k, v]) => <div key={k} className="contents"><dt className="text-body">{k}</dt><dd className="font-semibold text-ink">{v}</dd></div>)}
           </dl>

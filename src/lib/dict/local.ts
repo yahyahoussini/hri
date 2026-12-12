@@ -113,8 +113,8 @@ export const LOCAL: Record<string, Row> = {
   'local.seller_title': ['Votre vendeur', 'البائع ديالك', 'Your seller'],
   'local.seller_none': ['Les coordonnées du vendeur ne sont pas dans le fichier de réglages de cette installation.', 'المعلومات ديال البائع ماكايناش فملف الإعدادات ديال هاد التثبيت.', 'The seller’s contact is not in this installation’s settings file.'],
   'local.hold_clock': ['L’horloge de cet ordinateur a été reculée de plus d’un jour. Remettez la bonne date et l’heure : en attendant, rien ne peut être enregistré.', 'الساعة ديال هاد الحاسوب ترجعات لور بأكثر من نهار. صحح التاريخ والوقت: فهاد الوقت والو ما يتسجل.', 'This computer’s clock was set back by more than a day. Put the right date and time back: until then, nothing can be saved.'],
+  'local.lic_unverified': ['La licence enregistrée n’a pas pu être vérifiée : elle n’est pas signée par la clé de votre vendeur, ou elle a été modifiée. Le magasin reste sur son essai. Demandez un code à votre vendeur.', 'تعذر التحقق من الرخصة المسجلة: فهي غير موقعة بمفتاح البائع، أو تم تعديلها. يبقى المتجر على فترة التجربة. اطلب رمزا من البائع.', 'The saved licence could not be verified: it is not signed by your seller’s key, or it was changed. The shop stays on its trial. Ask your seller for a code.'],
   'local.hold_device': ['La licence en service a été faite pour un autre ordinateur (sauvegarde remise ici ?). Demandez un code pour cet ordinateur.', 'الرخصة الخدامة تصاوبات لحاسوب آخر (نسخة احتياطية ترجعات هنا؟). طلب رمز لهاد الحاسوب.', 'The licence in use was made for another computer (a backup restored here?). Ask for a code for this computer.'],
-  'local.hold_unverified': ['La licence en service n’est pas signée par une clé de vos réglages. Entrez un code de votre vendeur.', 'الرخصة الخدامة ماموقعاش بمفتاح من الإعدادات ديالك. دخل رمز من البائع ديالك.', 'The licence in use is not signed by a key in your settings. Enter a code from your seller.'],
 
   // ───────── Bars across the top ─────────
   'local.bar_trial': ['Votre essai finit dans {n} jour(s).', 'التجربة ديالك كتسالا من دابا {n} يوم.', 'Your trial ends in {n} day(s).'],
@@ -194,11 +194,13 @@ export const LOCAL: Record<string, Row> = {
   'local.safety_restore': ['Avant la remise', 'قبل الاسترجاع', 'Before the restore'],
 
   // ───────── Refusals from the program on this computer ─────────
+  'err.code_not_new': ['Ce code a déjà servi sur ce magasin : il faut un nouveau code du vendeur.', 'سبق استعمال هذا الرمز في هذا المتجر: يلزم رمز جديد من البائع.', 'This code was already used on this shop: a new code from the seller is needed.'],
+  'audit.licence.corrected': ['Licence remise selon le code signé', 'إعادة الرخصة حسب الرمز الموقع', 'Licence set back from the signed code'],
+  'audit.licence.unverified': ['Licence non vérifiée : retour à l’essai', 'رخصة غير متحقق منها: رجوع إلى التجربة', 'Licence not verified: back to the trial'],
   'err.shop_exists': ['Un magasin existe déjà sur cet ordinateur.', 'كاين متجر من قبل فهاد الحاسوب.', 'A shop already exists on this computer.'],
   'err.name_taken': ['Quelqu’un porte déjà le nom « {name} » ici. Ajoutez une initiale pour les distinguer.', 'كاين شي واحد سميتو «{name}» هنا. زيد حرف باش يتفرقو.', 'Someone here is already called “{name}”. Add an initial to tell them apart.'],
   'err.clock_back': ['L’horloge de l’ordinateur est en retard : remettez la bonne date pour enregistrer.', 'الساعة ديال الحاسوب مأخرة: صحح التاريخ باش تسجل.', 'The computer’s clock is behind: set the right date to save.'],
   'err.wrong_device': ['La licence est faite pour un autre ordinateur : rien ne peut être enregistré.', 'الرخصة ديال حاسوب آخر: والو ما يتسجل.', 'The licence was made for another computer: nothing can be saved.'],
-  'err.licence_unverified': ['La licence n’est pas reconnue : rien ne peut être enregistré.', 'الرخصة ماشي معروفة: والو ما يتسجل.', 'The licence is not recognised: nothing can be saved.'],
   'err.no_shop': ['Aucun magasin sur cet ordinateur.', 'ماكاين حتى متجر فهاد الحاسوب.', 'No shop on this computer.'],
   'err.other_shop': ['Ce fichier est celui d’un autre magasin, « {name} ».', 'هاد الملف ديال متجر آخر، «{name}».', 'This file belongs to another shop, “{name}”.'],
   'err.backup_unusable': ['Cette sauvegarde n’a pas pu être remise. Les données d’avant sont restées en place.', 'هاد النسخة ما قدراتش ترجع. البيانات القديمة بقات فبلاصتها.', 'This backup could not be restored. The data from before stayed in place.'],

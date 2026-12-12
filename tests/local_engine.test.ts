@@ -26,7 +26,7 @@ describe('the program’s own schema files', () => {
     const shared = v1.filter((f) => !f.repeatable).map((f) => f.name)
     expect(shared.length).toBeGreaterThanOrEqual(8)
     expect(shared).toEqual([...shared].sort())
-    expect(v1[v1.length - 1].name).toBe('local_100_shop.sql')
+    expect(v1.slice(-2).map((f) => f.name)).toEqual(['local_100_shop.sql', 'local_110_keys.sql'])
     expect(v1[v1.length - 1].repeatable).toBe(true)
     expect(checksum('a')).not.toBe(checksum('b'))
   })

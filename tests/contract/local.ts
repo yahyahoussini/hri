@@ -6,10 +6,12 @@ export const families: Record<string, string[]> = {
   'local.backup_kind_': ['manual', 'auto', 'restored'],
   'local.bar_': ['trial_ended', 'ended', 'suspended'],
   'local.code_': ['format', 'signature', 'version', 'device', 'older', 'expired', 'in_use'],
-  'local.hold_': ['clock', 'device', 'unverified'],
+  'local.hold_': ['clock', 'device'],
   'local.kind_': ['trial', 'lifetime', 'monthly', 'yearly'],
   'local.safety_': ['upgrade', 'restore'],
   'local.state_': ['trial', 'trial_ended', 'ok', 'grace', 'ended', 'suspended'],
+  // Audit actions written by db/local_110_keys.sql.
+  'audit.': ['licence.corrected', 'licence.unverified'],
   // Refusals raised by the installed program (db/local_*.sql and src/lib/local/shop.ts).
-  'err.': ['shop_exists', 'name_taken', 'clock_back', 'wrong_device', 'licence_unverified', 'no_shop', 'other_shop', 'backup_unusable', 'backup_newer'],
+  'err.': ['shop_exists', 'name_taken', 'clock_back', 'wrong_device', 'code_not_new', 'no_shop', 'other_shop', 'backup_unusable', 'backup_newer'],
 }

@@ -162,7 +162,7 @@ describe('what the shop computer can still change (FAULTS)', () => {
   // part on, and nothing notices. hri_local.apply_licence likewise stores p_licence without checking it
   // is the content of p_code. Fix: at start (adopt) and after a restore, re-apply the licence decoded
   // from the saved, verified code (or compare and hold on a difference).
-  it.fails('notices when the shop’s dates or parts no longer match the signed code in use', async () => {
+  it('notices when the shop’s dates or parts no longer match the signed code in use', async () => {
     await sql(shop.db, `update hri.organizations set licence_kind = 'lifetime', licence_until = null, max_registers = 50`)
     await sql(shop.db, `update hri.org_modules set enabled = true`)
     await shop.adopt()
@@ -275,3 +275,4 @@ describe('where the trusted keys come from', () => {
     } finally { await theirs.close(); await mine.close() }
   })
 })
+

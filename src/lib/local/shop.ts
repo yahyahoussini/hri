@@ -31,8 +31,8 @@ export const KEEP_BACKUPS = 14
 const DAY = 86_400_000
 
 /** Why the shop may look but not write, apart from the licence's own dates. */
-export type Hold = 'clock' | 'device' | 'unverified'
-const HOLD_CODE: Record<Hold, string> = { clock: 'clock_back', device: 'wrong_device', unverified: 'licence_unverified' }
+export type Hold = 'clock' | 'device'
+const HOLD_CODE: Record<Hold, string> = { clock: 'clock_back', device: 'wrong_device' }
 
 export interface Person { user_id: string; full_name: string; role: Role; has_pin: boolean; locked_until: string | null }
 
@@ -95,7 +95,12 @@ export class LocalShop implements Driver {
   pinned: string[] = []
 
   private clockBack = false
-  private licenceProblem: 'device' | 'unverified' | null = null
+  private licenceProblem: 'device' | null = null
+  /**
+   * True when the saved code is not signed by a trusted key, or the shop had licence values with no code:
+   * the shop then has what a shop without a code has (its trial), and the licence tab says so.
+   */
+  unverified = false
   private listeners = new Set<() => void>()
   private timer: ReturnType<typeof setInterval> | null = null
 
@@ -168,6 +173,11 @@ export class LocalShop implements Driver {
     await this.checkClock()
   }
 
+  /** The licence in use, once its code was checked: null with no code or an unverified one. */
+  get licenceInUse(): Licence | null {
+    return this.unverified ? null : this.summary?.licence?.licence ?? null
+  }
+
   // ───────── First start ─────────
   async createShop(input: NewShop): Promise<{ org_id: string; user_id: string }> {
     const r = await this.local<{ org_id: string; user_id: string }>('create_shop', {
@@ -202,7 +212,7 @@ export class LocalShop implements Driver {
   // ───────── Licence ─────────
   /** Reads a code and says whether this shop, on this computer, today, may use it. Changes nothing. */
   readCode(code: string): Promise<CodeResult> {
-    return checkCode(code, { keys: this.keys, device: this.device, inUse: this.summary?.licence?.licence ?? null, now: new Date(this.now()) })
+    return checkCode(code, { keys: this.keys, device: this.device, inUse: this.licenceInUse, now: new Date(this.now()) })
   }
 
   /**
@@ -215,9 +225,16 @@ export class LocalShop implements Driver {
     if (!r.ok) return r
     // A new PIN for the owner needs a code from the seller, not the one already saved on this computer.
     if (ownerPin && this.summary?.licence?.code === normalizeCode(code)) return { ok: false, problem: 'in_use', licence: r.licence }
-    const res = await this.local<{ state: LicenceState }>('apply_licence', {
-      p_org: this.org, p_code: normalizeCode(code), p_licence: r.licence, ...(ownerPin ? { p_owner_pin: ownerPin } : {}),
-    }, ownerPin ? null : this.userId)
+    let res: { state: LicenceState }
+    try {
+      res = await this.local<{ state: LicenceState }>('apply_licence', {
+        p_org: this.org, p_code: normalizeCode(code), p_licence: r.licence, ...(ownerPin ? { p_owner_pin: ownerPin } : {}),
+      }, ownerPin ? null : this.userId)
+    } catch (e) {
+      // The database itself refuses a code it already had (or an older one) for a new owner's PIN.
+      if (e instanceof HriError && e.code === 'code_not_new') return { ok: false, problem: 'in_use', licence: r.licence }
+      throw e
+    }
     // A fresh code from the seller is also their word that today's date is right.
     await this.setClockMark(this.now())
     this.clockBack = false
@@ -227,14 +244,27 @@ export class LocalShop implements Driver {
     return { ok: true, licence: r.licence, state: this.summary?.shop?.state ?? res.state }
   }
 
-  /** The code in use must still be the seller's and must be for this computer (a restored backup may come from another one). */
+  /**
+   * The code in use must still be the seller's and must be for this computer (a restored backup may come from another one).
+   * The shop's dates, parts and number of tills are then set again from the licence that code carries, so values
+   * changed by hand in the database do not hold; with no good code, the shop has its trial and nothing more.
+   */
   async verifyLicence(): Promise<void> {
     const saved = this.summary?.licence
-    if (!saved) this.licenceProblem = null
-    else {
+    let licence: Licence | null = null
+    this.licenceProblem = null
+    if (saved) {
       const r = await readLicence(saved.code, this.keys)
-      this.licenceProblem = !r.ok ? 'unverified' : wrongDevice(r.licence, this.device) ? 'device' : null
+      if (r.ok) {
+        licence = r.licence
+        if (wrongDevice(r.licence, this.device)) this.licenceProblem = 'device'
+      }
     }
+    if (this.org) {
+      const res = await this.local<{ changed: boolean; unverified: boolean }>('settle_licence', { p_org: this.org, p_licence: licence }, null)
+      this.unverified = res.unverified
+      if (res.changed || saved) await this.refresh()
+    } else this.unverified = false
     this.emit()
   }
 
