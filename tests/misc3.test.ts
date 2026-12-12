@@ -1,4 +1,5 @@
 // Round 3 fixes (misc3) in the database and in plain functions: payments in the journal, Arabic amounts.
+import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { PGlite } from '@electric-sql/pglite'
 import { freshDb, makeShop, sale, sql, uuid, type Shop } from './helpers'
@@ -78,5 +79,34 @@ describe('9. the bar that says a report is ready', () => {
       expect(readyHead('month', '2026-11-30', '2026-12-01', t, date, true)).toBe(t('watch.ready.month'))
     }
     expect(translate('fr', 'watch.ready_yesterday')).toBe('Le rapport d’hier est prêt')
+  })
+})
+
+describe('10. the example server files in deploy/', () => {
+  const read = (f: string) => readFileSync(new URL(`../deploy/${f}`, import.meta.url), 'utf8')
+  it('nginx keeps the usual list of types before adding wasm, and leaves /.well-known/ reachable', () => {
+    const n = read('nginx.conf')
+    const servers = n.split(/^server \{/m).slice(1)
+    for (const block of servers.filter((b) => b.includes('types {'))) {
+      expect(block.indexOf('include mime.types;')).toBeGreaterThan(-1)
+      expect(block.indexOf('include mime.types;')).toBeLessThan(block.indexOf('types {'))
+    }
+    expect(n).not.toMatch(/location ~ \/\\\. \{/)
+    const hidden = [...n.matchAll(/location ~ (\S+) \{ deny all; \}/g)].map((m) => new RegExp(m[1]))
+    expect(hidden.length).toBe(2)
+    for (const re of hidden) {
+      expect(re.test('/.well-known/acme-challenge/abc')).toBe(false)
+      expect(re.test('/.env')).toBe(true)
+      expect(re.test('/.git/config')).toBe(true)
+    }
+    expect(n).toContain('/.well-known/acme-challenge/')
+  })
+  it('Caddy and Apache do not block /.well-known/ either; only example names and addresses', () => {
+    expect(read('Caddyfile')).toContain('not path /.well-known/*')
+    expect(read('apache.htaccess')).toContain('AddType application/wasm .wasm')
+    for (const f of ['nginx.conf', 'Caddyfile', 'apache.htaccess']) {
+      const names = [...read(f).matchAll(/\b[a-z0-9-]+\.(?:ma|com|net|org|fr)\b/g)].map((m) => m[0])
+      for (const x of names) expect(x).toMatch(/(^|\.)example\.ma$/)
+    }
   })
 })

@@ -16,7 +16,11 @@
 	# The built files carry a fingerprint in their name: kept for a year.
 	@hashed path /assets/*
 	header @hashed Cache-Control "public, max-age=31536000, immutable"
-	@hidden path */.*
+	# No hidden files, but /.well-known/ stays reachable (certificate renewal and a few standard files live there).
+	@hidden {
+		path */.*
+		not path /.well-known/*
+	}
 	respond @hidden 404
 	file_server
 }

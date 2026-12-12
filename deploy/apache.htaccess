@@ -5,6 +5,7 @@
 # If the two programs live in two folders, copy the whole file into each; each part applies only on its own name.
 
 Options -Indexes
+# AddType adds one type to the server's list (it does not replace the list, unlike nginx's "types" block).
 AddType application/wasm .wasm
 
 <IfModule mod_headers.c>
@@ -50,7 +51,8 @@ AddType application/wasm .wasm
   </If>
 </IfModule>
 
-# No hidden files.
+# No hidden files. FilesMatch looks at the file's own name only, so the folder /.well-known/ (certificate
+# renewal) stays reachable while .htaccess, .env and the like are refused.
 <FilesMatch "^\.">
   Require all denied
 </FilesMatch>
