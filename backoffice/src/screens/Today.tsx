@@ -1,5 +1,7 @@
 // What needs doing today, across all clients.
-import { CalendarCheck, Plus, Sparkles } from 'lucide-react'
+import { useState } from 'react'
+import { CalendarCheck, Plus, Sparkles, Zap } from 'lucide-react'
+import { ActivateBox } from './Activate'
 import { useI18n } from '../../../src/lib/i18n'
 import { Button, Card, Empty, Note, PageHead, Refused, Spinner, Stat, useAction, useLoad } from '../../../src/ui/kit'
 import { buildDemoSet } from '../lib/demoSet'
@@ -53,12 +55,16 @@ export function Today() {
   const s = useBo()
   const q = useLoad(() => s.api<Row>('bo_todo'), [])
   const d = q.data
+  const [activating, setActivating] = useState(false)
 
   const left = (r: Row) => r.days_left < 0 ? t('bo.common.days_ago', { n: -r.days_left }) : t('bo.common.days_left', { n: r.days_left })
   return (
     <div>
       <PageHead kicker={t('bo.nav.today')} title={t('bo.today.title', { name: s.me.name.split(' ')[0] })} sub={t('bo.today.sub')}
-        actions={s.can('clients.write') ? <Button icon={<Plus className="h-4 w-4" />} onClick={() => s.go('clients', 'new')}>{t('bo.clients.new')}</Button> : undefined} />
+        actions={<>
+          {s.can('licences.sign') && <Button icon={<Zap className="h-4 w-4" />} onClick={() => setActivating(true)}>{t('bo.activate.open')}</Button>}
+          {s.can('clients.write') && <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={() => s.go('clients', 'new')}>{t('bo.clients.new')}</Button>}
+        </>} />
       {q.error ? <Refused error={q.error} /> : !d ? <Spinner /> : d.clients === 0 ? (
         <Card>
           <Empty icon={<CalendarCheck className="h-6 w-6" />} title={t('bo.today.empty')} sub={t('bo.today.empty_sub')}
@@ -90,6 +96,7 @@ export function Today() {
           </div>
         </div>
       )}
+      {activating && <ActivateBox onClose={() => setActivating(false)} onDone={q.reload} />}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 // One client's file: the shop and its owner, the contract and the parts taken, the computers,
 // what was asked and paid, the codes made, the backups received, and what was done.
 import { useState } from 'react'
-import { ArrowLeft, KeyRound, Pencil, Plus, RefreshCw } from 'lucide-react'
+import { ArrowLeft, KeyRound, Pencil, Plus, RefreshCw, Zap } from 'lucide-react'
 import { newId } from '../../../src/lib/api'
 import { useI18n } from '../../../src/lib/i18n'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Spinner, Stat, Toggle, useAction, useLoad } from '../../../src/ui/kit'
@@ -12,6 +12,7 @@ import {
 import { BackupImport, BackupList } from './Backups'
 import { CodeSheet, licenceWords, MakeCode, StopBox } from './Licences'
 import { JournalLines } from './Journal'
+import { ActivateBox } from './Activate'
 
 const DETAILS = ['shop_name', 'owner_name', 'phone', 'whatsapp', 'email', 'city', 'address', 'ice'] as const
 
@@ -302,7 +303,7 @@ function ConsentForm({ client, onClose, onSaved }: { client: Row; onClose: () =>
 }
 
 type Tab = 'file' | 'devices' | 'money' | 'licences' | 'backups' | 'journal'
-type Box = null | 'details' | 'contract' | 'device' | 'payment' | 'extra' | 'renew' | 'consent' | 'consent_off' | 'make' | 'lost' | 'back' | 'remove' | 'import'
+type Box = null | 'details' | 'contract' | 'device' | 'payment' | 'extra' | 'renew' | 'consent' | 'consent_off' | 'make' | 'lost' | 'back' | 'remove' | 'import' | 'activate'
 
 export function ClientFile({ id }: { id: string }) {
   const { t, money, date } = useI18n()
@@ -341,7 +342,8 @@ export function ClientFile({ id }: { id: string }) {
       <PageHead title={c.shop_name}
         sub={<span className="inline-flex flex-wrap items-center gap-2"><StateBadge state={c.state} /><TodoBadge todo={c.todo} />{c.is_demo && <Badge>{t('bo.demo.badge')}</Badge>}<span>{[c.owner_name, c.city].filter(Boolean).join(' · ')}</span></span>}
         actions={<>
-          {s.can('licences.sign') && !c.lost_on && <Button icon={<KeyRound className="h-4 w-4" />} onClick={() => setBox('make')}>{t('bo.code.make')}</Button>}
+          {s.can('licences.sign') && !c.lost_on && <Button icon={<Zap className="h-4 w-4" />} onClick={() => setBox('activate')}>{t('bo.activate.open')}</Button>}
+          {s.can('licences.sign') && !c.lost_on && <Button variant="secondary" icon={<KeyRound className="h-4 w-4" />} onClick={() => setBox('make')}>{t('bo.code.make')}</Button>}
           {s.can('contract') && sub && !c.lost_on && <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} onClick={() => setBox('renew')}>{t('bo.renew.title')}</Button>}
           {s.can('payments') && <Button variant="secondary" onClick={() => setBox('payment')}>{t('bo.money.record')}</Button>}
         </>} />
@@ -504,6 +506,7 @@ export function ClientFile({ id }: { id: string }) {
       {box === 'renew' && <RenewForm client={c} onClose={close} onSaved={() => { saved(); if (s.can('licences.sign')) setBox('make') }} />}
       {box === 'consent' && <ConsentForm client={c} onClose={close} onSaved={saved} />}
       {box === 'make' && <MakeCode client={c} devices={devices} onClose={close} onMade={(l) => { setBox(null); q.reload(); setCode(l) }} />}
+      {box === 'activate' && <ActivateBox client={c} onClose={close} onDone={q.reload} />}
       {box === 'import' && <BackupImport client={c} onClose={close} onDone={saved} />}
       {box === 'consent_off' && <ConfirmBox title={t('bo.consent.withdraw')} text={t('bo.consent.withdraw_text')} okLabel={t('bo.consent.withdraw')} danger onClose={close}
         onOk={async () => { await s.api('bo_client_consent', { p_client: c.id, p_on: null, p_how: null }); q.reload() }} />}

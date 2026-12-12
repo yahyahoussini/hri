@@ -427,3 +427,58 @@ begin
   perform platform.log(a, 'message.sent', p_client, jsonb_build_object('kind', p_kind, 'how', p_how));
   return jsonb_build_object('ok', true);
 end $$;
+
+-- ── 3. Activation: the shop's request finds its client ────────────────────────────────────
+
+-- p_ref: the reference in the request's line HRI-REQ:<ref>:<code> (null when the shop sent '-' or only its code).
+-- p_client: the client whose file the seller is in, if any. Without a reference, a computer already known
+-- on one client's file finds that client. Written in the journal; changes nothing else.
+create or replace function public.bo_activation_find(p_actor uuid, p_ref text, p_code text, p_client uuid default null) returns jsonb
+language plpgsql as $$
+declare a platform.accounts; c platform.clients; v_raw text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  v_code text; v_ref text := nullif(upper(trim(coalesce(p_ref, ''))), ''); v_n integer;
+begin
+  a := platform.actor(p_actor, 'licences.sign');
+  if length(v_raw) <> 8 then perform platform.fail('bo_device_code_wrong'); end if;
+  v_code := substr(v_raw, 1, 4) || '-' || substr(v_raw, 5, 4);
+  if v_ref is not null then
+    select * into c from platform.clients where ref = v_ref;
+    if c.id is null then perform platform.fail('bo_ref_unknown', jsonb_build_object('ref', v_ref)); end if;
+    if p_client is not null and p_client <> c.id then
+      perform platform.fail('bo_ref_other_client', jsonb_build_object('ref', v_ref, 'client', c.shop_name));
+    end if;
+  elsif p_client is not null then
+    select * into c from platform.clients where id = p_client;
+    if c.id is null then perform platform.fail('bo_not_found'); end if;
+  else
+    select count(distinct client_id) into v_n from platform.devices where code = v_code;
+    if v_n <> 1 then perform platform.fail('bo_ref_needed'); end if;
+    select cl.* into c from platform.clients cl join platform.devices d on d.client_id = cl.id where d.code = v_code limit 1;
+  end if;
+  perform platform.log(a, 'activation.asked', c.id, jsonb_build_object('code', v_code, 'ref', c.ref));
+  return jsonb_build_object('code', v_code,
+    'device_known', exists (select 1 from platform.devices where client_id = c.id and code = v_code),
+    'client', platform.client_line(c, platform.can(a.role, 'money')) || jsonb_build_object('equipment', c.equipment));
+end $$;
+
+-- Every code ever made, as before, with the client's language and reference (for the message that carries it).
+create or replace function public.bo_licences(p_actor uuid, p_filter jsonb default '{}'::jsonb) returns jsonb
+language plpgsql as $$
+declare v_q text := lower(coalesce(platform.clean(p_filter->>'q'), '')); v_status text := nullif(p_filter->>'status', '');
+  v_client uuid := nullif(p_filter->>'client', '')::uuid; s platform.settings;
+begin
+  perform platform.actor(p_actor, 'licences');
+  select * into s from platform.settings;
+  return jsonb_build_object(
+    'status_serial', s.status_serial, 'status_dirty', s.status_dirty,
+    'stopped_count', (select count(*) from platform.licences where stopped_at is not null),
+    'licences', coalesce((
+      select jsonb_agg(x.line order by x.made_at desc, x.id desc) from (
+        select platform.licence_line(l) || jsonb_build_object('shop_name', c.shop_name, 'city', c.city, 'whatsapp', coalesce(c.whatsapp, c.phone),
+                 'email', c.email, 'lang', c.lang, 'ref', c.ref) as line,
+               l.made_at, l.id
+        from platform.licences l join platform.clients c on c.id = l.client_id
+        where (v_client is null or l.client_id = v_client)
+          and (v_q = '' or lower(l.id || ' ' || c.shop_name || ' ' || c.ref || ' ' || coalesce(l.device, '')) like '%' || v_q || '%')) x
+      where v_status is null or x.line->>'status' = v_status), '[]'::jsonb));
+end $$;

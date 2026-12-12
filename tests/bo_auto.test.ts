@@ -2,6 +2,8 @@
 // business, his offers and message templates; a new client with its reference, language and devices;
 // finding the client of an activation request; what is due today; receipts. Each with the three roles.
 import { beforeAll, describe, expect, it } from 'vitest'
+import { fromB64u } from '../src/lib/licence'
+import { activationLink, fill, inviteLink, parseRequest, shopLink } from '../backoffice/src/lib/links'
 import { addClient, freshBo, refused, type Bo } from '../backoffice/testing/helpers'
 
 const ALL = ['credit', 'stock', 'purchases', 'charges', 'staff', 'reports', 'backup']
@@ -97,5 +99,63 @@ describe('a new client: his reference, language and devices', () => {
     await refused(bo.as(bo.owner, 'bo_message_sent', { p_client: id, p_kind: 'invite', p_how: 'pigeon' }), 'bo_method_wrong')
     const j = (await bo.as(bo.owner, 'bo_client', { p_id: id })).journal
     expect(j.filter((l: any) => l.action === 'message.sent')).toHaveLength(3)
+  })
+})
+
+describe('the links and the request, as the shop program and the back office agree', () => {
+  it('builds the invitation link with the JSON the shop reads', () => {
+    const link = inviteLink('https://caisse.hri.example/', { v: 1, ref: 'K7M2QX', lang: 'ar', shop: { name: 'Hanout Nour', city: '', phone: '0612345678' },
+      devices: { printer: { width: 80, link: 'usb' }, drawer: true, scanner: true, card: false } })
+    expect(link.startsWith('https://caisse.hri.example/#invite=')).toBe(true)
+    const body = JSON.parse(new TextDecoder().decode(fromB64u(link.split('#invite=')[1])))
+    expect(body).toEqual({ v: 1, ref: 'K7M2QX', lang: 'ar', shop: { name: 'Hanout Nour', phone: '0612345678' },
+      devices: { printer: { width: 80, link: 'usb' }, drawer: true, scanner: true, card: false } })
+    expect(shopLink('file:///C:/hri/index.html', 'code=X')).toBe('file:///C:/hri/index.html#code=X')
+    expect(activationLink('https://caisse.hri.example', 'HRI1.abc')).toBe('https://caisse.hri.example/#code=HRI1.abc')
+  })
+
+  it('reads the request line, or the computer code alone', () => {
+    expect(parseRequest('Bonjour,\nMerci d\'activer mon magasin.\nHRI-REQ:K7M2QX:abcd-2345\nHassan')).toEqual({ ref: 'K7M2QX', code: 'ABCD-2345' })
+    expect(parseRequest('HRI-REQ:-:WXYZ6789')).toEqual({ ref: null, code: 'WXYZ-6789' })
+    expect(parseRequest('  wxyz-6789 ')).toEqual({ ref: null, code: 'WXYZ-6789' })
+    expect(parseRequest('bonjour')).toBeNull()
+    expect(fill('Bonjour {owner}, {inconnu} {link}', { owner: 'Hassan', link: '' })).toBe('Bonjour Hassan, {inconnu}')
+  })
+})
+
+describe('activation: the request finds its client', () => {
+  let bo: Bo
+  let ref = ''
+  let id = ''
+  beforeAll(async () => {
+    bo = await freshBo('2027-01-15')
+    const r = await bo.as(bo.owner, 'bo_client_save', { p_client: { shop_name: 'Épicerie Ouarzazate', whatsapp: '0661000000' },
+      p_contract: { kind: 'monthly', price: 300, started_on: '2027-01-10', grace_days: 7, tills: 1, modules: ALL } })
+    ref = r.ref
+    id = r.id
+  })
+
+  it('finds the client by the reference, and writes it in the journal', async () => {
+    const f = await bo.as(bo.owner, 'bo_activation_find', { p_ref: ref, p_code: 'abcd2345' })
+    expect(f).toMatchObject({ code: 'ABCD-2345', device_known: false, client: { id, ref, shop_name: 'Épicerie Ouarzazate', tills: 1 } })
+    const j = await bo.sql(`select action, data from platform.journal where action = 'activation.asked'`)
+    expect(j).toHaveLength(1)
+    expect(j[0].data).toMatchObject({ code: 'ABCD-2345', ref })
+  })
+
+  it('refuses a wrong reference, a reference of another client, or a code that finds nobody', async () => {
+    await refused(bo.as(bo.owner, 'bo_activation_find', { p_ref: 'ZZZZZZ', p_code: 'ABCD2345' }), 'bo_ref_unknown')
+    const other = await addClient(bo, 'Autre magasin')
+    await refused(bo.as(bo.owner, 'bo_activation_find', { p_ref: ref, p_code: 'ABCD2345', p_client: other }), 'bo_ref_other_client')
+    await refused(bo.as(bo.owner, 'bo_activation_find', { p_ref: null, p_code: 'ABCD2345' }), 'bo_ref_needed')
+    await refused(bo.as(bo.owner, 'bo_activation_find', { p_ref: ref, p_code: 'ABC' }), 'bo_device_code_wrong')
+    // from the client's file, the code alone is enough; once the computer is on the file, it finds the client alone
+    expect((await bo.as(bo.owner, 'bo_activation_find', { p_ref: null, p_code: 'ABCD-2345', p_client: id })).client.id).toBe(id)
+    await bo.as(bo.owner, 'bo_device_save', { p_client: id, p_code: 'ABCD-2345' })
+    expect(await bo.as(bo.owner, 'bo_activation_find', { p_ref: null, p_code: 'abcd 2345' })).toMatchObject({ device_known: true, client: { id } })
+  })
+
+  it('leaves activation to the owner, who alone signs', async () => {
+    for (const who of [bo.sales, bo.support]) await refused(bo.as(who, 'bo_activation_find', { p_ref: ref, p_code: 'ABCD2345' }), 'bo_not_allowed')
   })
 })

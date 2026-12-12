@@ -18,13 +18,13 @@ const actions = [
   'device.added', 'device.changed', 'device.removed', 'consent.recorded', 'consent.withdrawn',
   'backup.received', 'backup.shop_linked', 'backup.handed_back', 'backup.opened', 'backup.removed',
   'key.made', 'key.replaced', 'key.resealed', 'settings.changed', 'export.made', 'stoplist.published', 'demo.loaded', 'demo.removed',
-  'offer.saved', 'offer.removed', 'settings.messages', 'message.sent',
+  'offer.saved', 'offer.removed', 'settings.messages', 'message.sent', 'activation.asked',
 ]
 
 /** Prefix → the codes that can follow it on screen. */
 export const FAMILIES: Record<string, string[]> = {
   'bo.act.': actions,
-  'bo.family.': ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message'],
+  'bo.family.': ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message', 'activation'],
   'bo.state.': ['trial', 'trial_ended', 'active', 'grace', 'ended', 'stopped', 'lost'],
   'bo.kind.': ['trial', 'monthly', 'yearly', 'lifetime'],
   'bo.part.': ['credit', 'stock', 'purchases', 'charges', 'staff', 'reports', 'backup'],

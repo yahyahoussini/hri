@@ -5,7 +5,7 @@ import { useI18n } from '../../../src/lib/i18n'
 import { Button, Card, Empty, PageHead, Refused, Spinner, useLoad } from '../../../src/ui/kit'
 import { useBo, type Row } from '../ui/bits'
 
-export const FAMILIES = ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message'] as const
+export const FAMILIES = ['account', 'client', 'contract', 'charge', 'payment', 'renewal', 'licence', 'device', 'consent', 'backup', 'key', 'settings', 'export', 'stoplist', 'demo', 'offer', 'message', 'activation'] as const
 
 /** A few words from what was recorded with the line. */
 function useDetail() {

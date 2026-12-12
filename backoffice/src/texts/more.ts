@@ -23,7 +23,6 @@ export const MORE: Record<string, Row> = {
   'bo.code.demo_signed': ['Signé avec la clé de démonstration : ce code ne protège rien.', 'موقّع بمفتاح العرض التجريبي: هذا الرمز لا يحمي شيئًا.', 'Signed with the demonstration key: this code protects nothing.'],
   'bo.code.how_to_enter': ['Dans le programme du magasin : Réglages → Licence, coller le code, valider.', 'في برنامج المتجر: الإعدادات ← الرخصة، ثم الصق الرمز وأكّد.', "In the shop's program: Settings → Licence, paste the code, confirm."],
   'bo.code.mail_subject': ['Votre licence HRI {id}', 'رخصتك HRI {id}', 'Your HRI licence {id}'],
-  'bo.code.message': ['Bonjour {shop},\nVoici votre code de licence HRI ({words}) :\n\n{code}\n\nDans HRI : Réglages → Licence, collez le code et validez.\n{seller}', 'السلام عليكم {shop}،\nهذا رمز رخصة HRI الخاص بكم ({words}):\n\n{code}\n\nفي HRI: الإعدادات ← الرخصة، الصقوا الرمز وأكّدوا.\n{seller}', 'Hello {shop},\nHere is your HRI licence code ({words}):\n\n{code}\n\nIn HRI: Settings → Licence, paste the code and confirm.\n{seller}'],
 
   'bo.words.until': ['payé jusqu’au {date}', 'مؤدى حتى {date}', 'paid until {date}'],
   'bo.words.lifetime': ['sans fin', 'بلا نهاية', 'no end'],

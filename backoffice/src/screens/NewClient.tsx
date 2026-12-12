@@ -1,7 +1,7 @@
 // A new client in a few clicks: who (the shop), what (one of the seller's offers, adjusted), the devices of
 // the shop. Finishing makes the client's file, his contract and his reference, and shows the invitation
 // ready to go in his language: WhatsApp, e-mail or copy.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { newId } from '../../../src/lib/api'
 import { useI18n } from '../../../src/lib/i18n'
@@ -34,15 +34,15 @@ export function NewClient({ onClose, onOpen }: { onClose: () => void; onOpen: (i
   const [id] = useState(newId)
   const [who, setWho] = useState<Who>({ shop_name: '', owner_name: '', phone: '', city: '', ice: '', email: '', lang: screenLang })
   const [offer, setOffer] = useState<string | null>(null)       // the chosen offer's id, '' for "made to measure"
-  const [f, setF] = useState<OfferForm>(offerOf(TRIAL))
+  const [touched, setF] = useState<OfferForm | null>(null)     // null: as his first offer proposes
   const [dev, setDev] = useState<Devices>({ printer: '80', link: 'usb', drawer: true, scanner: true, card: false })
   const [made, setMade] = useState<Row | null>(null)
   const [url, setUrl] = useState(s.me.shop_url)
 
   const pick = (o: Row | null) => { setOffer(o?.id ?? ''); setF(offerOf(o ?? { ...TRIAL, kind: 'monthly', price: '' })) }
   const chosen = offer ?? (active[0]?.id ?? null)
-  const first = active[0]
-  useEffect(() => { if (first) { setOffer((o) => o ?? first.id); setF((x) => (x.name ? x : offerOf(first))) } }, [first])
+  const first: Row | undefined = active[0]
+  const f: OfferForm = touched ?? offerOf(first ?? TRIAL)
 
   const upWho = (k: keyof Who, v: string) => setWho({ ...who, [k]: v })
   const steps: Step[] = contract ? ['who', 'what', 'devices'] : ['who', 'devices']

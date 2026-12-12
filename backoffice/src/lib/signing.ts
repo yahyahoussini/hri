@@ -7,21 +7,39 @@ import { DEMO_PRIVATE_JWK, DEMO_PUBLIC_KEY } from '../../../src/lib/licenceDemoK
 import { openText, sealText, type Sealed } from '../../../src/lib/strongbox'
 import { testConfig } from './store'
 
+/** Minutes without signing after which the opened key is forgotten (the seller sets it; 5 until he does). */
 export const UNLOCK_MINUTES = 5
 export const KEY_FILE_FORMAT = 'hri-signing-key-1'
 export const KEY_FILE_NAME = 'hri-cle-de-signature.json'
 
-let open: { publicKey: string; jwk: JsonWebKey; until: number } | null = null
+let idleMinutes = UNLOCK_MINUTES
+let open: { publicKey: string; jwk: JsonWebKey; last: number } | null = null
+const watchers = new Set<() => void>()
+const changed = () => { for (const w of watchers) w() }
 
-/** The private key, if its passphrase was typed in the last few minutes. */
+export function setIdleMinutes(n: number): void { if (Number.isFinite(n) && n >= 1) idleMinutes = Math.min(120, Math.floor(n)) }
+export const idleMinutesNow = (): number => idleMinutes
+
+/** Tells when the key is opened or forgotten. Returns the way to stop listening. */
+export function watchKey(fn: () => void): () => void { watchers.add(fn); return () => { watchers.delete(fn) } }
+
+const fresh = () => !!open && Date.now() - open.last <= idleMinutes * 60_000
+
+/** True while a real (not demonstration) key is open in this page. */
+export function keyIsOpen(): boolean {
+  if (open && !fresh()) { open = null; changed() }
+  return !!open
+}
+
+/** The private key, if its passphrase was typed and it was used in the last few minutes. Using it keeps it open. */
 export function unlockedKey(publicKey: string): JsonWebKey | null {
   if (publicKey === DEMO_PUBLIC_KEY) return DEMO_PRIVATE_JWK
-  if (open && open.publicKey === publicKey && open.until > Date.now()) return open.jwk
-  open = null
+  if (open && open.publicKey === publicKey && fresh()) { open.last = Date.now(); return open.jwk }
+  if (open) { open = null; changed() }
   return null
 }
 
-export function forgetKey(): void { open = null }
+export function forgetKey(): void { if (open) { open = null; changed() } }
 
 /** Opens the box. A wrong passphrase is refused with bo_wrong_signing_passphrase. */
 export async function unlockKey(sealed: Sealed, passphrase: string, publicKey: string): Promise<JsonWebKey> {
@@ -32,7 +50,8 @@ export async function unlockKey(sealed: Sealed, passphrase: string, publicKey: s
     throw new HriError('bo_wrong_signing_passphrase')
   }
   if (publicKeyOf(jwk) !== publicKey) throw new HriError('bo_key_file_wrong')
-  open = { publicKey, jwk, until: Date.now() + UNLOCK_MINUTES * 60_000 }
+  open = { publicKey, jwk, last: Date.now() }
+  changed()
   return jwk
 }
 
@@ -40,7 +59,8 @@ export async function unlockKey(sealed: Sealed, passphrase: string, publicKey: s
 export async function makeKey(passphrase: string): Promise<{ publicKey: string; sealed: Sealed }> {
   const pair = await generateKeyPair()
   const sealed = await sealText(JSON.stringify(pair.privateJwk), passphrase, testConfig().iterations)
-  open = { publicKey: pair.publicKey, jwk: pair.privateJwk, until: Date.now() + UNLOCK_MINUTES * 60_000 }
+  open = { publicKey: pair.publicKey, jwk: pair.privateJwk, last: Date.now() }
+  changed()
   return { publicKey: pair.publicKey, sealed }
 }
 

@@ -5,10 +5,16 @@ import { createPortal } from 'react-dom'
 import { Copy, Download, FileText, KeyRound, Mail, MessageCircle, Printer, Search } from 'lucide-react'
 import { HriError } from '../../../src/lib/api'
 import { useI18n, type T } from '../../../src/lib/i18n'
-import { signLicence, signStatusList, STATUS_FILE, type Licence } from '../../../src/lib/licence'
+import { signStatusList, STATUS_FILE } from '../../../src/lib/licence'
+import { translate } from '../../../src/lib/i18n'
+import type { Lang } from '../../../src/lib/types'
+import { signFor } from '../lib/codes'
+import { codeMessage as composeCode } from '../lib/compose'
+import { fmtDate } from '../lib/links'
+import { useCompose } from '../ui/Messages'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Spinner, useAction, useLoad, useToast } from '../../../src/ui/kit'
 import { copyText, download, mailLink, waLink } from '../lib/share'
-import { UNLOCK_MINUTES, unlockedKey, unlockKey } from '../lib/signing'
+import { unlockedKey, unlockKey } from '../lib/signing'
 import { ConfirmBox, LicenceBadge, PassInput, SectionTitle, STOP_REASONS, Tabs, useBo, type Row } from '../ui/bits'
 
 /** A licence, or the contract it will be made from, in plain words. */
@@ -21,7 +27,7 @@ export function licenceWords(t: T, date: (iso: string | null | undefined) => str
 }
 
 /** The private key, opened with the signing passphrase when it is not open already. */
-function useSigningKey() {
+export function useSigningKey() {
   const s = useBo()
   const info = useLoad(() => s.api<{ public_key: string; sealed: any; is_demo: boolean }>('bo_key_get'), [])
   const [pass, setPass] = useState('')
@@ -34,14 +40,15 @@ function useSigningKey() {
   return { info, needPass, pass, setPass, get }
 }
 
-function KeyPassField({ k }: { k: ReturnType<typeof useSigningKey> }) {
+export function KeyPassField({ k }: { k: ReturnType<typeof useSigningKey> }) {
   const { t } = useI18n()
+  const n = useBo().me.sign_idle_minutes
   if (k.info.error) return <Refused error={k.info.error} />
   if (!k.info.data) return <Spinner />
   if (k.info.data.is_demo) return <Note tone="warn">{t('bo.frame.demo_key')}</Note>
-  if (!k.needPass) return <div className="text-[12.5px] text-mute">{t('bo.sign.open', { n: UNLOCK_MINUTES })}</div>
+  if (!k.needPass) return <div className="text-[12.5px] text-mute">{t('bo.sign.open', { n })}</div>
   return (
-    <Field label={t('bo.key.sign_pass')} hint={t('bo.sign.hint', { n: UNLOCK_MINUTES })}>
+    <Field label={t('bo.key.sign_pass')} hint={t('bo.sign.hint', { n })}>
       <PassInput name="sign-pass" value={k.pass} onChange={k.setPass} autoFocus />
     </Field>
   )
@@ -56,10 +63,7 @@ export function MakeCode({ client, devices, onClose, onMade }: { client: Row; de
   const [device, setDevice] = useState<string>('')
   const sign = () => act.run(async () => {
     const jwk = await k.get()
-    const d = await s.api<Row>('bo_licence_draft', { p_client: client.id, p_device: device || null })
-    const code = await signLicence(d.licence as Licence, jwk)
-    const line = await s.api<Row>('bo_licence_save', { p_client: client.id, p_licence: d.licence, p_code: code, p_public_key: d.public_key, p_reason: d.reason })
-    onMade(line)
+    onMade(await signFor(s.api, client.id, device || null, jwk))
   })
   return (
     <Modal title={t('bo.code.make_title', { shop: client.shop_name })} onClose={onClose} footer={
@@ -83,9 +87,9 @@ export function MakeCode({ client, devices, onClose, onMade }: { client: Row; de
   )
 }
 
-/** The message that carries a code to a client. */
-const codeMessage = (t: T, words: string, l: Row, seller: string) =>
-  t('bo.code.message', { shop: l.shop_name ?? l.client ?? '', words, code: l.code, seller })
+/** The words of a licence in the client's own language (for the message that carries it). */
+export const termsIn = (l: Row) => (lang: Lang) =>
+  licenceWords((k, v) => translate(lang, k, v) ?? k, (iso) => fmtDate(lang, iso), l)
 
 /** A code, ready to hand over: copy, WhatsApp, e-mail, file, printed certificate. */
 export function CodeSheet({ licence, client, onClose, onSent }: { licence: Row; client: Row; onClose: () => void; onSent: () => void }) {
@@ -94,8 +98,8 @@ export function CodeSheet({ licence, client, onClose, onSent }: { licence: Row; 
   const toast = useToast()
   const [printing, setPrinting] = useState(false)
   const words = licenceWords(t, date, licence)
-  const seller = s.me.seller.name ?? s.me.name
-  const text = codeMessage(t, words, { ...licence, shop_name: client.shop_name }, seller)
+  const ctx = useCompose()
+  const text = composeCode(ctx, client, licence, termsIn(licence), licence.reason === 'renew').text
   const sent = async (how: string) => {
     try { await s.api('bo_licence_sent', { p_id: licence.id, p_how: how }); onSent() } catch { /* the code was handed over all the same */ }
   }
@@ -267,7 +271,7 @@ export function Licences() {
           </table>
         </Card>
       )}
-      {open && <CodeSheet licence={open} client={{ shop_name: open.shop_name, whatsapp: open.whatsapp, email: open.email, city: open.city }} onClose={() => setOpen(null)} onSent={reload} />}
+      {open && <CodeSheet licence={open} client={{ shop_name: open.shop_name, whatsapp: open.whatsapp, email: open.email, city: open.city, lang: open.lang }} onClose={() => setOpen(null)} onSent={reload} />}
       {stopping && <StopBox licence={stopping} onClose={() => setStopping(null)} onDone={reload} />}
       {publish && <PublishList onClose={() => setPublish(false)} onDone={() => { setPublish(false); reload() }} />}
     </div>
