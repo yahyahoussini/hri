@@ -5,6 +5,7 @@
 // hold and taken back, a card payment with the slip's reference (and the setting that makes it
 // required), two ways of paying on one ticket, and an invoice that keeps its number.
 import { beforeAll, describe, expect, it } from 'vitest'
+import { createEvent } from '@testing-library/react'
 import { savePrefs } from '../src/lib/devices/prefs'
 import {
   api, check, dialogs, enterAs, fireEvent, latestSale, mountApp, open, org, payButton, problems, screen, settle, sleep, tap, topDialog, tx, typeInto,
@@ -13,10 +14,16 @@ import {
 
 watchPage()
 
-// A scanner types the code very fast, then Enter, wherever the cursor is.
+// A scanner types the code very fast, then Enter, wherever the cursor is. Each key carries the time a
+// scanner gives it (8 ms apart), not the time this test happens to reach it: on a loaded test machine the
+// gaps between two fireEvent calls can be long, and the scanner's rule reads the keys' own times.
 const scan = (code: string) => {
-  for (const k of code) fireEvent.keyDown(document.body, { key: k })
-  fireEvent.keyDown(document.body, { key: 'Enter' })
+  let at = createEvent.keyDown(document.body, { key: 'Shift' }).timeStamp
+  for (const k of [...code, 'Enter']) {
+    const e = createEvent.keyDown(document.body, { key: k })
+    Object.defineProperty(e, 'timeStamp', { value: (at += 8) })
+    fireEvent(document.body, e)
+  }
 }
 const key = (k: string) => fireEvent.keyDown(document.body, { key: k })
 const SUGAR = '6111000000014'          // Sucre pain 2 kg

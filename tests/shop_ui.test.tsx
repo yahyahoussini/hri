@@ -28,13 +28,17 @@ describe('the shop settings', () => {
   it('saves the shop, its legal identifiers and the till rules', async () => {
     await open('settings')
     check('settings › shop')
+    // One shop tab, the tabs in a sensible order, and the closing time only in the Reports tab.
+    expect(screen.getAllByRole('tab').map((x) => x.textContent))
+      .toEqual(['settings.tab_shop', 'settings.tab_devices', 'settings.tab_reports', 'settings.tab_licence', 'settings.tab_backup'].map((k) => tx(k)))
+    expect(document.querySelector('main input[type=time]')).toBeNull()
+    expect(document.querySelector('main')!.textContent).not.toContain('Heure de fermeture')
     expect(field(tx('shop.tax_id')).value).toBe('40123456')                 // from the demo
     typeInto(field(tx('shop.city')), 'Mohammedia')
     typeInto(field(tx('shop.address')), '7, avenue Hassan II')
     typeInto(field(tx('shop.rc')), '512 044')
     typeInto(field(tx('shop.cnss')), '8890123')
     typeInto(field(tx('shop.max_discount')), '8')
-    typeInto(field(tx('shop.closing')), '21:30')
     typeInto(field(tx('shop.vat')), '14')
     // A wrong ICE is refused before anything is sent.
     typeInto(field(tx('shop.ice')), '12345')
@@ -49,7 +53,7 @@ describe('the shop settings', () => {
     await settle()
     const m = await ctx()
     expect(m.city).toBe('Mohammedia')
-    expect(m.settings).toMatchObject({ address: '7, avenue Hassan II', ice: '009988776000055', cashier_max_discount_pct: 8, closing_time: '21:30',
+    expect(m.settings).toMatchObject({ address: '7, avenue Hassan II', ice: '009988776000055', cashier_max_discount_pct: 8,
       default_vat_rate: 14, allow_negative_stock: !wasNegative })
     expect(await api('get_shop_identity', { p_org: org() })).toMatchObject({ rc: '512 044', cnss: '8890123', tax_id: '40123456', legal_name: 'Hri Al Baraka SARL' })
     check('settings › shop, saved')

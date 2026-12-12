@@ -6,7 +6,7 @@
 // for its address bar whatever the page asks.)
 // The till never decides a price or a right on its own; the back end does.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownLeft, FileText, Inbox, Lock, Minus, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Trash2, Undo2, UserRound, Wallet, X } from 'lucide-react'
+import { ArrowDownLeft, ChevronUp, FileText, Inbox, Lock, Minus, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Trash2, Undo2, UserRound, Wallet, X } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
 import { kickDrawer, printTicket, printsDirectly } from '../lib/devices/print'
 import { useDevicePrefs } from '../lib/devices/prefs'
@@ -22,10 +22,12 @@ import { TicketModal } from './Tickets'
 import { HeldList, HoldDialog, WeightDialog } from './till/Dialogs'
 import { deviceSentence, usePaperWords } from './till/deviceText'
 import { useKeys } from './till/keys'
-import { Keycap, PayModal, type Part } from './till/PayModal'
+import { Keycap, PayModal, amountText, type Part } from './till/PayModal'
 
 type Pack = CatalogProduct['packagings'][number]
-interface Line { key: string; product: CatalogProduct; pack: Pack | null; qty: number; price: number | null }
+/** The till's product: `cost` (purchase cost per base unit) comes only to those allowed to see costs. */
+type TillProduct = CatalogProduct & { cost?: number | null }
+interface Line { key: string; product: TillProduct; pack: Pack | null; qty: number; price: number | null }
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
 export default function Till() {
@@ -100,9 +102,18 @@ function Selling() {
   const disc = Math.min(Math.max(Number(discount) || 0, 0), subtotal)
   const total = r2(subtotal - disc)
   const count = lines.reduce((n, l) => n + (l.product.sold_by_weight && !l.pack ? 1 : l.qty), 0)
+  // The purchase cost of one line's unit (a pack costs its units), known only to those allowed to see costs.
+  const seeCost = s.can('cost.view')
+  const costOf = (l: Line): number | null => {
+    const c = l.product.cost
+    return seeCost && c != null && Number(c) > 0 ? r2(Number(c) * (l.pack?.units ?? 1)) : null
+  }
+  // A discount above the cashier's ceiling: the back end will ask a manager's code; say so now, not at the end.
+  const maxPct = Number(s.m.settings.cashier_max_discount_pct ?? 0)
+  const discNeedsCode = !s.can('sales.discount') && disc > 0 && subtotal > 0 && (disc * 100) / subtotal > maxPct + 1e-9
   const heldRows: any[] = held.data ?? []
 
-  const products: CatalogProduct[] = catalog.data?.products ?? []
+  const products: TillProduct[] = catalog.data?.products ?? []
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
     return products.filter((p) => (!family || p.family_id === family) && (!q || p.name.toLowerCase().includes(q) || (p.name_ar ?? '').includes(q)
@@ -225,7 +236,7 @@ function Selling() {
     setLines(next)
     setSelected(next.length ? next[next.length - 1].key : null)
     setCustomer(r.customer ?? null)
-    setDiscount(Number(r.discount) > 0 ? String(r.discount) : '')
+    setDiscount(Number(r.discount) > 0 ? amountText(Number(r.discount), 'en') : '')
     saleId.current = newId()
     setModal(null)
     held.reload()
@@ -250,13 +261,13 @@ function Selling() {
         kicker={`${reg.name} · ${t('till.open_since', { time: time(sess.opened_at) })}`}
         title={t('nav.till')}
         actions={<>
-          <Button variant="ghost" size="sm" icon={<Undo2 className="h-4 w-4" />} onClick={() => setModal('return')}>{t('till.return')}<Keycap k="F8" /></Button>
-          {drawerHere && <Button variant="ghost" size="sm" icon={<Inbox className="h-4 w-4" />} busy={busy} onClick={openDrawer}>{t('till.open_drawer')}</Button>}
-          <Button variant="ghost" size="sm" icon={<ArrowDownLeft className="h-4 w-4" />} onClick={() => setModal('cash')}>{t('till.cash_move')}</Button>
-          <Button variant="secondary" size="sm" icon={<Lock className="h-4 w-4" />} onClick={() => setModal('close')}>{t('till.close')}</Button>
+          <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Undo2 className="h-4 w-4" />} onClick={() => setModal('return')}>{t('till.return')}<Keycap k="F8" /></Button>
+          {drawerHere && <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Inbox className="h-4 w-4" />} busy={busy} onClick={openDrawer}>{t('till.open_drawer')}</Button>}
+          <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<ArrowDownLeft className="h-4 w-4" />} onClick={() => setModal('cash')}>{t('till.cash_move')}</Button>
+          <Button variant="secondary" size="sm" className="whitespace-nowrap" icon={<Lock className="h-4 w-4" />} onClick={() => setModal('close')}>{t('till.close')}</Button>
         </>}
       />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div className={cx('grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_420px]', lines.length > 0 && 'pb-24 lg:pb-0')}>
         {/* Products */}
         <div className="min-w-0">
           <div className="relative">
@@ -299,7 +310,7 @@ function Selling() {
         </div>
 
         {/* Ticket */}
-        <div ref={ticketRef} className="lg:sticky lg:top-4 lg:self-start">
+        <div ref={ticketRef} className="scroll-mt-4 lg:sticky lg:top-4 lg:self-start">
           <WindowCard title={t('till.ticket')} right={lines.length > 0 && (
             <button type="button" onClick={clear} className="inline-flex items-center gap-1 text-[12px] font-bold text-body hover:text-bad"><Trash2 className="h-3.5 w-3.5" />{t('till.empty_ticket')}</button>
           )}>
@@ -326,6 +337,9 @@ function Selling() {
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[14px] font-bold text-ink">{nm(l.product)}{l.pack ? ` · ${nm(l.pack)}` : ''}</div>
                           <PriceEdit value={priceOf(l)} list={listPrice(l)} onChange={(v) => setLines((cur) => cur.map((x) => x.key === l.key ? { ...x, price: v } : x))} />
+                          {(() => { const c = costOf(l); return c !== null && priceOf(l) < c && (
+                            <div className="mt-1"><Badge tone="bad">{t('till.below_cost', { cost: money(c) })}</Badge></div>
+                          ) })()}
                         </div>
                         <div className="num text-[15px] font-extrabold text-ink">{money(r2(l.qty * priceOf(l)), false)}</div>
                       </div>
@@ -352,13 +366,14 @@ function Selling() {
                   <span className="text-[12px] font-bold text-mute">{lang === 'ar' ? 'درهم' : 'DH'}</span>
                 </span>
               </div>
+              {discNeedsCode && <Note tone="warn">{t('till.discount_needs_code', { max: maxPct })}</Note>}
               <div className="flex items-baseline justify-between">
                 <span className="text-[14px] font-bold text-ink">{t('ticket.total')}</span>
                 <span className="num text-[30px] font-extrabold leading-none tracking-tight text-ink">{money(total)}</span>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <Button variant="soft" size="sm" icon={<PauseCircle className="h-4 w-4" />} disabled={lines.length === 0} onClick={() => setModal('hold')}>{t('till.hold')}<Keycap k="F3" /></Button>
-                <Button variant="ghost" size="sm" icon={<RotateCcw className="h-4 w-4" />} onClick={() => setModal('held')}>
+              <div className="flex gap-2">
+                <Button variant="soft" size="sm" className="flex-1 whitespace-nowrap" icon={<PauseCircle className="h-4 w-4" />} disabled={lines.length === 0} onClick={() => setModal('hold')}>{t('till.hold')}<Keycap k="F3" /></Button>
+                <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<RotateCcw className="h-4 w-4" />} onClick={() => setModal('held')}>
                   {t('till.held')}{heldRows.length > 0 && <Badge tone="brand">{heldRows.length}</Badge>}<Keycap k="F7" />
                 </Button>
               </div>
@@ -368,13 +383,22 @@ function Selling() {
         </div>
       </div>
 
-      {/* Phone: a bar that keeps the total in view */}
+      {/* Phone and narrow windows: the total and "Encaisser" stay in view at the bottom, above the phone menu. */}
       {lines.length > 0 && (
-        <button type="button" onClick={() => ticketRef.current?.scrollIntoView({ behavior: 'smooth' })}
-          className="no-print fixed inset-x-3 bottom-[68px] z-20 flex items-center justify-between rounded-btn bg-brand px-4 py-3 text-white shadow-pop lg:hidden">
-          <span className="text-[14px] font-bold">{t('till.items', { n: qty(count) })}</span>
-          <span className="num text-[17px] font-extrabold">{money(total)}</span>
-        </button>
+        <div data-testid="till-bar" className="no-print fixed inset-x-3 bottom-[68px] z-20 flex items-center gap-2 rounded-card bg-brand p-2 text-white shadow-pop lg:hidden">
+          <button type="button" onClick={() => ticketRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-btn px-2 py-1.5 text-start hover:bg-white/10">
+            <ChevronUp className="h-4 w-4 shrink-0" />
+            <span className="min-w-0">
+              <span className="block truncate text-[12.5px] font-bold text-white/80">{t('till.bar_lines', { n: lines.length })} · {t('till.items', { n: qty(count) })}</span>
+              <span className="num block text-[18px] font-extrabold leading-tight">{money(total)}</span>
+            </span>
+          </button>
+          <button type="button" onClick={() => setModal('pay')} aria-label={t('till.bar_pay', { amount: money(total) })}
+            className="shrink-0 rounded-btn bg-white px-4 py-2.5 text-[15px] font-extrabold text-brand hover:bg-brand-tint">
+            {t('till.pay')}
+          </button>
+        </div>
       )}
 
       {modal === 'customer' && <CustomerPicker onClose={() => setModal(null)} onPick={(c) => { setCustomer(c); setLines((cur) => cur.map((l) => ({ ...l, price: null }))); setModal(null) }} />}
@@ -456,7 +480,7 @@ function FamilyChip({ active, onClick, children }: { active: boolean; onClick: (
 
 /** The unit price of a line. Changing it away from the list price needs the right, or a manager's PIN. */
 function PriceEdit({ value, list, onChange }: { value: number; list: number; onChange: (v: number | null) => void }) {
-  const { t, money } = useI18n()
+  const { t, money, lang } = useI18n()
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
   if (editing) {
@@ -465,7 +489,7 @@ function PriceEdit({ value, list, onChange }: { value: number; list: number; onC
       onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done() }} />
   }
   return (
-    <button type="button" onClick={() => { setText(String(value)); setEditing(true) }} className="num mt-0.5 text-[12.5px] text-body underline decoration-dotted underline-offset-2 hover:text-brand">
+    <button type="button" onClick={() => { setText(value.toFixed(2).replace('.', lang === 'en' ? '.' : ',')); setEditing(true) }} className="num mt-0.5 text-[12.5px] text-body underline decoration-dotted underline-offset-2 hover:text-brand">
       {money(value, false)}{value !== list && <span className="ms-1.5 rounded-full bg-warn-tint px-1.5 py-px text-[10.5px] font-bold text-warn no-underline">{t('till.price_changed')}</span>}
     </button>
   )

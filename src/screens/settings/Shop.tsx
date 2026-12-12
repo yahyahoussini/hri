@@ -1,6 +1,6 @@
 // Settings › Shop: who the shop is, as printed on its tickets and invoices (name, address, phone,
-// ICE and the other legal identifiers), the rules of the till (default VAT, closing time, selling
-// below zero, the cashier's largest discount) and the tills themselves.
+// ICE and the other legal identifiers), the rules of the till (default VAT, selling below zero, the
+// cashier's largest discount) and the tills themselves. The closing time lives in the Reports tab.
 import { useState } from 'react'
 import { Plus, Store } from 'lucide-react'
 import { HriError, rpc } from '../../lib/api'
@@ -35,7 +35,7 @@ function ShopForm({ identity, onSaved }: { identity: any; onSaved: () => void })
     name: s.m.org_name ?? '', city: s.m.city ?? '', address: st.address ?? '', phone: st.phone ?? '', ice: st.ice ?? '',
     legal_name: identity.legal_name ?? '', tax_id: identity.tax_id ?? '', rc: identity.rc ?? '', patente: identity.patente ?? '', cnss: identity.cnss ?? '',
     invoice_note: identity.invoice_note ?? '', ticket_footer: st.ticket_footer ?? '',
-    default_vat_rate: String(st.default_vat_rate ?? 20), closing_time: st.closing_time ?? '20:00',
+    default_vat_rate: String(st.default_vat_rate ?? 20),
     allow_negative_stock: !!st.allow_negative_stock, cashier_max_discount_pct: String(st.cashier_max_discount_pct ?? 0),
   })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
@@ -44,13 +44,12 @@ function ShopForm({ identity, onSaved }: { identity: any; onSaved: () => void })
     f.name.trim().length < 2 && t('shop.name_short'),
     f.ice.trim() !== '' && !ICE.test(f.ice.trim()) && t('shop.ice_bad'),
     !(f.cashier_max_discount_pct.trim() !== '' && pct >= 0 && pct <= 100) && t('shop.discount_bad'),
-    !/^([01]\d|2[0-3]):[0-5]\d$/.test(f.closing_time) && t('shop.closing_bad'),
   ].filter(Boolean) as string[]
 
   const save = () => run(async () => {
     await rpc('update_org_settings', { p_org: s.org, p_settings: {
       name: f.name.trim(), city: f.city, address: f.address, phone: f.phone, ice: f.ice, ticket_footer: f.ticket_footer,
-      default_vat_rate: Number(f.default_vat_rate), closing_time: f.closing_time,
+      default_vat_rate: Number(f.default_vat_rate),
       allow_negative_stock: f.allow_negative_stock, cashier_max_discount_pct: pct,
     } })
     await rpc('set_shop_identity', { p_org: s.org, p_identity: {
@@ -92,13 +91,12 @@ function ShopForm({ identity, onSaved }: { identity: any; onSaved: () => void })
 
       <Card className="p-4 sm:p-5">
         <h2 className="mb-3 text-[16px] font-extrabold text-ink">{t('shop.rules')}</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('shop.vat')} hint={t('shop.vat_hint')}>
             <select className="input" value={f.default_vat_rate} onChange={set('default_vat_rate')}>
               {VATS.map((v) => <option key={v} value={String(v)}>{v} %</option>)}
             </select>
           </Field>
-          <Field label={t('shop.closing')} hint={t('shop.closing_hint')}><input className="input num" type="time" dir="ltr" value={f.closing_time} onChange={set('closing_time')} /></Field>
           <Field label={t('shop.max_discount')} hint={t('shop.max_discount_hint')}><input className="input num" dir="ltr" inputMode="decimal" value={f.cashier_max_discount_pct} onChange={set('cashier_max_discount_pct')} /></Field>
         </div>
         <div className="mt-4 flex items-start gap-3">
