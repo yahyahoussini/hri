@@ -99,6 +99,27 @@ describe('buying, by clicking', () => {
     await settle()
   }, 120_000)
 
+  it('prints a supplier’s statement on an A4 sheet', async () => {
+    await openTab(tx('purchases.tab_suppliers'))
+    const atlas = await api('supplier_statement', { p_org: org(), p_supplier: (await api('list_suppliers', { p_org: org() })).find((x: any) => x.name === 'Distribution Atlas').id })
+    const row = [...document.querySelectorAll<HTMLElement>('main tr.cursor-pointer')].find((r) => r.textContent?.includes('Distribution Atlas'))!
+    fireEvent.click(row)
+    await waitFor(() => expect(within(topDialog()).getByText(tx('purchases.account'))).toBeTruthy(), { timeout: 30_000 })
+    let printed = 0
+    ;(window as unknown as { print: () => void }).print = () => { printed++ }
+    fireEvent.click(within(topDialog()).getByRole('button', { name: tx('common.print') }))
+    expect(printed).toBe(1)
+    const sheet = document.querySelector('body > .print-sheet') as HTMLElement
+    expect(sheet.textContent).toContain(tx('purchases.statement_title'))
+    expect(sheet.textContent).toContain('Distribution Atlas')
+    expect(sheet.textContent).toContain(tx('purchases.statement_total'))
+    expect(sheet.querySelectorAll('tbody tr').length).toBeGreaterThanOrEqual(atlas.entries.length)
+    const last = atlas.entries[atlas.entries.length - 1]
+    expect(Number(last.balance_after)).toBe(Number(atlas.supplier.balance))
+    fireEvent.click(within(topDialog()).getByLabelText('×'))
+    await settle()
+  }, 60_000)
+
   it('shows every tab without a refusal', async () => {
     for (const tab of ['dues', 'suppliers', 'cheques', 'deliveries']) {
       await openTab(tx(`purchases.tab_${tab}`))

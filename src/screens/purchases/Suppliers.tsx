@@ -1,10 +1,11 @@
 // The suppliers' book: what the shop owes each one, their account line by line, paying them, sending goods back.
 import { useState } from 'react'
-import { Factory, HandCoins, Pencil, Plus, Search, Undo2 } from 'lucide-react'
+import { Factory, HandCoins, Pencil, Plus, Printer, Search, Undo2 } from 'lucide-react'
 import { rpc } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Note, Refused, Spinner, Stat, Toggle, cx, useAction, useLoad } from '../../ui/kit'
+import { PrintCopy } from '../charges/shared'
 import { PayModal } from './Pay'
 import { ReturnModal } from './Return'
 import { StateBadge, num } from './shared'
@@ -83,6 +84,7 @@ function StatementModal({ id, onClose, onChanged, onEdit }: { id: string; onClos
     <Modal wide title={x?.name ?? '…'} sub={x ? [x.phone, x.city, x.ice ? t('purchases.ice_line', { ice: x.ice }) : null].filter(Boolean).join(' · ') : undefined} onClose={onClose}
       footer={x && <>
         <Button variant="ghost" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(x)}>{t('common.edit')}</Button>
+        <Button variant="ghost" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>{t('common.print')}</Button>
         <Button variant="secondary" icon={<Undo2 className="h-4 w-4" />} onClick={() => setModal('return')}>{t('purchases.return_goods')}</Button>
         <Button icon={<HandCoins className="h-4 w-4" />} disabled={Number(x.balance) <= 0} onClick={() => setModal('pay')}>{t('purchases.pay')}</Button>
       </>}>
@@ -140,9 +142,76 @@ function StatementModal({ id, onClose, onChanged, onEdit }: { id: string; onClos
           </div>
         </div>
       )}
+      {d && x && <PrintCopy sheet><StatementSheet d={d} shop={s.m.org_name} /></PrintCopy>}
       {modal === 'pay' && x && <PayModal supplierId={x.id} onClose={() => setModal(null)} onDone={done} />}
       {modal === 'return' && x && <ReturnModal supplierId={x.id} onClose={() => setModal(null)} onDone={done} />}
     </Modal>
+  )
+}
+
+/** The supplier's account on an A4 sheet: who, which days, each line with the balance after it, and what is owed. */
+function StatementSheet({ d, shop }: { d: any; shop: string }) {
+  const { t, money, date, lang } = useI18n()
+  const x = d.supplier
+  const lines: any[] = d.entries
+  const first = lines[0]
+  const before = first ? Number(first.balance_after) - Number(first.amount) : 0
+  const from = first ? String(first.created_at).slice(0, 10) : d.today
+  return (
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="bg-white p-[12mm] text-[10.5pt] text-ink">
+      <div className="flex items-start justify-between gap-6 border-b-2 border-ink pb-3">
+        <div>
+          <div className="text-[15pt] font-extrabold">{shop}</div>
+          <div className="mt-1 text-[12pt] font-bold">{t('purchases.statement_title')}</div>
+          <div className="text-[10pt]">{t('purchases.statement_period', { from: date(from), to: date(d.today) })}</div>
+        </div>
+        <div className="text-end">
+          <div className="text-[12pt] font-extrabold">{x.name}</div>
+          {[x.phone, x.city].filter(Boolean).map((v: string) => <div key={v} className="text-[10pt]">{v}</div>)}
+          {x.ice && <div className="text-[10pt]">{t('purchases.ice_line', { ice: x.ice })}</div>}
+        </div>
+      </div>
+      <table className="mt-4 w-full border-collapse text-[10pt]">
+        <thead>
+          <tr className="border-b border-ink text-start">
+            <th className="py-1.5 text-start">{t('common.date')}</th>
+            <th className="py-1.5 text-start">{t('purchases.entry')}</th>
+            <th className="py-1.5 text-end">{t('common.amount')}</th>
+            <th className="py-1.5 text-end">{t('purchases.balance_after')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {first && before !== 0 && (
+            <tr className="border-b border-line">
+              <td className="py-1" />
+              <td className="py-1 italic">{t('purchases.statement_before')}</td>
+              <td className="py-1" />
+              <td className="num py-1 text-end">{money(before, false)}</td>
+            </tr>
+          )}
+          {lines.map((l) => (
+            <tr key={l.id} className="border-b border-line">
+              <td className="num py-1">{date(l.created_at)}</td>
+              <td className="py-1">
+                {t(`purchases.entry_${l.kind}`)}
+                {l.method && <> · {t(`purchases.method_${l.method}`)}</>}
+                {(l.doc_no || l.cheque_no) && <span dir="ltr"> · {l.doc_no ?? l.cheque_no}</span>}
+              </td>
+              <td className="num py-1 text-end">{'‎'}{l.amount > 0 ? '+' : '−'} {money(Math.abs(l.amount), false)}</td>
+              <td className="num py-1 text-end">{money(l.balance_after, false)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {lines.length === 0 && <p className="mt-3">{t('purchases.no_entries')}</p>}
+      <div className="mt-4 flex justify-end">
+        <div className="min-w-[60mm] border-2 border-ink px-3 py-2 text-end">
+          <div className="text-[9.5pt]">{t('purchases.statement_total')}</div>
+          <div className="num text-[14pt] font-extrabold">{money(x.balance)}</div>
+        </div>
+      </div>
+      <div className="mt-6 text-[9pt] text-mute">{t('purchases.statement_printed', { date: date(d.today) })}</div>
+    </div>
   )
 }
 
