@@ -479,12 +479,12 @@ function Selling() {
           <Button variant="secondary" size="sm" className="whitespace-nowrap" icon={<Lock className="h-4 w-4" />} onClick={() => setModal('close')}>{t('till.close')}</Button>
         </>}
       />
-      <div className={cx('grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_420px]', lines.length > 0 && 'pb-24 lg:pb-0')}>
+      <div className={cx('grid grid-cols-[minmax(0,1fr)] gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_420px]', lines.length > 0 && 'pb-36 lg:pb-0')}>
         {/* Products */}
         <div className="min-w-0 lg:flex lg:min-h-0 lg:flex-col">
           <div className="relative">
             <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
-            <input ref={searchRef} className="input ps-9 pe-16" placeholder={t('till.search')} value={search} data-keys="pass"
+            <input ref={searchRef} className="input ps-9 pe-10 lg:pe-16" placeholder={t('till.search')} value={search} data-keys="pass"
               onChange={(e) => { const n = parseTimes(e.target.value); if (n !== null) { qk.setTimes(n); setSearch('') } else setSearch(e.target.value) }}
               onKeyDown={(e) => {
                 // The Enter is the search box's own: once read here, no window opened by it (the unknown code's
@@ -493,7 +493,7 @@ function Selling() {
               }} />
             <span className="pointer-events-none absolute end-3 top-1/2 flex -translate-y-1/2 items-center text-mute"><ScanBarcode className="h-4 w-4" /><Keycap k="F2" /></span>
           </div>
-          <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
+          <div data-testid="till-families" className="no-scrollbar mt-3 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain pb-1">
             {canMisc && (
               <button type="button" onClick={() => setMiscFor({ code: null })}
                 className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-brand px-3.5 py-1.5 text-[13px] font-bold text-brand hover:bg-brand-tint">

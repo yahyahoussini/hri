@@ -19,7 +19,8 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 /** An amount as it is typed in a field: a whole number stays bare (92), anything else gets its two decimals (5,50). */
 export const amountText = (n: number, lang: string) => Number.isInteger(n) ? String(n) : n.toFixed(2).replace('.', lang === 'en' ? '.' : ',')
 
-export const Keycap = ({ k }: { k: string }) => <kbd aria-hidden className="keycap ms-1.5">{k}</kbd>
+/** A key's name beside a button: only on wide screens, which have a keyboard; a phone has none. */
+export const Keycap = ({ k }: { k: string }) => <span data-keycap="" className="hidden lg:contents"><kbd aria-hidden className="keycap ms-1.5">{k}</kbd></span>
 
 export function PayModal({ total, customer, busy, refRequired, onClose, onPay }: {
   total: number; customer: any | null; busy: boolean; refRequired: boolean; onClose: () => void; onPay: (payments: Part[]) => void

@@ -105,3 +105,24 @@ describe('the till fits the window', () => {
     }
   })
 })
+
+describe('the till on a phone', () => {
+  it('hides the key names, keeps the family chips scrolling inside their row, and leaves room above the total bar', async () => {
+    await open('till')
+    const caps = [...document.querySelectorAll<HTMLElement>('main kbd.keycap')]
+    expect(caps.length).toBeGreaterThan(2)
+    for (const k of caps) expect(k.parentElement!.className).toBe('hidden lg:contents')
+    const row = document.querySelector<HTMLElement>('[data-testid=till-families]')!
+    expect(row.className).toContain('overflow-x-auto')
+    expect(row.className).toContain('max-w-full')
+    const grid = row.parentElement!.parentElement!
+    expect(grid.className).toContain('grid-cols-[minmax(0,1fr)]')
+    expect(grid.className).not.toContain('pb-36')
+    tap('Sucre pain 2 kg')
+    await settle()
+    expect(grid.className).toContain('pb-36')
+    expect(grid.className).toContain('lg:pb-0')
+    emptyTicket()
+    await settle()
+  })
+})
