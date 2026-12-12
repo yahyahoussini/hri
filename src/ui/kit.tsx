@@ -232,7 +232,12 @@ export function errorText(e: unknown, t: T, tt: (k: string, f: string) => string
     const d = e.detail ?? {}
     const vars: Record<string, string | number> = {}
     for (const [k, v] of Object.entries(d)) if (typeof v === 'string' || typeof v === 'number') vars[k] = v
-    const s = t(`err.${e.code}`, vars)
+    let s = t(`err.${e.code}`, vars)
+    // The detail lacked a value the sentence names (an older refusal): its plain sentence, if it has one.
+    if (/\{[a-z_]+\}/.test(s)) {
+      const plain = t(`err.${e.code}.plain`, vars)
+      if (plain !== `err.${e.code}.plain`) s = plain
+    }
     return s === `err.${e.code}` ? tt('err.generic', 'Error') + ` (${e.code})` : s
   }
   return tt('err.generic', 'Error') + (e instanceof Error && e.message ? ` — ${e.message.slice(0, 140)}` : '')

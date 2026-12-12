@@ -2,16 +2,17 @@
 // On the shop's own computer: the first start (create the shop, restore, try the demo), then a PIN each.
 // With Supabase: e-mail and password, then create a shop or accept an invitation.
 import { useCallback, useEffect, useState } from 'react'
-import { ArchiveRestore, Check, Crown, Download, Lock, MonitorSmartphone, PlayCircle, ShoppingCart, Store, Upload, UserCog } from 'lucide-react'
+import { ArchiveRestore, Check, Crown, Download, FileUp, KeyRound, Lock, MonitorSmartphone, Phone, PlayCircle, ShoppingCart, Store, Upload, UserCog } from 'lucide-react'
 import { rpc } from '../lib/api'
 import type { Cloud } from '../lib/cloud'
 import type { BootStep } from '../lib/demo'
 import type { DemoUser } from '../lib/demoSeed'
 import { useI18n } from '../lib/i18n'
-import type { LocalShop, NewShop, Person, SignInResult } from '../lib/local/shop'
+import { readFileText } from '../lib/local/files'
+import type { CodeProblem, LocalShop, NewShop, Person, SignInResult } from '../lib/local/shop'
 import type { Ctx, Role } from '../lib/types'
 import { LangSwitch, Wordmark } from '../ui/Shell'
-import { Badge, Button, Card, Field, Kicker, Note, NumPad, cx, useAction } from '../ui/kit'
+import { Badge, Button, Card, Field, Kicker, Note, NumPad, cx, errorText, useAction } from '../ui/kit'
 
 export function BootScreen({ step, error }: { step: BootStep; error?: string }) {
   const { t } = useI18n()
@@ -332,9 +333,10 @@ export function PinSignIn({ shop, onSignedIn }: { shop: LocalShop; onSignedIn: (
   const [pin, setPin] = useState('')
   const [answer, setAnswer] = useState<SignInResult | null>(null)
   const [busy, setBusy] = useState(false)
+  const [forgot, setForgot] = useState(false)
   const load = useCallback(() => { shop.people().then(setPeople, () => setPeople([])) }, [shop])
   useEffect(load, [load])
-  const pick = (p: Person) => { setWho(p); setPin(''); setAnswer(null) }
+  const pick = (p: Person) => { setWho(p); setPin(''); setAnswer(null); setForgot(false) }
   const enter = useCallback(async () => {
     if (!who || busy || pin.length < 4) return
     setBusy(true)
@@ -376,16 +378,86 @@ export function PinSignIn({ shop, onSignedIn }: { shop: LocalShop; onSignedIn: (
             )
           })}
         </section>
+      ) : forgot && who.role === 'owner' ? (
+        <ForgotPin shop={shop} owner={who} onBack={() => setForgot(false)} onSignedIn={onSignedIn} />
       ) : (
         <Card className="mx-auto mt-6 w-full max-w-sm p-5">
           <PinEntry pin={pin} setPin={setPin} onEnter={() => void enter()} disabled={busy} />
           {sentence && <div className="mt-4"><Note tone={answer && !answer.ok && answer.reason === 'wrong_pin' ? 'warn' : 'bad'}>{sentence}</Note></div>}
           <div className="mt-4 flex gap-2">
-            <Button variant="ghost" className="flex-1" onClick={() => { setWho(null); setAnswer(null); load() }}>{t('local.not_me')}</Button>
+            <Button variant="ghost" className="flex-1" onClick={() => { setWho(null); setAnswer(null); setForgot(false); load() }}>{t('local.not_me')}</Button>
             <Button className="flex-1" busy={busy} disabled={pin.length < 4} onClick={() => void enter()}>{t('local.pin_enter')}</Button>
           </div>
+          <button type="button" className="mt-4 block w-full text-center text-[13px] font-bold text-brand hover:underline" aria-expanded={forgot}
+            onClick={() => setForgot((f) => !f)}>{t('local.forgot')}</button>
+          {forgot && who.role !== 'owner' && <div className="mt-3"><Note tone="brand">{t('local.forgot_ask_owner')}</Note></div>}
         </Card>
       )}
     </div>
+  )
+}
+
+/**
+ * The owner forgot their PIN: a new licence code from the seller, made for this computer, proves it is
+ * the shop's owner. The code is checked here (signature, computer, not older nor the one in use), then
+ * saved, the owner gets the new PIN and is signed in.
+ */
+function ForgotPin({ shop, owner, onBack, onSignedIn }: { shop: LocalShop; owner: Person; onBack: () => void; onSignedIn: () => Promise<void> }) {
+  const { t, tt } = useI18n()
+  const [code, setCode] = useState('')
+  const [pin, setPin] = useState('')
+  const [pin2, setPin2] = useState('')
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const digits = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { set(e.target.value.replace(/\D/g, '').slice(0, 6)); setProblem(null) }
+  const pinNote = pin && !PIN_RE.test(pin) ? t('local.pin_rule') : pin2 && pin2 !== pin ? t('local.pin_mismatch') : null
+  const ready = !!code.trim() && PIN_RE.test(pin) && pin === pin2
+  const seller = shop.config.seller
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!ready || busy) return
+    setBusy(true); setProblem(null)
+    try {
+      const r = await shop.applyCode(code.trim(), pin)
+      if (!r.ok) { setProblem(t(`local.code_${r.problem satisfies CodeProblem}`)); return }
+      const s = await shop.signIn(owner.user_id, pin)
+      if (s.ok) await onSignedIn()
+      else setProblem(t('local.pin_paused'))
+    } catch (err) {
+      setProblem(errorText(err, t, tt))
+    } finally { setBusy(false) }
+  }
+  return (
+    <Card className="mx-auto mt-6 w-full max-w-md p-5">
+      <div className="flex items-center gap-2 text-[16px] font-extrabold text-ink"><KeyRound className="h-4 w-4 text-brand" />{t('local.forgot_title')}</div>
+      <p className="mt-1 text-[13.5px] text-body">{t('local.forgot_sub')}</p>
+      <div className="mt-3 rounded-btn border border-line bg-panel px-3 py-2">
+        <div className="text-[12.5px] font-semibold text-body">{t('local.device_code')}</div>
+        <div className="num text-[20px] font-extrabold tracking-[.08em] text-ink" dir="ltr">{shop.device}</div>
+        {seller && (seller.name || seller.phone) && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[13px] text-body">
+            <span>{t('local.seller_title')}{seller.name ? ` : ${seller.name}` : ''}</span>
+            {seller.phone && <a className="flex items-center gap-1 font-bold text-brand hover:underline" href={`tel:${seller.phone.replace(/\s+/g, '')}`}><Phone className="h-3.5 w-3.5" /><span dir="ltr">{seller.phone}</span></a>}
+          </div>
+        )}
+      </div>
+      <form className="mt-4 space-y-3" onSubmit={(e) => void submit(e)}>
+        <textarea className="input min-h-[88px] font-mono text-[12.5px]" dir="ltr" spellCheck={false} aria-label={t('local.code_title')} placeholder={t('local.code_title')}
+          value={code} onChange={(e) => { setCode(e.target.value); setProblem(null) }} />
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-btn border border-line px-3 py-2 text-[13px] font-bold text-ink hover:bg-panel">
+          <FileUp className="h-4 w-4" />{t('local.code_file')}
+          <input type="file" className="sr-only" accept=".txt,.hrilic,text/plain" aria-label={t('local.code_file')}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void readFileText(f).then((x) => { setCode(x.trim()); setProblem(null) }) }} />
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t('local.forgot_new_pin')} hint={t('local.pin_hint')}><input className="input num" type="password" inputMode="numeric" autoComplete="new-password" dir="ltr" value={pin} onChange={digits(setPin)} /></Field>
+          <Field label={t('local.pin_again')}><input className="input num" type="password" inputMode="numeric" autoComplete="new-password" dir="ltr" value={pin2} onChange={digits(setPin2)} /></Field>
+        </div>
+        {pinNote && <Note tone="warn">{pinNote}</Note>}
+        {problem && <Note tone="bad">{problem}</Note>}
+        <Button type="submit" className="w-full" arrow busy={busy} disabled={!ready}>{t('local.forgot_go')}</Button>
+      </form>
+      <button type="button" className="mt-4 block w-full text-center text-[13px] font-bold text-body hover:text-ink" onClick={onBack}>{t('common.back')}</button>
+    </Card>
   )
 }

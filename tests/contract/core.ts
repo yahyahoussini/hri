@@ -17,4 +17,6 @@ export const families: Record<string, string[]> = {
   'cheques.status_': ['holding', 'deposited', 'cleared', 'bounced', 'cancelled'],
   'stock.level_': ['out', 'low', 'ok'],
   'team.role_desc_': ['caissier', 'gerant'],
+  // errorText's sentence for a refusal whose detail lacks the values its usual sentence names.
+  'err.': ['barcode_taken.plain', 'till_limit.plain'],
 }

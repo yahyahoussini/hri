@@ -2,7 +2,7 @@
 // Shared by the program installed on the shop's computer and by the demo.
 import { daysLeft, readLicence, wrongDevice, type Licence, type LicenceState } from '../licence'
 
-export type CodeProblem = 'format' | 'signature' | 'version' | 'device' | 'older' | 'expired'
+export type CodeProblem = 'format' | 'signature' | 'version' | 'device' | 'older' | 'expired' | 'in_use'
 export type CodeResult = { ok: true; licence: Licence; state?: LicenceState } | { ok: false; problem: CodeProblem; licence?: Licence }
 
 /**

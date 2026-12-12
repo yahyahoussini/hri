@@ -33,7 +33,7 @@ describe('staff, by clicking', () => {
     typeInto(field(d, 'common.amount'), '250')
     const till = within(d).queryByRole('button', { name: tx('charges.method_cash_till') })
     fireEvent.click(till ?? within(d).getByRole('button', { name: tx('charges.method_cash') }))
-    fireEvent.click(within(d).getByRole('button', { name: tx('common.save') }))
+    fireEvent.keyDown(field(d, 'common.amount'), { key: 'Enter' })        // Enter in a field gives it, as the button does
     await closed()
     await settle()
     const rachid = await staffMember('Rachid Ouazzani')

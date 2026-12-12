@@ -70,7 +70,7 @@ export function ReportsWatcher() {
       <FileBarChart className="h-5 w-5 shrink-0 text-brand" />
       <div className="min-w-0 flex-1">
         <div className="text-[14px] font-extrabold text-ink">{t(`watch.ready.${r.kind}`)}</div>
-        <div className="text-[12.5px] text-body">{title}{others > 0 ? ` · ${t('watch.others', { n: others })}` : ''}</div>
+        <div className="text-[12.5px] text-body">{title}{others > 0 ? ` · ${(others === 1 ? t('watch.other_one') : t('watch.others', { n: others }))}` : ''}</div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {wa && (

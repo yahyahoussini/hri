@@ -7,6 +7,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { HriError, newId } from './api'
 import { callAs } from './pgrpc'
 import { SEED_PARTS, type SeedCtx } from './seed'
+import { withCheckDigit } from './barcode'
 
 export type Role = 'owner' | 'gerant' | 'caissier'
 export interface DemoUser { id: string; role: Role; name: string; email: string; pin?: string }
@@ -97,8 +98,8 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
       name, name_ar, family_id: fam[family], sku: `HRI-${String(i + 1).padStart(3, '0')}`,
       unit: weight ? 'kg' : 'piece', sold_by_weight: !!weight, vat_rate: vat,
       price_detail: detail, price_demi_gros: demi, price_gros: gros, cost_price: cost, min_stock: min,
-      barcodes: [`61110000${String(i + 1).padStart(4, '0')}1`],
-      packagings: pack ? [{ label: pack[0], label_ar: pack[1], units: pack[2], price_gros: pack[3], barcode: `61110000${String(i + 1).padStart(4, '0')}8` }] : [],
+      barcodes: [withCheckDigit(`61110000${String(i + 1).padStart(4, '0')}`)],
+      packagings: pack ? [{ label: pack[0], label_ar: pack[1], units: pack[2], price_gros: pack[3], barcode: withCheckDigit(`61120000${String(i + 1).padStart(4, '0')}`) }] : [],
       opening_stock: stock > 0 ? { warehouse_id: shop, qty: stock } : undefined,
     } })
     products.push({ id: res.id, prices: { detail, demi_gros: demi ?? detail, gros: gros ?? demi ?? detail }, weight: !!weight })

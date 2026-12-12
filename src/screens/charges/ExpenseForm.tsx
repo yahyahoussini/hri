@@ -4,7 +4,7 @@ import { newId, rpc } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import { Button, Field, Modal, useAction } from '../../ui/kit'
-import { CATEGORIES, Chips, PayHow, amountOf, localToday, usePayHow } from './shared'
+import { CATEGORIES, Chips, EnterForm, PayHow, amountOf, localToday, usePayHow } from './shared'
 
 export function ExpenseForm({ preferTill, onClose, onDone }: { preferTill?: boolean; onClose: () => void; onDone: () => void }) {
   const { t } = useI18n()
@@ -20,18 +20,20 @@ export function ExpenseForm({ preferTill, onClose, onDone }: { preferTill?: bool
   const value = amountOf(amount)
   // Staff has its own screen for advances and salaries; without that part they are typed here.
   const categories = CATEGORIES.filter((c) => c !== 'salary' || !s.has('staff'))
+  const ready = value > 0
+  const save = () => run(async () => {
+    await rpc('record_expense', { p_org: s.org, p_expense: {
+      client_uuid: id, category, amount: value, note: note || null, receipt_no: receipt || null,
+      ...how.sent, ...(how.fromTill ? {} : { date: day }) } })
+    onDone()
+  }, t('common.saved'))
   return (
     <Modal title={t('cash.expense')} sub={t('cash.expense_sub')} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button busy={busy} disabled={value <= 0} onClick={() => run(async () => {
-          await rpc('record_expense', { p_org: s.org, p_expense: {
-            client_uuid: id, category, amount: value, note: note || null, receipt_no: receipt || null,
-            ...how.sent, ...(how.fromTill ? {} : { date: day }) } })
-          onDone()
-        }, t('common.saved'))}>{t('common.save')}</Button>
+        <Button busy={busy} disabled={!ready} onClick={save}>{t('common.save')}</Button>
       </>}>
-      <div className="space-y-4">
+      <EnterForm className="space-y-4" onEnter={ready && !busy ? save : null}>
         <div>
           <span className="mb-1 block text-[12.5px] font-bold text-ink">{t('charges.category')}</span>
           <Chips value={category} onChange={setCategory} options={categories.map((c) => ({ value: c, label: t(`expense.${c}`) }))} />
@@ -43,7 +45,7 @@ export function ExpenseForm({ preferTill, onClose, onDone }: { preferTill?: bool
           <Field label={t('charges.receipt_no')}><input className="input" dir="ltr" value={receipt} onChange={(e) => setReceipt(e.target.value)} /></Field>
         </div>
         <Field label={t('common.note')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      </div>
+      </EnterForm>
     </Modal>
   )
 }

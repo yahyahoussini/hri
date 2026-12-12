@@ -6,7 +6,7 @@ import { newId, rpc } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Note, Refused, Spinner, Stat, cx, useAction, useLoad } from '../../ui/kit'
-import { CATEGORIES, PERIODS, PayHow, amountOf, localToday, usePayHow } from './shared'
+import { CATEGORIES, EnterForm, PERIODS, PayHow, amountOf, localToday, usePayHow } from './shared'
 
 const STATE_TONE = { overdue: 'bad', week: 'warn', later: 'neutral', paused: 'neutral', ended: 'neutral' } as const
 
@@ -81,16 +81,17 @@ function BillForm({ bill, onClose, onDone }: { bill: any; onClose: () => void; o
   const value = amountOf(amount)
   const dayNo = Number(dueDay)
   const ok = name.trim().length >= 2 && value > 0 && Number.isInteger(dayNo) && dayNo >= 1 && dayNo <= 31
+  const save = () => run(async () => {
+    await rpc('upsert_bill', { p_org: s.org, p_bill: { id, name, category, amount: value, period, due_day: dayNo, next_due: nextDue || null, note: note || null } })
+    onDone()
+  }, t('common.saved'))
   return (
     <Modal title={bill.id ? t('charges.edit_bill') : t('charges.new_bill')} sub={t('charges.bill_form_sub')} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button busy={busy} disabled={!ok} onClick={() => run(async () => {
-          await rpc('upsert_bill', { p_org: s.org, p_bill: { id, name, category, amount: value, period, due_day: dayNo, next_due: nextDue || null, note: note || null } })
-          onDone()
-        }, t('common.saved'))}>{t('common.save')}</Button>
+        <Button busy={busy} disabled={!ok} onClick={save}>{t('common.save')}</Button>
       </>}>
-      <div className="space-y-4">
+      <EnterForm className="space-y-4" onEnter={ok && !busy ? save : null}>
         <Field label={t('charges.bill_name')} hint={t('charges.bill_name_hint')}><input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('charges.category')}>
@@ -108,7 +109,7 @@ function BillForm({ bill, onClose, onDone }: { bill: any; onClose: () => void; o
         </div>
         <Field label={t('charges.next_due')} hint={t('charges.next_due_hint')}><input type="date" className="input num" dir="ltr" value={nextDue} onChange={(e) => setNextDue(e.target.value)} /></Field>
         <Field label={t('common.note')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      </div>
+      </EnterForm>
     </Modal>
   )
 }
@@ -124,18 +125,19 @@ function PayBill({ bill, onClose, onDone }: { bill: any; onClose: () => void; on
   const [receipt, setReceipt] = useState('')
   const [note, setNote] = useState('')
   const value = amountOf(amount)
+  const save = () => run(async () => {
+    await rpc('pay_bill', { p_org: s.org, p_payment: {
+      bill_id: bill.id, client_uuid: id, amount: value, receipt_no: receipt || null, note: note || null,
+      ...how.sent, ...(how.fromTill ? {} : { date: day }) } })
+    onDone()
+  }, t('charges.bill_paid'))
   return (
     <Modal title={t('charges.pay_title', { name: bill.name })} sub={t('charges.pay_sub', { date: date(bill.next_due), amount: money(bill.amount) })} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button busy={busy} disabled={value <= 0} onClick={() => run(async () => {
-          await rpc('pay_bill', { p_org: s.org, p_payment: {
-            bill_id: bill.id, client_uuid: id, amount: value, receipt_no: receipt || null, note: note || null,
-            ...how.sent, ...(how.fromTill ? {} : { date: day }) } })
-          onDone()
-        }, t('charges.bill_paid'))}>{t('charges.pay_confirm')}</Button>
+        <Button busy={busy} disabled={value <= 0} onClick={save}>{t('charges.pay_confirm')}</Button>
       </>}>
-      <div className="space-y-4">
+      <EnterForm className="space-y-4" onEnter={value > 0 && !busy ? save : null}>
         <Field label={t('charges.real_amount')} hint={t('charges.real_amount_hint')}><input className="input num text-[20px] font-bold" dir="ltr" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <PayHow how={how} />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -143,7 +145,7 @@ function PayBill({ bill, onClose, onDone }: { bill: any; onClose: () => void; on
           <Field label={t('charges.receipt_no')}><input className="input" dir="ltr" value={receipt} onChange={(e) => setReceipt(e.target.value)} /></Field>
         </div>
         <Field label={t('common.note')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      </div>
+      </EnterForm>
     </Modal>
   )
 }

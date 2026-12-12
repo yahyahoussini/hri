@@ -76,3 +76,24 @@ export function PrintCopy({ sheet = false, children }: { sheet?: boolean; childr
       {children}
     </div>, document.body)
 }
+
+/**
+ * The body of a money or staff form: Enter in one of its fields confirms it, as the form's main button
+ * would, when the form is ready (`onEnter` is null while it is not). Enter in a note area or on a button
+ * keeps its own meaning.
+ */
+export function EnterForm({ onEnter, className, children }: { onEnter: (() => unknown) | null; className?: string; children: ReactNode }) {
+  return (
+    <form className={className} noValidate
+      onSubmit={(e) => { e.preventDefault(); onEnter?.() }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || e.defaultPrevented || e.nativeEvent.isComposing) return
+        const el = e.target as HTMLElement
+        if (!(el instanceof HTMLInputElement) || ['checkbox', 'radio', 'file', 'button', 'submit'].includes(el.type)) return
+        e.preventDefault()
+        onEnter?.()
+      }}>
+      {children}
+    </form>
+  )
+}
