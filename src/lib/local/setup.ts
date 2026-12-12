@@ -137,3 +137,21 @@ export async function sendToSeller(seller: Seller | null, subject: string, text:
     return 'copied'
   } catch { return 'shown' }
 }
+
+/**
+ * Finds the licence code in what was pasted: often the seller's whole message, greeting and thanks
+ * included, sometimes with the code cut over two lines. Takes the `HRI1.` code and the pieces that
+ * follow it until the signature is whole (an ECDSA P-256 signature is 86 characters), and nothing after.
+ */
+export function pickCode(text: string): string {
+  const at = text.indexOf('HRI1.')
+  if (at < 0) return text
+  let code = ''
+  for (const token of text.slice(at).split(/\s+/)) {
+    const part = /^[A-Za-z0-9_.-]*/.exec(token)![0]
+    code += part
+    const bits = code.split('.')
+    if (part !== token || (bits.length >= 3 && bits[2].length >= 86)) break
+  }
+  return code.replace(/\.+$/, '')
+}

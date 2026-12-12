@@ -422,8 +422,13 @@ export function PinSignIn({ shop, onSignedIn, invite, inviteBroken, onInviteDone
   const [busy, setBusy] = useState(false)
   const [forgot, setForgot] = useState(false)
   const load = useCallback(() => { shop.people().then(setPeople, () => setPeople([])) }, [shop])
-  useEffect(load, [load])
-  const pick = (p: Person) => { setWho(p); setPin(''); setAnswer(null); setForgot(false) }
+  useEffect(load, [load, shop.version])
+  // A locked or PIN-less person hears why at once, before typing a PIN that cannot work.
+  const pick = (p: Person) => {
+    setWho(p); setPin(''); setForgot(false)
+    setAnswer(p.locked_until && Date.parse(p.locked_until) > Date.now() ? { ok: false, reason: 'locked', until: p.locked_until }
+      : !p.has_pin && p.role !== 'owner' ? { ok: false, reason: 'no_pin' } : null)
+  }
   const enter = useCallback(async () => {
     if (!who || busy || pin.length < 4) return
     setBusy(true)
@@ -550,6 +555,7 @@ function ForgotPin({ shop, owner, onBack, onSignedIn }: { shop: LocalShop; owner
             {seller.phone && <a className="flex items-center gap-1 font-bold text-brand hover:underline" href={`tel:${seller.phone.replace(/\s+/g, '')}`}><Phone className="h-3.5 w-3.5" /><span dir="ltr">{seller.phone}</span></a>}
           </div>
         )}
+        <div className="mt-2"><SendCode shop={shop} /></div>
       </div>
       <form className="mt-4 space-y-3" onSubmit={(e) => void submit(e)}>
         <textarea className="input min-h-[88px] font-mono text-[12.5px]" dir="ltr" spellCheck={false} aria-label={t('local.code_title')} placeholder={t('local.code_title')}

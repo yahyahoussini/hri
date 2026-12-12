@@ -117,7 +117,8 @@ export function RestoreDialog({ file, onClose, onDone }: { file: File; onClose: 
     }, (e) => { if (alive) setProblem(problemText(e)) })
     return () => { alive = false }
   }, [file]) // eslint-disable-line react-hooks/exhaustive-deps
-  const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase()
+  // The shop's name typed as a confirmation: accents, curly apostrophes, doubled spaces and capitals do not count.
+  const same = (a: string, b: string) => sameName(a) === sameName(b)
   const ready = !!label && !!text && same(confirm, label.shop.name) && (!label.sealed || pass !== '')
   const other = !!label && !!shop.org && label.shop.org_id !== shop.org && shop.hasData
   const go = async () => {
@@ -257,4 +258,9 @@ function SafetyCopies({ shop }: { shop: LocalShop }) {
       </div>
     </Card>
   )
+}
+
+/** A shop's name as typed by hand: no accents or Arabic vowel marks, plain apostrophes, single spaces, small letters. */
+export function sameName(x: string): string {
+  return x.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim().toLocaleLowerCase()
 }

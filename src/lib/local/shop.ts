@@ -23,7 +23,7 @@ import { callFn, isReadOnlyRefusal } from '../pgrpc'
 import type { Role } from '../types'
 import { closeDb, EngineError, flushDb, openEngine, wipeStorage, type SqlFile } from './engine'
 import { blobBytes, folderPermission, pruneFolder, writeToFolder, type FolderHandle } from './files'
-import { cleanSeller, hasContact, type Invite } from './setup'
+import { cleanSeller, hasContact, pickCode, type Invite } from './setup'
 import { memoryVault, openVault, recall, remember, type Vault } from './vault'
 
 export const APP_VERSION = '1.0.0'
@@ -267,7 +267,8 @@ export class LocalShop implements Driver {
 
   // ───────── Licence ─────────
   /** Reads a code and says whether this shop, on this computer, today, may use it. Changes nothing. */
-  readCode(code: string): Promise<CodeResult> {
+  readCode(text: string): Promise<CodeResult> {
+    const code = pickCode(text)
     return checkCode(code, { keys: this.keys, device: this.device, inUse: this.licenceInUse, now: new Date(this.now()) })
   }
 
@@ -275,7 +276,8 @@ export class LocalShop implements Driver {
    * Saves a good code: the shop's dates, parts and number of tills follow at once.
    * With `ownerPin` and nobody signed in, it also gives the owner that new PIN (the way back in for an owner who forgot theirs).
    */
-  async applyCode(code: string, ownerPin?: string): Promise<CodeResult> {
+  async applyCode(text: string, ownerPin?: string): Promise<CodeResult> {
+    const code = pickCode(text)
     if (!this.org) throw new HriError('no_shop')
     const r = await this.readCode(code)
     if (!r.ok) return r
