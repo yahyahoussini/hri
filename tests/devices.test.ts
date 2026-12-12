@@ -140,7 +140,7 @@ describe('the choices kept on this computer', () => {
     expect([...store.data.keys()].every((k) => k.startsWith('hri.device.'))).toBe(true)
     expect(store.data.get('hri.device.printer')).toBe('usb')
     expect(store.data.get('hri.device.auto_print')).toBe('1')
-    expect(loadPrefs()).toEqual({ printer: 'usb', paper: 58, copies: 2, autoPrint: true, drawer: true, drawerPin: 1, baud: 19200, usbVendor: 0x04b8, usbProduct: 0x0e15, cardRefRequired: true })
+    expect(loadPrefs()).toEqual({ printer: 'usb', paper: 58, copies: 2, autoPrint: true, drawer: true, drawerPin: 1, baud: 19200, usbVendor: 0x04b8, usbProduct: 0x0e15, cardRefRequired: true, profile: null, encoding: 'cp850', cutMode: 'partial' })
     savePrefs({ usbVendor: null, autoPrint: false })
     expect(store.data.has('hri.device.usb_vendor')).toBe(false)
     expect(loadPrefs()).toMatchObject({ usbVendor: null, autoPrint: false, paper: 58 })
@@ -237,8 +237,10 @@ describe('a device that is not there', () => {
     expect(await fault(printTicket({ lines: [], payments: [] }, words, { ...DEFAULT_PREFS, printer: 'usb' }))).toBe('no_usb')
     expect(await fault(printTestPage('Hri', words, { ...DEFAULT_PREFS, printer: 'serial' }))).toBe('no_serial')
     // Here (no browser) there is no canvas: drawing a ticket fails softly, before anything is sent.
+    // A French ticket needs no drawing (it goes as the printer's own text): it only lacks a chosen printer.
     vi.stubGlobal('navigator', { usb: {}, serial: {} })
-    expect(await fault(printTicket({ lines: [], payments: [] }, words, { ...DEFAULT_PREFS, printer: 'usb' }))).toBe('no_canvas')
+    expect(await fault(printTicket({ lines: [], payments: [] }, words, { ...DEFAULT_PREFS, printer: 'usb' }))).toBe('not_chosen')
+    expect(await fault(printTicket({ lines: [], payments: [] }, { ...words, lang: 'ar', dir: 'rtl' }, { ...DEFAULT_PREFS, printer: 'usb' }))).toBe('no_canvas')
     expect(await fault(printTestPage('Hri', words, { ...DEFAULT_PREFS, printer: 'serial' }))).toBe('no_canvas')
     // The system's dialog is the browser's own print().
     const print = vi.fn()

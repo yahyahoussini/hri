@@ -34,7 +34,7 @@ const SPACE = /[\u00a0\u2000-\u200a\u202f\u205f\u3000]/
 const INVISIBLE = /[\u200b-\u200f\u061c\u2028-\u202e\u2066-\u2069\ufeff]/
 
 /** The bytes of `text` in the printer's table. Never throws: what cannot be printed becomes "?". */
-export function encodeText(text: string, enc: Encoding): number[] {
+export function encodeText(text: string | null | undefined, enc: Encoding): number[] {
   const table = TABLES[enc]
   const out: number[] = []
   const put = (ch: string): void => {
@@ -50,7 +50,7 @@ export function encodeText(text: string, enc: Encoding): number[] {
     if (bare !== ch && bare.length === 1) { put(bare); return }
     out.push(0x3f)
   }
-  for (const ch of text) put(ch)
+  for (const ch of String(text ?? '')) put(ch)
   return out
 }
 
