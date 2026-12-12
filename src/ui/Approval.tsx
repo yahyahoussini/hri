@@ -1,12 +1,17 @@
 // "Accord d'un responsable": when the back end answers approval_required, a
 // manager types their PIN on the cashier's screen and the action is tried again
-// with the one-time approval the back end hands out.
+// with the one-time approval the back end hands out. The refusal names the step
+// ("for": the act, its ticket or till, the sum): the window shows it to the manager
+// in words and the approval is asked for that step only, so it is good for nothing else.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { KeyRound, ShieldCheck } from 'lucide-react'
 import { HriError, rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import { Badge, Button, Modal, Note, NumPad, Spinner, cx } from './kit'
+
+/** The step an approval is for, as the back end names it. */
+interface Step { act?: string; target?: string; amount?: number; credit?: number; discount_pct?: number; customer?: string }
 
 type Run = <R>(call: (approvalId?: string) => Promise<R>) => Promise<R>
 const ApprovalCtx = createContext<Run | null>(null)
@@ -48,6 +53,7 @@ function ApprovalModal({ detail, onApproved, onCancel }: { detail: any; onApprov
   const { t, money } = useI18n()
   const { org, demoUsers } = useSession()
   const perms: string[] = detail?.permissions ?? []
+  const step: Step | undefined = detail?.for ?? undefined
   const [approvers, setApprovers] = useState<Array<{ user_id: string; full_name: string; role: string }> | null>(null)
   const [who, setWho] = useState<string | null>(null)
   const [pin, setPin] = useState('')
@@ -67,7 +73,7 @@ function ApprovalModal({ detail, onApproved, onCancel }: { detail: any; onApprov
     setBusy(true)
     setProblem(null)
     try {
-      const res = await rpc('request_approval', { p_org: org, p_approver: who, p_pin: code, p_permissions: perms })
+      const res = await rpc('request_approval', { p_org: org, p_approver: who, p_pin: code, p_permissions: perms, p_for: step ?? null })
       if (res.ok) return onApproved(res.approval_id)
       setPin('')
       setProblem(res.reason === 'wrong_pin' ? t('approval.wrong_pin', { n: res.attempts_left }) : t(`approval.${res.reason}`))
@@ -94,6 +100,17 @@ function ApprovalModal({ detail, onApproved, onCancel }: { detail: any; onApprov
       <div className="space-y-4">
         <div className="rounded-btn border border-line bg-panel/60 p-3">
           <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-mute">{t('approval.needed_for')}</div>
+          {step?.act && (
+            <div className="mb-2 text-[15px] font-bold text-ink" data-testid="approval-step">
+              {actLabel(step.act, t)}
+              {step.target && <span className="num" dir="ltr"> · {step.target}</span>}
+              {step.amount !== undefined && <span> · {t('common.amount')} <span className="num" dir="ltr">{money(step.amount)}</span></span>}
+              {step.credit !== undefined && <span> · {t('ticket.on_credit')} <span className="num" dir="ltr">{money(step.credit)}</span></span>}
+              {step.discount_pct !== undefined && <span> · {t('ticket.discount')} <span className="num" dir="ltr">{step.discount_pct} %</span></span>}
+              {step.customer && <span> · {t('ticket.customer')} {step.customer}</span>}
+              {detail?.requested_by && <span className="block text-[13px] font-normal text-body"><span className="text-mute">{t('ticket.cashier')}</span> {detail.requested_by}</span>}
+            </div>
+          )}
           <div className="flex flex-wrap gap-1.5">{perms.map((p) => <Badge key={p} tone="brand">{t(`perm.${p}`)}</Badge>)}</div>
           {detail?.customer && detail?.credit_limit !== undefined && (
             <div className="mt-2 text-[13px] text-body">{t('approval.ctx_credit', { customer: detail.customer, limit: money(detail.credit_limit), balance: money(detail.balance ?? 0) })}</div>
@@ -131,4 +148,17 @@ function ApprovalModal({ detail, onApproved, onCancel }: { detail: any; onApprov
       </div>
     </Modal>
   )
+}
+
+/** The act an approval is for, in words (the name of the step on the screens). */
+function actLabel(act: string, t: (key: string) => string): string {
+  switch (act) {
+    case 'open_drawer': return t('till.open_drawer')
+    case 'cash_out': return t('till.cash_out')
+    case 'cash_in': return t('till.cash_in')
+    case 'void_sale': return t('tickets.void')
+    case 'create_sale_return': return t('tickets.return')
+    case 'create_sale': return t('move.sale')
+    default: return act
+  }
 }

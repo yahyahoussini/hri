@@ -49,20 +49,27 @@ describe('how a PIN is kept', () => {
     for (const x of answers) expect(JSON.stringify(x)).not.toMatch(/pin_hash|pin_salt|[0-9a-f]{64}/)
   })
 
-  // FAULT (medium): hri.pin_hash is one round of SHA-256 over salt:PIN, and a PIN is 4 to 6 digits.
-  // Whoever gets a copy of the database (an unsealed backup file, the shop's computer) finds every
-  // PIN, the owner's included, in well under a second. A slow hash (pgcrypto crypt() with bf, or
-  // PBKDF2 in the program) raises the cost; keeping PINs out of unsealed backups removes the copy.
-  it.fails('cannot be recovered from a copy of the database in a second', async () => {
+  // Was a fault (medium): hri.pin_hash was one round of SHA-256 over salt:PIN, and a PIN is 4 to 6 digits,
+  // so a copy of the database gave every PIN in well under a second. Now the salt carries a mark
+  // v2$<rounds>$ and the hash is that many more rounds of SHA-256: the attacker below knows the method
+  // and still pays the rounds for every guess.
+  it('cannot be recovered from a copy of the database in a second', async () => {
     const [row] = await sql<{ pin_hash: string; pin_salt: string }>(db, 'select pin_hash, pin_salt from hri.memberships where org_id = $1 and user_id = $2', [s.org, s.ownerId])
-    const started = Date.now()
-    let found: string | null = null
-    for (let n = 0; n < 10_000 && !found; n++) {
-      const pin = String(n).padStart(4, '0')
-      if (createHash('sha256').update(`${row.pin_salt}:${pin}`).digest('hex') === row.pin_hash) found = pin
+    const mark = /^v2\$(\d+)\$(.+)$/.exec(row.pin_salt)
+    expect(mark).not.toBeNull()
+    const rounds = Number(mark![1])
+    expect(rounds).toBeGreaterThanOrEqual(100_000)
+    const guess = (pin: string) => {
+      let h = createHash('sha256').update(`${mark![2]}:${pin}`).digest()
+      for (let i = 0; i < rounds; i++) h = createHash('sha256').update(h).digest()
+      return h.toString('hex')
     }
-    expect(found === '1111' && Date.now() - started < 1000).toBe(false)
-  })
+    expect(guess('1111')).toBe(row.pin_hash)            // the method is the real one
+    const started = Date.now()
+    for (const pin of ['0000', '0001', '0002']) expect(guess(pin)).not.toBe(row.pin_hash)
+    const perGuess = (Date.now() - started) / 3
+    expect(perGuess * 10_000).toBeGreaterThan(1000)      // every 4-digit PIN: far more than a second
+  }, 30_000)
 })
 
 describe('the lock-out', () => {
@@ -130,15 +137,20 @@ describe('an approval', () => {
     expect((await approve(s.caissier, ['sales.void'], '2222', s.caissierId)).reason).toBe('approver_not_allowed')
   })
 
-  // FAULT (medium): an approval names rights only, not the step, the amount or the ticket it was
-  // given for. A manager who types their PIN to let the caissier open the drawer has, for the next
-  // five minutes, also let them take any sum out of it (cash_in_out needs the same right).
-  // Fix: store the step and its key figures with the approval (request_approval gets p_for, e.g.
-  // {act:'drawer'} or {act:'cash_out', amount:50}) and have hri.authorize compare them.
-  it.fails('given to open the drawer, cannot be spent on taking 5 000 DH out of it', async () => {
-    const a = await approve(s.caissier, ['cash.manage'])
+  // Was a fault (medium): an approval named rights only, so a PIN typed to open the drawer also let the
+  // caissier take any sum out of it. Now the refusal names the step ("for"), the till sends it back
+  // with the PIN, and the step that uses the approval checks it.
+  it('given to open the drawer, cannot be spent on taking 5 000 DH out of it', async () => {
+    const asked = await refused(s.caissier('open_drawer', { p_org: s.org, p_register: s.register }), 'approval_required')
+    expect(asked.detail.for).toMatchObject({ act: 'open_drawer' })
+    const a = await s.caissier('request_approval', { p_org: s.org, p_approver: s.gerantId, p_pin: '2222', p_permissions: ['cash.manage'], p_for: asked.detail.for })
     // the manager believes this is for the drawer; the caissier uses it for a cash withdrawal instead
     await refused(s.caissier('cash_in_out', { p_org: s.org, p_session: await session(), p_kind: 'cash_out', p_amount: 5000, p_note: 'retrait', p_approval_id: a.approval_id }), 'approval_invalid')
+    // An approval asked without saying what for never covers a sum either.
+    const blind = await approve(s.caissier, ['cash.manage'])
+    await refused(s.caissier('cash_in_out', { p_org: s.org, p_session: await session(), p_kind: 'cash_out', p_amount: 5000, p_note: 'retrait', p_approval_id: blind.approval_id }), 'approval_invalid')
+    // It still opens the drawer, once.
+    expect(await s.caissier('open_drawer', { p_org: s.org, p_register: s.register, p_approval_id: a.approval_id })).toMatchObject({ ok: true })
   })
 })
 
