@@ -200,7 +200,7 @@ describe('the reports, as the owner', () => {
     const first = waiting[0]
     const box = render(<I18nProvider><ToastProvider><SessionContext.Provider value={session}><ReportsWatcher /></SessionContext.Provider></ToastProvider></I18nProvider>)
     const bar = () => within(box.container)
-    await bar().findByText(tx(`watch.ready.${first.kind}`), undefined, { timeout: 30_000 })
+    await bar().findByText(first.kind === 'day' ? new RegExp(`^(${tx('watch.ready.day')}|${tx('watch.ready_yesterday')})$`) : tx(`watch.ready.${first.kind}`), undefined, { timeout: 30_000 })
     fireEvent.click(bar().getByText(tx('watch.see')))
     expect(went).toEqual(['reports'])
     const wa = bar().getByText(tx('rep.send_wa')).closest('a')!

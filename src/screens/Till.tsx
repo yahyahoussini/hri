@@ -514,7 +514,7 @@ function Selling() {
                     <button type="button" data-tile="" className="flex-1 text-start" onClick={(e) => { add(p); e.currentTarget.blur() }}>
                       <div className="line-clamp-2 min-h-[38px] text-[14px] font-bold leading-snug text-ink">{nm(p)}</div>
                       <div className="num mt-1.5 text-[18px] font-extrabold tracking-tight text-brand">{money(p.prices[level], false)}
-                        <span className="ms-1 text-[11px] font-bold text-mute">{lang === 'ar' ? 'درهم' : 'DH'}{p.sold_by_weight ? ` / ${t('unit.kg')}` : ''}</span>
+                        {' '}<span className="ms-1 text-[11px] font-bold text-mute">{lang === 'ar' ? 'درهم' : 'DH'}{p.sold_by_weight ? ` / ${t('unit.kg')}` : ''}</span>
                       </div>
                     </button>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">

@@ -41,7 +41,7 @@ describe('counts in the texts of buying and money', () => {
   })
 
   it('give the till days’ and customers’ counts their singular', () => {
-    expect(all('cheques.in_drawer_sub', 1)).toEqual(['1 chèque à remettre', 'شيك واحد للإيداع', '1 cheque to deposit'])
+    expect(all('cheques.in_drawer_sub', 1)).toEqual(['1 chèque ou effet à remettre', 'ورقة واحدة للإيداع', '1 cheque or bill to deposit'])
     expect(all('customers.of_n', 1)[0]).toBe('sur 1 client')
   })
 
