@@ -90,8 +90,10 @@ begin
 end $$;
 
 drop trigger if exists cash_sessions_licence on hri.cash_sessions;
-create trigger cash_sessions_licence before insert on hri.cash_sessions
-  for each row execute function hri.cash_session_licence();
+do $$
+begin
+  execute 'create trigger cash_sessions_licence before insert on hri.cash_sessions for each row execute function hri.cash_session_licence()';
+end $$;
 
 -- For the bar on every screen: until when the open till day may still be worked ({"until": null} when not).
 create or replace function public.licence_overtime(p_org uuid) returns jsonb
