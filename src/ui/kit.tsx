@@ -188,7 +188,7 @@ export function NumPad({ onKey, dot }: { onKey: (k: string) => void; dot?: boole
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', dot ? '.' : '', '0', '⌫']
   return (
     <div className="grid grid-cols-3 gap-2" dir="ltr">
-      {keys.map((k, i) => k === '' ? <span key={i} /> : (
+      {keys.map((k) => k === '' ? <span key="blank" /> : (
         <button key={k} type="button" onClick={() => onKey(k)}
           className="num rounded-btn border border-line bg-white py-3 text-[20px] font-bold text-ink transition hover:border-brand hover:bg-brand-tint active:translate-y-px">
           {k}

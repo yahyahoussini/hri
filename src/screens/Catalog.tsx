@@ -65,7 +65,7 @@ export function ProductsTab() {
 interface PackRow { id?: string; label: string; units: string; price_detail: string; price_demi_gros: string; price_gros: string; barcode: string }
 
 export function ProductForm({ product, onClose, onSaved }: { product: any; onClose: () => void; onSaved: () => void }) {
-  const { t } = useI18n()
+  const { t, nm } = useI18n()
   const s = useSession()
   const { busy, run } = useAction()
   const isNew = !product.id
@@ -107,7 +107,7 @@ export function ProductForm({ product, onClose, onSaved }: { product: any; onClo
           <Field label={t('catalog.family')}>
             <select className="input" value={f.family_id} onChange={set('family_id')}>
               <option value="">—</option>
-              {((families.data ?? []) as any[]).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              {((families.data ?? []) as any[]).map((x) => <option key={x.id} value={x.id}>{nm(x)}</option>)}
             </select>
           </Field>
           <Field label={t('catalog.unit')}>

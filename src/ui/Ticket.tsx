@@ -4,7 +4,8 @@ import { useI18n } from '../lib/i18n'
 import { Badge, cx } from './kit'
 
 export function TicketView({ sale }: { sale: any }) {
-  const { t, money, qty, date } = useI18n()
+  const { t, money, qty, date, lang } = useI18n()
+  const colon = lang === 'fr' ? ' : ' : ': '   // French puts a space before the colon
   const voided = sale.status === 'voided'
   return (
     <div className="print-area mx-auto w-full max-w-[360px] rounded-btn border border-dashed border-ink/30 bg-white p-4 text-[13px] text-ink">
@@ -19,10 +20,10 @@ export function TicketView({ sale }: { sale: any }) {
         <span className="num text-body">{date(sale.created_at, true)}</span>
       </div>
       <div className="flex items-center justify-between text-body">
-        <span>{t('ticket.cashier')} : {sale.cashier_name ?? '—'}</span>
+        <span>{t('ticket.cashier')}{colon}{sale.cashier_name ?? '—'}</span>
         <span>{t(`level.${sale.price_level}`)}</span>
       </div>
-      {sale.customer && <div className="mt-1 font-bold">{t('ticket.customer')} : {sale.customer.name}</div>}
+      {sale.customer && <div className="mt-1 font-bold">{t('ticket.customer')}{colon}{sale.customer.name}</div>}
       {voided && <div className="mt-2 text-center"><Badge tone="bad">{t('ticket.voided')}{sale.void_reason ? ` · ${sale.void_reason}` : ''}</Badge></div>}
       <div className="my-3 border-t border-dashed border-ink/30" />
       <table className="w-full">

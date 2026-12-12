@@ -4,7 +4,7 @@
 // Only two things are done directly as the database owner: creating the demo
 // sign-ins, and moving past days' activity back in time.
 import type { PGlite } from '@electric-sql/pglite'
-import { HriError } from './api'
+import { HriError, newId } from './api'
 import { callAs } from './pgrpc'
 
 export type Role = 'owner' | 'gerant' | 'caissier'
@@ -114,7 +114,7 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
   // ── A supplier and a delivery to the depot ──
   const supplier = (await gerant('upsert_supplier', { p_org: org, p_supplier: { name: 'Grossiste Central Derb Omar', phone: '0522 44 55 66', city: 'Casablanca' } })).id
   await gerant('upsert_supplier', { p_org: org, p_supplier: { name: 'Distribution Atlas', phone: '0523 31 20 10', city: 'Mohammedia' } })
-  await gerant('receive_purchase', { p_org: org, p_purchase: { client_uuid: crypto.randomUUID(), supplier_id: supplier, warehouse_id: depot, ref_no: 'BL-2041',
+  await gerant('receive_purchase', { p_org: org, p_purchase: { client_uuid: newId(), supplier_id: supplier, warehouse_id: depot, ref_no: 'BL-2041',
     lines: [{ product_id: products[0].id, qty: 240, unit_cost: 12.2 }, { product_id: products[2].id, qty: 120, unit_cost: 16.8 },
             { product_id: products[4].id, qty: 100, unit_cost: 12.5 }, { product_id: products[9].id, qty: 360, unit_cost: 4.3 }], paid: 3000 } })
 
@@ -163,10 +163,10 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
     } else {
       payments.push({ method: 'cash', amount: Math.ceil(total / 10) * 10 })   // a round note, change given back
     }
-    await sell(who, { client_uuid: crypto.randomUUID(), register_id: till, customer_id: c?.id ?? null, lines, payments })
+    await sell(who, { client_uuid: newId(), register_id: till, customer_id: c?.id ?? null, lines, payments })
   }
   const collect = async (who: Call, key: string, amount: number, method = 'cash', cheque?: Record<string, unknown>) => {
-    await who('record_customer_payment', { p_org: org, p_payment: { client_uuid: crypto.randomUUID(), customer_id: cust[key].id, amount, method, register_id: till, cheque } })
+    await who('record_customer_payment', { p_org: org, p_payment: { client_uuid: newId(), customer_id: cust[key].id, amount, method, register_id: till, cheque } })
     cust[key].owes -= amount
   }
   const dateIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
@@ -204,10 +204,10 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
   for (let n = 0; n < 6; n++) await randomSale(youssef)
   await collect(youssef, 'amal', 400)
   // Si Brahim is already close to his limit: this ticket goes over it, so Salma approved it with her PIN.
-  await sell(youssef, { client_uuid: crypto.randomUUID(), register_id: till, customer_id: cust.brahim.id,
+  await sell(youssef, { client_uuid: newId(), register_id: till, customer_id: cust.brahim.id,
     lines: [{ product_id: products[0].id, qty: 24 }, { product_id: products[4].id, qty: 20 }, { product_id: products[3].id, qty: 4 }], payments: [] })
   // A cheque taken at the till, to cash in five days.
-  await sell(youssef, { client_uuid: crypto.randomUUID(), register_id: till, customer_id: cust.atlas.id,
+  await sell(youssef, { client_uuid: newId(), register_id: till, customer_id: cust.atlas.id,
     lines: [{ product_id: products[8].id, qty: 24 }, { product_id: products[9].id, qty: 30 }],
     payments: [{ method: 'cheque', amount: 24 * 7.2 + 30 * 5.5, cheque: { bank: 'Attijariwafa bank', number: '7733021', due_date: dateIn(5) } }] })
 
