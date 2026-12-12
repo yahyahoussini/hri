@@ -5,7 +5,7 @@
 // window (tiles and ticket lines scroll inside their own areas, never the page).
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
-  check, closeDialogs, dialogs, enterAs, fireEvent, mountApp, open, screen, settle, tap, topDialog, tx, typeInto,
+  check, closeDialogs, setTestLang, dialogs, enterAs, fireEvent, mountApp, open, screen, settle, tap, topDialog, tx, typeInto,
   watchPage, within,
 } from './ui_helpers'
 
@@ -124,5 +124,21 @@ describe('the till on a phone', () => {
     expect(grid.className).toContain('lg:pb-0')
     emptyTicket()
     await settle()
+  })
+})
+
+describe('the keyboard hint in Arabic and English', () => {
+  it('names the keys in the language of the screen', () => {
+    for (const l of ['ar', 'en'] as const) {
+      setTestLang(l)
+      for (const k of ['till.keys_hint', 'till.qty_typed']) expect(tx(k), `${l} ${k}`).not.toMatch(/Entrée|Suppr/)
+    }
+    setTestLang('ar')
+    expect(tx('till.keys_hint')).toContain('مفتاح الإدخال')
+    expect(tx('till.keys_hint')).toContain('مفتاح الحذف')
+    setTestLang('en')
+    expect(tx('till.keys_hint')).toContain('Enter')
+    expect(tx('till.keys_hint')).toContain('Del')
+    setTestLang('fr')
   })
 })
