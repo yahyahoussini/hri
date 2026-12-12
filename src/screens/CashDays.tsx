@@ -7,7 +7,7 @@ import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import { Badge, Button, Card, Empty, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, cx, useAction, useLoad } from '../ui/kit'
 import { ExpenseForm } from './charges/ExpenseForm'
-import { PrintCopy } from './charges/shared'
+import { PrintCopy, localToday } from './charges/shared'
 import { ZReport } from './Till'
 
 type Tab = 'days' | 'cheques'
@@ -118,7 +118,7 @@ function Cheques() {
   const [bounce, setBounce] = useState<any | null>(null)
   const all: any[] = list.data ?? []
   const rows = filter === 'open' ? all.filter((c) => c.status === 'holding' || c.status === 'deposited') : all
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localToday()   // the shop's own day, not the UTC one
   const holding = all.filter((c) => c.status === 'holding')
   const set = (c: any, status: string, okText: string) => run(async () => {
     await rpc('set_cheque_status', { p_org: s.org, p_cheque: c.id, p_status: status })

@@ -30,7 +30,7 @@ export function takeDraft(): Draft | null {
 }
 
 export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: any[]; draft: Draft | null; onClose: () => void; onDone: () => void }) {
-  const { t, money, nm, qty } = useI18n()
+  const { t, money, nm, qty, date } = useI18n()
   const s = useSession()
   const { busy, run } = useAction()
   const prods = useLoad(() => rpc('purchase_products', { p_org: s.org }), [s.org])
@@ -182,7 +182,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
             </Field>
             {d.term === 'date'
               ? <Field label={t('purchases.due_date')}><input className="input" type="date" dir="ltr" min={d.docDate} value={d.dueDate} onChange={(e) => set({ dueDate: e.target.value })} /></Field>
-              : <Field label={t('purchases.due_date')}><div className="input num bg-panel" dir="ltr">{due || '—'}</div></Field>}
+              : <Field label={t('purchases.due_date')}><div className="input num bg-panel">{due ? date(due) : '—'}</div></Field>}
             <Field label={t('purchases.into')}>
               <select className="input" value={d.wh} onChange={(e) => set({ wh: e.target.value })}>{s.m.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
             </Field>

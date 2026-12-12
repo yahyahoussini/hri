@@ -9,7 +9,7 @@ import type { Level } from '../lib/types'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, Toggle, cx, useAction, useLoad } from '../ui/kit'
 
 export default function Customers() {
-  const { t, money, date } = useI18n()
+  const { t, money, date, lang } = useI18n()
   const s = useSession()
   const [q, setQ] = useState('')
   const [debtors, setDebtors] = useState(false)
@@ -47,15 +47,17 @@ export default function Customers() {
               </tr></thead>
               <tbody>
                 {rows.map((c) => {
-                  const pct = c.credit_limit > 0 ? Math.min(100, Math.round((c.balance / c.credit_limit) * 100)) : c.balance > 0 ? 100 : 0
+                  // The true share of the limit used (117 % when over it); the bar itself stops full.
+                  const pct = c.credit_limit > 0 ? Math.max(0, Math.round((c.balance / c.credit_limit) * 100)) : c.balance > 0 ? 100 : 0
+                  const over = c.over_limit || pct > 100
                   return (
                     <tr key={c.id} className="row cursor-pointer hover:bg-brand-tint/40" onClick={() => setOpen(c.id)}>
                       <td className="td"><div className="font-bold">{c.name}</div><div className="num text-[12px] text-body" dir="ltr">{c.phone}</div></td>
                       <td className="td"><Badge tone="brand">{t(`level.${c.price_level}`)}</Badge></td>
                       <td className={cx('td num text-end text-[15px] font-extrabold', c.balance > 0 ? 'text-ink' : 'text-mute')}>{money(c.balance)}</td>
                       <td className="td">
-                        <div className="h-2 overflow-hidden rounded-full bg-panel"><div className={cx('h-full rounded-full', c.over_limit ? 'bg-bad' : pct >= 80 ? 'bg-warn' : 'bg-brand')} style={{ width: `${pct}%` }} /></div>
-                        <div className="num mt-1 flex justify-between text-[11.5px] text-body"><span>{pct}%</span><span>{money(c.credit_limit)}</span></div>
+                        <div className="h-2 overflow-hidden rounded-full bg-panel" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={t('customers.limit')}><div className={cx('h-full rounded-full', over ? 'bg-bad' : pct >= 80 ? 'bg-warn' : 'bg-brand')} style={{ width: `${Math.min(100, pct)}%` }} /></div>
+                        <div className="num mt-1 flex justify-between text-[11.5px] text-body"><span className={cx(over && 'font-extrabold text-bad')}>{lang === 'en' ? `${pct}%` : `${pct}\u00A0%`}</span><span>{money(c.credit_limit)}</span></div>
                       </td>
                       <td className="td num text-body">{c.oldest_due_at ? date(c.oldest_due_at) : '—'}</td>
                       <td className="td text-end">{c.over_limit && <Badge tone="bad">{t('customers.over_limit')}</Badge>}</td>

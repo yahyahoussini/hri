@@ -38,7 +38,7 @@ export function ChequesTab({ version, onChanged }: { version: number; onChanged:
           <Field label={t('purchases.state')} className="min-w-[200px]">
             <select className="input" value={status} onChange={(e) => setStatus(e.target.value as '' | Status)}>
               <option value="">{t('common.all')}</option>
-              {(['holding', 'cleared', 'bounced', 'cancelled'] as Status[]).map((x) => <option key={x} value={x}>{t(`cheques.status_${x}`)}</option>)}
+              {(['holding', 'cleared', 'bounced', 'cancelled'] as Status[]).map((x) => <option key={x} value={x}>{t(`purchases.cheque_status_${x}`)}</option>)}
             </select>
           </Field>
           <p className="pb-2.5 text-[13px] text-body">{t('purchases.cheques_hint')}</p>
@@ -59,7 +59,7 @@ export function ChequesTab({ version, onChanged }: { version: number; onChanged:
                     <td className="td font-semibold">{c.supplier_name ?? '—'}</td>
                     <td className="td"><Badge>{t(`purchases.kind_${c.kind}`)}</Badge> <span className="num" dir="ltr">{c.number}</span>{c.bank && <div className="text-[12px] text-body">{c.bank}</div>}</td>
                     <td className="td num text-end text-[15px] font-extrabold">{money(c.amount, false)}</td>
-                    <td className="td"><Badge tone={TONE[c.status as Status] ?? 'neutral'}>{t(`cheques.status_${c.status}`)}</Badge></td>
+                    <td className="td"><Badge tone={TONE[c.status as Status] ?? 'neutral'}>{t(`purchases.cheque_status_${c.status}`)}</Badge></td>
                     <td className="td">
                       {c.status === 'holding' && (
                         <div className="flex flex-wrap justify-end gap-1.5">
