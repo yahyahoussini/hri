@@ -192,20 +192,37 @@ describe('the figures of a period', () => {
     await refused(s.caissier('period_report_range', { p_org: s.org, p_from: D, p_to: D }), 'forbidden')
     const g = await s.gerant('period_report', { p_org: s.org, p_kind: 'day', p_day: D })
     expect(g.can_see_profit).toBe(false)
-    expect(g.headline).toMatchObject({ sales_total: 130, charges: 125, purchases: 60 })
+    // The gérant sees the charges without the 100 DH of salary, and is told so.
+    expect(g.headline).toMatchObject({ sales_total: 130, charges: 25, purchases: 60 })
+    expect(g.without_salaries).toBe(true)
+    expect(g.can_see_salaries).toBe(false)
     for (const part of [g.headline, g.previous]) {
-      for (const k of ['cost', 'margin', 'margin_pct', 'result']) expect(part).not.toHaveProperty(k)
+      for (const k of ['cost', 'margin', 'margin_pct', 'result', 'salaries']) expect(part).not.toHaveProperty(k)
     }
+    expect(g.charges).toEqual({ total: 25, other: 25, by_category: [{ category: 'transport', amount: 25, count: 1 }] })
     expect(JSON.stringify(g)).not.toContain('margin')
-    expect(g.stock.value).toBe(1583)                                           // the gérant sees cost prices, so the stock value too
-    // Without the right to see cost prices, the stock value goes as well.
-    await s.owner('set_role_permission', { p_org: s.org, p_role: 'gerant', p_permission: 'cost.view', p_allowed: false })
-    expect((await s.gerant('period_report', { p_org: s.org, p_kind: 'day', p_day: D })).stock).toEqual({})
-    await s.owner('set_role_permission', { p_org: s.org, p_role: 'gerant', p_permission: 'cost.view', p_allowed: true })
-    // Once the owner hands over the right, the gérant sees it all.
+    for (const w of ['"salaries"', '"salary"']) expect(JSON.stringify(g)).not.toContain(w)
+    // The stock's value goes with the profit, as the margin does, though the gérant sees cost prices.
+    expect(g.stock).toEqual({})
+    const o = await s.owner('period_report', { p_org: s.org, p_kind: 'day', p_day: D })
+    expect(o.stock.value).toBe(1583)
+    expect(o.headline).toMatchObject({ charges: 125, salaries: 100, margin: 22, result: -103 })
+    expect(o.charges).toMatchObject({ total: 125, salaries: 100, other: 25 })
+    expect(o).not.toHaveProperty('without_salaries')
+    expect((await s.gerant('period_report_range', { p_org: s.org, p_from: D, p_to: D })).headline).toMatchObject({ charges: 25 })
+    // Once the owner hands over the right, the gérant sees the profit and the stock; salaries still need staff.manage.
     await s.owner('set_role_permission', { p_org: s.org, p_role: 'gerant', p_permission: 'reports.profit', p_allowed: true })
-    expect((await s.gerant('period_report', { p_org: s.org, p_kind: 'day', p_day: D })).headline).toMatchObject({ margin: 22, result: -103 })
+    const g2 = await s.gerant('period_report', { p_org: s.org, p_kind: 'day', p_day: D })
+    expect(g2.headline).toMatchObject({ margin: 22, charges: 25 })
+    expect(g2.headline).not.toHaveProperty('result')                            // margin − charges would give the salaries away
+    expect(g2.stock.value).toBe(1583)
+    await s.owner('set_role_permission', { p_org: s.org, p_role: 'gerant', p_permission: 'staff.manage', p_allowed: true })
+    expect((await s.gerant('period_report', { p_org: s.org, p_kind: 'day', p_day: D })).headline).toMatchObject({ margin: 22, result: -103, salaries: 100 })
+    await s.owner('set_role_permission', { p_org: s.org, p_role: 'gerant', p_permission: 'staff.manage', p_allowed: false })
     await s.owner('set_role_permission', { p_org: s.org, p_role: 'gerant', p_permission: 'reports.profit', p_allowed: false })
+    // The dashboard follows the same rule for the stock's value.
+    expect((await s.gerant('dashboard_summary', { p_org: s.org })).stock.value).toBeNull()
+    expect((await s.owner('dashboard_summary', { p_org: s.org })).stock.value).toBeGreaterThan(0)
   })
 
   it('gives the dashboard the same profit as the day report, damaged returns included', async () => {
@@ -276,7 +293,7 @@ describe('the reports kept', () => {
     }
     expect(first.archived.find((r: any) => r.kind === 'day' && r.period_start === last).queued).toBe(2)
     expect(first.archived.find((r: any) => r.kind === 'day' && r.period_start === D).queued).toBe(0)
-    expect(first.pending).toBe(first.archived.reduce((a: number, r: any) => a + r.queued, 0))
+    expect(first.pending).toBe(first.archived.filter((r: any) => r.queued > 0).length)   // reports waiting, not lines
 
     const again = await s.owner('close_due_reports', { p_org: s.org })
     expect(again.archived).toEqual([])
@@ -305,9 +322,15 @@ describe('the reports kept', () => {
     const mine = await s.owner('get_report', { p_org: s.org, p_id: id })
     expect(mine).toMatchObject({ kind: 'day', period_start: D, period_end: D, final: true, can_see_profit: true })
     expect(mine.figures.headline).toMatchObject({ sales_total: 130, margin: 22 })
+    expect(mine.figures.headline).toMatchObject({ charges: 125, salaries: 100 })
+    expect(mine.figures.stock.value).toBe(1583)
+    // Kept by the owner, read by the gérant: no margin, no stock value, no salaries.
     const theirs = await s.gerant('get_report', { p_org: s.org, p_id: id })
     expect(theirs.figures.headline.sales_total).toBe(130)
+    expect(theirs.figures.headline.charges).toBe(25)
+    expect(theirs.figures.stock).toEqual({})
     expect(JSON.stringify(theirs)).not.toContain('margin')
+    for (const w of ['"salaries"', '"salary"']) expect(JSON.stringify(theirs)).not.toContain(w)
     await refused(s.owner('get_report', { p_org: s.org, p_id: uuid() }), 'report_not_found')
     await refused(s.caissier('get_report', { p_org: s.org, p_id: id }), 'forbidden')
   })
@@ -317,10 +340,13 @@ describe('the reports kept', () => {
     expect(waiting[0]).toMatchObject({ kind: 'day', period_start: T, period_end: T })
     expect(waiting[0].figures.headline).toMatchObject({ sales_total: 16, margin: -4 })
     expect(waiting[0].lines.map((l: any) => [l.channel, l.to, l.status, l.tries])).toEqual([['whatsapp', '+212 600-000000', 'pending', 0], ['email', 'patron@hri.example', 'pending', 0]])
-    expect(JSON.stringify(await s.gerant('pending_reports', { p_org: s.org }))).not.toContain('margin')
+    const theirs = JSON.stringify(await s.gerant('pending_reports', { p_org: s.org }))
+    for (const word of ['margin', '"salaries"', '"value"']) expect(theirs).not.toContain(word)
     await refused(s.caissier('pending_reports', { p_org: s.org }), 'forbidden')
     const before = (await s.owner('todo_today', { p_org: s.org })).find((x: any) => x.code === 'report_ready')
     expect(before).toMatchObject({ count: waiting.length, amount: null, screen: 'reports' })
+    // The settings count the same reports with the same words.
+    expect((await s.owner('report_settings', { p_org: s.org })).waiting).toBe(waiting.length)
 
     const [wa, mail] = waiting[0].lines
     expect(await s.gerant('mark_report_sent', { p_org: s.org, p_outbox: wa.outbox_id, p_ok: true })).toMatchObject({ ok: true, status: 'sent', tries: 1 })
