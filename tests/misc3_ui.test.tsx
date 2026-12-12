@@ -41,6 +41,9 @@ describe('1–2. the journal of sensitive actions', () => {
       expect(body).toContain(tx('reason.expiry'))
       expect(body).toContain(tx('purchases.credit_reason_rebate'))
       if (l !== 'en') for (const raw of ['breakage', 'expiry', 'rebate']) expect(body.split(/[\s·]+/)).not.toContain(raw)
+      // 4. Amounts keep a no-break space between the figure and the unit, in Arabic too.
+      expect(body).toMatch(l === 'ar' ? /\d\u00A0درهم/ : /\d\u00A0DH/)
+      expect(body).not.toMatch(/\dدرهم/)
       // Free text stays as typed.
       expect(body).toContain('Carton tombé de l’étagère')
     })
