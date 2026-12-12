@@ -1,15 +1,27 @@
-// La caisse: pick products, choose the customer (which sets the price level:
-// détail, demi-gros or gros), take the payment, hand over the ticket.
+// La caisse: pick products (tap, search or scan anywhere), choose the customer (which sets the price
+// level: détail, demi-gros or gros), take the payment (several ways on one ticket), hand over the ticket.
+// Function keys: F2 search, F3 put on hold, F4 customer, F7 tickets on hold, F8 goods back, F9 pay, + and −.
+// A ticket can wait on hold while its customer fetches something. The printer and the drawer act after
+// the sale is saved, so a device never holds up the next customer. (F6 is left alone: Chrome keeps it
+// for its address bar whatever the page asks.)
 // The till never decides a price or a right on its own; the back end does.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownLeft, Banknote, CreditCard, HandCoins, Landmark, Lock, Minus, Plus, Printer, ScanBarcode, Search, ShoppingCart, Trash2, UserRound, Wallet, X } from 'lucide-react'
+import { ArrowDownLeft, FileText, Inbox, Lock, Minus, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Trash2, Undo2, UserRound, Wallet, X } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
+import { kickDrawer, printTicket, printsDirectly } from '../lib/devices/print'
+import { useDevicePrefs } from '../lib/devices/prefs'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
+import { cleanCode, useScanner } from '../lib/scanner'
 import type { CatalogProduct, Level } from '../lib/types'
 import { useApproval } from '../ui/Approval'
 import { TicketView } from '../ui/Ticket'
-import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, WindowCard, cx, useAction, useLoad } from '../ui/kit'
+import { Badge, Button, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, WindowCard, cx, useAction, useLoad, useToast } from '../ui/kit'
+import { TicketModal } from './Tickets'
+import { HeldList, HoldDialog, WeightDialog } from './till/Dialogs'
+import { deviceSentence, usePaperWords } from './till/deviceText'
+import { useKeys } from './till/keys'
+import { Keycap, PayModal, type Part } from './till/PayModal'
 
 type Pack = CatalogProduct['packagings'][number]
 interface Line { key: string; product: CatalogProduct; pack: Pack | null; qty: number; price: number | null }
@@ -58,16 +70,25 @@ function Selling() {
   const s = useSession()
   const reg = s.register!
   const approve = useApproval()
+  const toast = useToast()
   const { busy, run } = useAction()
+  const [prefs] = useDevicePrefs()
+  const words = usePaperWords()
   const catalog = useLoad(() => rpc('pos_catalog', { p_org: s.org, p_register: reg.id }), [s.org, reg.id])
+  const held = useLoad(() => rpc('list_held_tickets', { p_org: s.org, p_register: reg.id }), [s.org, reg.id])
   const [search, setSearch] = useState('')
   const [family, setFamily] = useState<string | null>(null)
   const [lines, setLines] = useState<Line[]>([])
+  const [selected, setSelected] = useState<string | null>(null)
   const [customer, setCustomer] = useState<any | null>(null)
   const [discount, setDiscount] = useState('')
-  const [modal, setModal] = useState<null | 'pay' | 'customer' | 'close' | 'cash'>(null)
+  const [modal, setModal] = useState<null | 'pay' | 'customer' | 'close' | 'cash' | 'hold' | 'held' | 'return'>(null)
+  const [weighing, setWeighing] = useState<{ product: CatalogProduct; price: number } | null>(null)
+  const [unknown, setUnknown] = useState<string | null>(null)
   const [receipt, setReceipt] = useState<any | null>(null)
+  const [paper, setPaper] = useState<{ id: string; mode: 'invoice' | 'return' } | null>(null)
   const saleId = useRef(newId())
+  const holdId = useRef(newId())
   const ticketRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -78,6 +99,7 @@ function Selling() {
   const disc = Math.min(Math.max(Number(discount) || 0, 0), subtotal)
   const total = r2(subtotal - disc)
   const count = lines.reduce((n, l) => n + (l.product.sold_by_weight && !l.pack ? 1 : l.qty), 0)
+  const heldRows: any[] = held.data ?? []
 
   const products: CatalogProduct[] = catalog.data?.products ?? []
   const shown = useMemo(() => {
@@ -86,30 +108,85 @@ function Selling() {
       || (p.sku ?? '').toLowerCase().includes(q) || p.barcodes.includes(q) || p.packagings.some((k) => k.barcodes.includes(q))))
   }, [products, search, family])
 
-  const add = (product: CatalogProduct, pack: Pack | null = null) => {
+  const addQty = (product: CatalogProduct, pack: Pack | null, amount: number) => {
+    const key = product.id + (pack?.id ?? '')
     setLines((cur) => {
-      const key = product.id + (pack?.id ?? '')
       const found = cur.find((l) => l.key === key)
-      if (found) return cur.map((l) => l.key === key ? { ...l, qty: l.qty + 1 } : l)
-      return [...cur, { key, product, pack, qty: 1, price: null }]
+      if (found) return cur.map((l) => l.key === key ? { ...l, qty: r2(l.qty + amount) } : l)
+      return [...cur, { key, product, pack, qty: amount, price: null }]
     })
+    setSelected(key)
+  }
+  // A loose product sold by weight asks for the kilos; everything else goes in one at a time.
+  const add = (product: CatalogProduct, pack: Pack | null = null) => {
+    if (product.sold_by_weight && !pack) setWeighing({ product, price: product.prices[level] })
+    else addQty(product, pack, 1)
   }
   const setQty = (key: string, value: number) => setLines((cur) => value <= 0 ? cur.filter((l) => l.key !== key) : cur.map((l) => l.key === key ? { ...l, qty: value } : l))
-  const clear = () => { setLines([]); setCustomer(null); setDiscount(''); saleId.current = newId() }
+  const clear = () => { setLines([]); setSelected(null); setCustomer(null); setDiscount(''); saleId.current = newId() }
 
-  // A scanner types the barcode and presses Enter: an exact match goes straight into the ticket.
-  const onScan = () => {
+  const byCode = (code: string): { product: CatalogProduct; pack: Pack | null } | null => {
+    for (const p of products) {
+      if (p.barcodes.includes(code)) return { product: p, pack: null }
+      const pack = p.packagings.find((k) => k.barcodes.includes(code))
+      if (pack) return { product: p, pack }
+    }
+    const sku = products.find((p) => (p.sku ?? '').toLowerCase() === code.toLowerCase())
+    return sku ? { product: sku, pack: null } : null
+  }
+  // A scan anywhere on the till: a product's code adds it, a pack's code adds the pack, anything else is said.
+  const onScan = (raw: string) => {
+    const code = cleanCode(raw)
+    if (!code || !catalog.data) return
+    if (receipt) setReceipt(null)                          // the next customer's first article closes the last ticket
+    const hit = byCode(code)
+    if (hit) { add(hit.product, hit.pack); return }
+    setUnknown(code)
+  }
+  const anyDialog = modal !== null || weighing !== null || unknown !== null || paper !== null
+  useScanner(onScan, { enabled: !anyDialog })
+
+  // Enter in the search box: an exact code, or the one product the search leaves.
+  const onSearchEnter = () => {
     const code = search.trim()
     if (!code) return
-    for (const p of products) {
-      if (p.barcodes.includes(code)) { add(p); setSearch(''); return }
-      const pack = p.packagings.find((k) => k.barcodes.includes(code))
-      if (pack) { add(p, pack); setSearch(''); return }
-    }
-    if (shown.length === 1) { add(shown[0]); setSearch('') }
+    const hit = byCode(cleanCode(code))
+    if (hit) { add(hit.product, hit.pack); setSearch(''); return }
+    if (shown.length === 1) { add(shown[0]); setSearch(''); return }
+    if (/^\d{6,}$/.test(code)) { setUnknown(code); setSearch('') }
   }
 
-  const pay = (payments: Array<Record<string, unknown>>) => run(async () => {
+  const bump = (sign: 1 | -1) => {
+    const l = lines.find((x) => x.key === selected) ?? lines[lines.length - 1]
+    if (!l) return
+    setSelected(l.key)
+    setQty(l.key, r2(l.qty + sign * (l.product.sold_by_weight && !l.pack ? 0.5 : 1)))
+  }
+  useKeys({
+    F2: () => searchRef.current?.focus(),
+    F4: () => setModal('customer'),
+    F3: () => { if (lines.length) setModal('hold') },
+    F7: () => setModal('held'),
+    F8: () => setModal('return'),
+    F9: () => { if (lines.length) setModal('pay') },
+    '+': () => bump(1),
+    '-': () => bump(-1),
+  }, { enabled: !receipt })
+
+  const deviceFault = (e: unknown) => toast(deviceSentence(e, t), 'bad')
+  // After the sale is saved: the paper and the drawer, never in the way of the next customer.
+  const afterSale = (sale: any) => {
+    const cash = (sale.payments ?? []).some((p: any) => p.method === 'cash') || Number(sale.change_given) > 0
+    const direct = printsDirectly(prefs)
+    if (prefs.autoPrint) {
+      if (direct) printTicket(sale, words, prefs, { drawer: cash }).catch(deviceFault)
+      else setTimeout(() => printTicket(sale, words, prefs).catch(deviceFault), 120)   // once the ticket is on screen
+    } else if (cash && direct && prefs.drawer) {
+      kickDrawer(prefs).catch(deviceFault)
+    }
+  }
+
+  const pay = (payments: Part[]) => run(async () => {
     const sale = await approve((approvalId) => rpc('create_sale', { p_org: s.org, p_sale: {
       client_uuid: saleId.current, register_id: reg.id, customer_id: customer?.id ?? null,
       lines: lines.map((l) => ({ product_id: l.product.id, packaging_id: l.pack?.id ?? null, qty: l.qty, unit_price: l.price ?? undefined })),
@@ -119,6 +196,45 @@ function Selling() {
     setReceipt(sale)
     clear()
     catalog.reload()
+    afterSale(sale)
+  })
+
+  const hold = (label: string) => run(async () => {
+    await rpc('hold_ticket', { p_org: s.org, p_ticket: {
+      client_uuid: holdId.current, register_id: reg.id, label, customer_id: customer?.id ?? null, discount: disc, total,
+      lines: lines.map((l) => ({ product_id: l.product.id, packaging_id: l.pack?.id ?? null, qty: l.qty, unit_price: l.price })),
+    } })
+    holdId.current = newId()
+    setModal(null)
+    clear()
+    held.reload()
+    searchRef.current?.focus()
+  }, t('held.held_done'))
+
+  const take = async (id: string) => {
+    const r = await rpc('take_held_ticket', { p_org: s.org, p_id: id })
+    const next: Line[] = []
+    let missing = 0
+    for (const x of r.lines ?? []) {
+      const p = products.find((pp) => pp.id === x.product_id)
+      const pack = p && x.packaging_id ? p.packagings.find((k) => k.id === x.packaging_id) ?? null : null
+      if (!p || (x.packaging_id && !pack)) { missing++; continue }
+      next.push({ key: p.id + (pack?.id ?? ''), product: p, pack, qty: Number(x.qty), price: x.unit_price == null ? null : Number(x.unit_price) })
+    }
+    setLines(next)
+    setSelected(next.length ? next[next.length - 1].key : null)
+    setCustomer(r.customer ?? null)
+    setDiscount(Number(r.discount) > 0 ? String(r.discount) : '')
+    saleId.current = newId()
+    setModal(null)
+    held.reload()
+    toast(missing > 0 ? t('held.missing', { n: missing }) : t('held.taken', { name: r.label }), missing > 0 ? 'bad' : 'ok')
+  }
+
+  const drawerHere = prefs.drawer && printsDirectly(prefs)
+  const openDrawer = () => run(async () => {
+    await approve((approvalId) => rpc('open_drawer', { p_org: s.org, p_register: reg.id, p_reason: null, p_approval_id: approvalId }))
+    await kickDrawer(prefs).catch(deviceFault)
   })
 
   useEffect(() => { searchRef.current?.focus() }, [])
@@ -133,6 +249,8 @@ function Selling() {
         kicker={`${reg.name} · ${t('till.open_since', { time: time(sess.opened_at) })}`}
         title={t('nav.till')}
         actions={<>
+          <Button variant="ghost" size="sm" icon={<Undo2 className="h-4 w-4" />} onClick={() => setModal('return')}>{t('till.return')}<Keycap k="F8" /></Button>
+          {drawerHere && <Button variant="ghost" size="sm" icon={<Inbox className="h-4 w-4" />} busy={busy} onClick={openDrawer}>{t('till.open_drawer')}</Button>}
           <Button variant="ghost" size="sm" icon={<ArrowDownLeft className="h-4 w-4" />} onClick={() => setModal('cash')}>{t('till.cash_move')}</Button>
           <Button variant="secondary" size="sm" icon={<Lock className="h-4 w-4" />} onClick={() => setModal('close')}>{t('till.close')}</Button>
         </>}
@@ -142,9 +260,9 @@ function Selling() {
         <div className="min-w-0">
           <div className="relative">
             <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
-            <input ref={searchRef} className="input ps-9 pe-10" placeholder={t('till.search')} value={search} onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') onScan() }} />
-            <ScanBarcode className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
+            <input ref={searchRef} className="input ps-9 pe-16" placeholder={t('till.search')} value={search} data-keys="pass" onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.defaultPrevented) onSearchEnter() }} />
+            <span className="pointer-events-none absolute end-3 top-1/2 flex -translate-y-1/2 items-center text-mute"><ScanBarcode className="h-4 w-4" /><Keycap k="F2" /></span>
           </div>
           <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
             <FamilyChip active={!family} onClick={() => setFamily(null)}>{t('common.all')}</FamilyChip>
@@ -193,6 +311,7 @@ function Selling() {
                 </span>
               </span>
               <Badge tone="brand">{t(`level.${level}`)}</Badge>
+              <Keycap k="F4" />
             </button>
 
             {lines.length === 0 ? <Empty icon={<ShoppingCart className="h-5 w-5" />} title={t('till.ticket_empty')} sub={t('till.ticket_empty_sub')} /> : (
@@ -201,7 +320,7 @@ function Selling() {
                   const weight = l.product.sold_by_weight && !l.pack
                   const step = weight ? 0.5 : 1
                   return (
-                    <li key={l.key} className="px-4 py-2.5">
+                    <li key={l.key} className={cx('px-4 py-2.5', l.key === selected && 'bg-brand-tint/40')} onClick={() => setSelected(l.key)}>
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[14px] font-bold text-ink">{nm(l.product)}{l.pack ? ` · ${nm(l.pack)}` : ''}</div>
@@ -236,7 +355,13 @@ function Selling() {
                 <span className="text-[14px] font-bold text-ink">{t('ticket.total')}</span>
                 <span className="num text-[30px] font-extrabold leading-none tracking-tight text-ink">{money(total)}</span>
               </div>
-              <Button size="lg" className="w-full" arrow disabled={lines.length === 0} onClick={() => setModal('pay')}>{t('till.pay')}</Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="soft" size="sm" icon={<PauseCircle className="h-4 w-4" />} disabled={lines.length === 0} onClick={() => setModal('hold')}>{t('till.hold')}<Keycap k="F3" /></Button>
+                <Button variant="ghost" size="sm" icon={<RotateCcw className="h-4 w-4" />} onClick={() => setModal('held')}>
+                  {t('till.held')}{heldRows.length > 0 && <Badge tone="brand">{heldRows.length}</Badge>}<Keycap k="F7" />
+                </Button>
+              </div>
+              <Button size="lg" className="w-full" arrow disabled={lines.length === 0} onClick={() => setModal('pay')}>{t('till.pay')}<Keycap k="F9" /></Button>
             </div>
           </WindowCard>
         </div>
@@ -252,20 +377,70 @@ function Selling() {
       )}
 
       {modal === 'customer' && <CustomerPicker onClose={() => setModal(null)} onPick={(c) => { setCustomer(c); setLines((cur) => cur.map((l) => ({ ...l, price: null }))); setModal(null) }} />}
-      {modal === 'pay' && <PayModal total={total} customer={customer} busy={busy} onClose={() => setModal(null)} onPay={pay} />}
+      {modal === 'pay' && <PayModal total={total} customer={customer} busy={busy} refRequired={prefs.cardRefRequired} onClose={() => setModal(null)} onPay={pay} />}
+      {modal === 'hold' && <HoldDialog suggestion={customer?.name ?? ''} lines={lines.length} total={total} busy={busy} onClose={() => setModal(null)} onHold={hold} />}
+      {modal === 'held' && <HeldList registerId={reg.id} canTake={lines.length === 0} onClose={() => setModal(null)} onTake={take} onChanged={held.reload} />}
+      {modal === 'return' && <FindTicket onClose={() => setModal(null)} onPick={(id) => { setModal(null); setPaper({ id, mode: 'return' }) }} />}
       {modal === 'close' && <CloseTill onClose={() => setModal(null)} />}
       {modal === 'cash' && <CashMove onClose={() => setModal(null)} />}
-      {receipt && (
+      {weighing && <WeightDialog product={weighing.product} price={weighing.price} onClose={() => setWeighing(null)} onOk={(kg) => { addQty(weighing.product, null, kg); setWeighing(null) }} />}
+      {unknown && (
+        <Modal title={t('till.unknown_title')} sub={<span className="num" dir="ltr">{unknown}</span>} onClose={() => { setUnknown(null); searchRef.current?.focus() }}
+          footer={<>
+            <Button variant="ghost" onClick={() => { setUnknown(null); searchRef.current?.focus() }}>{t('common.back')}</Button>
+            {s.can('catalog.manage') && s.has('stock') && (
+              <Button arrow onClick={() => { sessionStorage.setItem('hri.scan.new', unknown); s.go('stock') }}>{t('till.unknown_create')}</Button>
+            )}
+          </>}>
+          <Note tone="warn">{s.can('catalog.manage') ? t('till.unknown_sub_manage') : t('till.unknown_sub')}</Note>
+        </Modal>
+      )}
+      {paper && <TicketModal id={paper.id} initial={paper.mode} onClose={() => { setPaper(null); catalog.reload() }} />}
+      {receipt && !paper && (
         <Modal title={t('till.sold', { code: receipt.ticket_code })} sub={receipt.credit_amount > 0 ? t('till.sold_credit', { amount: money(receipt.credit_amount) }) : receipt.change_given > 0 ? t('till.sold_change', { amount: money(receipt.change_given) }) : undefined}
           onClose={() => setReceipt(null)}
           footer={<>
-            <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>{t('common.print')}</Button>
+            <Button variant="ghost" icon={<FileText className="h-4 w-4" />} onClick={() => setPaper({ id: receipt.id, mode: 'invoice' })}>{t('tickets.invoice')}</Button>
+            <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => printTicket(receipt, words, prefs).catch(deviceFault)}>{t('common.print')}</Button>
             <Button arrow onClick={() => { setReceipt(null); searchRef.current?.focus() }}>{t('till.next_customer')}</Button>
           </>}>
-          <TicketView sale={receipt} />
+          <TicketView sale={receipt} paper={prefs.paper} />
         </Modal>
       )}
     </div>
+  )
+}
+
+/** "Retour": find the ticket the goods came with, by its number or the customer's name. */
+function FindTicket({ onClose, onPick }: { onClose: () => void; onPick: (id: string) => void }) {
+  const { t, money, date } = useI18n()
+  const s = useSession()
+  const [q, setQ] = useState('')
+  const list = useLoad(() => rpc('list_sales', { p_org: s.org, p_filter: { q: q.trim() || null, status: 'completed', limit: 8 } }), [s.org, q])
+  const rows: any[] = list.data ?? []
+  return (
+    <Modal title={t('till.return_title')} sub={t('till.return_sub')} onClose={onClose}>
+      <div className="space-y-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
+          <input className="input ps-9" autoFocus data-scan="own" value={q} placeholder={t('tickets.search')} onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && rows[0]) onPick(rows[0].id) }} />
+        </div>
+        {list.error ? <Refused error={list.error} /> : list.loading && !list.data ? <Spinner /> : rows.length === 0 ? <Empty title={t('tickets.none')} /> : (
+          <ul className="space-y-1.5">
+            {rows.map((r) => (
+              <li key={r.id}>
+                <button type="button" onClick={() => onPick(r.id)} className="flex w-full items-center gap-3 rounded-btn border border-line px-3 py-2 text-start hover:border-brand">
+                  <span className="num font-bold text-ink" dir="ltr">{r.ticket_code}</span>
+                  <span className="min-w-0 flex-1 truncate text-[13px] text-body">{r.customer_name ?? t('till.walk_in')} · <span className="num">{date(r.created_at, true)}</span></span>
+                  <span className="num font-bold text-ink">{money(r.total)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Modal>
   )
 }
 
@@ -343,75 +518,6 @@ function CustomerPicker({ onClose, onPick }: { onClose: () => void; onPick: (c: 
           {s.can('customers.create') && <Button variant="soft" className="w-full" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>{t('customers.new')}</Button>}
         </div>
       )}
-    </Modal>
-  )
-}
-
-// ───────── Taking the payment ─────────
-type Method = 'cash' | 'card' | 'cheque' | 'transfer'
-function PayModal({ total, customer, busy, onClose, onPay }: { total: number; customer: any | null; busy: boolean; onClose: () => void; onPay: (payments: Array<Record<string, unknown>>) => void }) {
-  const { t, money } = useI18n()
-  const [method, setMethod] = useState<Method>('cash')
-  const [received, setReceived] = useState(String(total))
-  const [cheque, setCheque] = useState({ bank: '', number: '', due_date: '' })
-  const got = Math.max(Number(received.replace(',', '.')) || 0, 0)
-  const paid = method === 'cash' ? got : Math.min(got, total)
-  const change = method === 'cash' ? r2(Math.max(got - total, 0)) : 0
-  const credit = r2(Math.max(total - paid, 0))
-  const overLimit = customer && credit > 0 && customer.balance + credit > customer.credit_limit
-  const chequeMissing = method === 'cheque' && paid > 0 && (!cheque.number || !cheque.due_date)
-  const blocked = (credit > 0 && !customer) || chequeMissing
-  const icons: Record<Method, React.ReactNode> = { cash: <Banknote className="h-4 w-4" />, card: <CreditCard className="h-4 w-4" />, cheque: <Landmark className="h-4 w-4" />, transfer: <Landmark className="h-4 w-4" /> }
-  const notes = [...new Set([total, Math.ceil(total / 10) * 10, Math.ceil(total / 50) * 50, Math.ceil(total / 100) * 100, Math.ceil(total / 200) * 200])].slice(0, 5)
-
-  return (
-    <Modal title={t('pay.title')} sub={customer ? customer.name : t('till.walk_in')} onClose={onClose}
-      footer={<>
-        <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button size="lg" arrow busy={busy} disabled={blocked}
-          onClick={() => onPay(paid > 0 ? [{ method, amount: method === 'cash' ? got : paid, cheque: method === 'cheque' ? cheque : undefined }] : [])}>
-          {credit > 0 && paid === 0 ? t('pay.confirm_credit') : t('pay.confirm')}
-        </Button>
-      </>}>
-      <div className="space-y-4">
-        <div className="rounded-card bg-brand px-4 py-4 text-white">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-white/75">{t('pay.to_pay')}</div>
-          <div className="num text-[34px] font-extrabold leading-tight tracking-tight">{money(total)}</div>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {(['cash', 'card', 'cheque', 'transfer'] as Method[]).map((m) => (
-            <button key={m} type="button" onClick={() => { setMethod(m); if (m !== 'cash' && got > total) setReceived(String(total)) }}
-              className={cx('flex items-center justify-center gap-2 rounded-btn border-2 px-2 py-2.5 text-[13.5px] font-bold transition', method === m ? 'border-brand bg-brand-tint text-brand' : 'border-line text-body hover:border-brand-lav')}>
-              {icons[m]}{t(`method.${m}`)}
-            </button>
-          ))}
-        </div>
-        <Field label={t('pay.received')}>
-          <input className="input num text-[22px] font-extrabold" dir="ltr" inputMode="decimal" autoFocus value={received} onFocus={(e) => e.target.select()} onChange={(e) => setReceived(e.target.value)} />
-        </Field>
-        <div className="flex flex-wrap gap-2" dir="ltr">
-          {method === 'cash' && notes.map((n) => (
-            <button key={n} type="button" onClick={() => setReceived(String(n))} className="num rounded-full border border-line px-3 py-1 text-[13px] font-bold text-body hover:border-brand hover:text-brand">{money(n, false)}</button>
-          ))}
-          {customer && <button type="button" onClick={() => setReceived('0')} className="rounded-full border border-brand-lav bg-brand-tint px-3 py-1 text-[13px] font-bold text-brand"><HandCoins className="me-1 inline h-3.5 w-3.5" />{t('pay.all_credit')}</button>}
-        </div>
-        {method === 'cheque' && (
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label={t('cheque.bank')}><input className="input" value={cheque.bank} onChange={(e) => setCheque({ ...cheque, bank: e.target.value })} /></Field>
-            <Field label={t('cheque.number')}><input className="input" dir="ltr" value={cheque.number} onChange={(e) => setCheque({ ...cheque, number: e.target.value })} /></Field>
-            <Field label={t('cheque.due')}><input className="input" type="date" dir="ltr" value={cheque.due_date} onChange={(e) => setCheque({ ...cheque, due_date: e.target.value })} /></Field>
-          </div>
-        )}
-        <dl className="space-y-1.5 rounded-btn border border-line p-3 text-[14px]">
-          {change > 0 && <div className="flex justify-between font-bold text-ok"><dt>{t('ticket.change')}</dt><dd className="num">{money(change)}</dd></div>}
-          {credit > 0 && <div className="flex justify-between font-bold text-ink"><dt>{t('ticket.on_credit')}</dt><dd className="num">{money(credit)}</dd></div>}
-          {credit > 0 && customer && <div className="flex justify-between text-body"><dt>{t('pay.balance_after')}</dt><dd className="num">{money(customer.balance + credit)} / {money(customer.credit_limit)}</dd></div>}
-          {change === 0 && credit === 0 && <div className="flex justify-between font-bold text-ok"><dt>{t('pay.exact')}</dt><dd>✓</dd></div>}
-        </dl>
-        {credit > 0 && !customer && <Note tone="bad">{t('pay.need_customer')}</Note>}
-        {overLimit && <Note tone="warn">{t('pay.over_limit')}</Note>}
-        {chequeMissing && <Note tone="warn">{t('pay.cheque_missing')}</Note>}
-      </div>
     </Modal>
   )
 }
