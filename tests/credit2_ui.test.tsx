@@ -124,6 +124,8 @@ describe('2. the statement of account', () => {
 
 describe('3. reminders', () => {
   it('prepares a WhatsApp message in the chosen tone, keeps who reminded, and asks before a second one the same day', async () => {
+    const reminded = async () => (await api('list_audit', { p_org: org() })).filter((a: any) => a.action === 'customer.reminded').length
+    const before = await reminded()
     const d = await openCustomer('Hanout Si Brahim')
     fireEvent.click(button(d, 'acct.remind'))
     const r = topDialog()
@@ -153,8 +155,7 @@ describe('3. reminders', () => {
     await closed(1)
     await settle()
     await closeDialogs()
-    const rows = await api('list_audit', { p_org: org() })
-    expect(rows.filter((a: any) => a.action === 'customer.reminded').length).toBe(2)
+    expect(await reminded()).toBe(before + 2)
     // The list shows who reminded.
     expect(document.querySelector('main [data-reminded]')).not.toBeNull()
   })
