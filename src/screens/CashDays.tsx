@@ -5,7 +5,8 @@ import { Banknote, CircleCheck, CircleX, Landmark, Printer, ReceiptText, Wallet 
 import { rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
-import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, Toggle, cx, useAction, useLoad } from '../ui/kit'
+import { Badge, Button, Card, Empty, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, cx, useAction, useLoad } from '../ui/kit'
+import { ExpenseForm } from './charges/ExpenseForm'
 import { ZReport } from './Till'
 
 type Tab = 'days' | 'cheques'
@@ -24,7 +25,7 @@ export default function CashDays() {
           {s.can('expenses.manage') && <Button variant="secondary" icon={<ReceiptText className="h-4 w-4" />} onClick={() => setExpense(true)}>{t('cash.expense')}</Button>}
         </>} />
       {tab === 'days' ? <Days key={tick} /> : <Cheques />}
-      {expense && <ExpenseForm onClose={() => setExpense(false)} onDone={() => { setExpense(false); setTick((x) => x + 1) }} />}
+      {expense && <ExpenseForm preferTill onClose={() => setExpense(false)} onDone={() => { setExpense(false); setTick((x) => x + 1); void s.reload() }} />}
     </div>
   )
 }
@@ -78,9 +79,29 @@ function Days() {
         <Modal title={open.status === 'open' ? t('cash.live_title') : t('z.title', { n: open.z_no })} sub={open.status === 'open' ? t('cash.live_sub') : open.note ?? undefined} onClose={() => setOpen(null)}
           footer={<Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>{t('common.print')}</Button>}>
           <ZReport z={open} />
+          <MoneyOut z={open} />
         </Modal>
       )}
     </>
+  )
+}
+
+/** What left the drawer for charges that day: each category, and the advances and salaries on their own line. */
+function MoneyOut({ z }: { z: any }) {
+  const { t, money } = useI18n()
+  const cats = Object.entries((z.expenses_by_category ?? {}) as Record<string, number>).sort((a, b) => b[1] - a[1])
+  const salaries = Number(z.salaries ?? 0)
+  if (cats.length === 0 && salaries === 0) return null
+  return (
+    <div className="mx-auto mt-4 max-w-[380px] text-[13.5px]">
+      <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-mute">{t('cash.money_out')}</div>
+      <dl className="divide-y divide-line rounded-btn border border-line">
+        {cats.map(([c, a]) => (
+          <div key={c} className="flex justify-between gap-3 px-3 py-1.5"><dt>{t(`expense.${c}`)}</dt><dd className="num whitespace-nowrap">{'\u200E− '}{money(a)}</dd></div>
+        ))}
+        {salaries !== 0 && <div className="flex justify-between gap-3 px-3 py-1.5 font-bold"><dt>{t('z.salaries')}</dt><dd className="num whitespace-nowrap">{'\u200E− '}{money(salaries)}</dd></div>}
+      </dl>
+    </div>
   )
 }
 
@@ -148,40 +169,5 @@ function Cheques() {
         </Modal>
       )}
     </>
-  )
-}
-
-const CATEGORIES = ['transport', 'rent', 'utilities', 'salary', 'supplies', 'other'] as const
-
-function ExpenseForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const { t } = useI18n()
-  const s = useSession()
-  const { busy, run } = useAction()
-  const session = s.register?.open_session ?? null
-  const [category, setCategory] = useState<string>('transport')
-  const [amount, setAmount] = useState('')
-  const [note, setNote] = useState('')
-  const [fromTill, setFromTill] = useState(!!session)
-  const value = Number(amount.replace(',', '.')) || 0
-  return (
-    <Modal title={t('cash.expense')} sub={t('cash.expense_sub')} onClose={onClose}
-      footer={<>
-        <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button busy={busy} disabled={value <= 0} onClick={() => run(async () => {
-          await rpc('record_expense', { p_org: s.org, p_expense: { category: t(`expense.${category}`), amount: value, note: note || null, ...(fromTill && session ? { session_id: session.id } : {}) } })
-          onDone()
-        }, t('common.saved'))}>{t('common.save')}</Button>
-      </>}>
-      <div className="space-y-4">
-        <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((c) => (
-            <button key={c} type="button" onClick={() => setCategory(c)} className={cx('rounded-full border px-3 py-1.5 text-[13px] font-bold transition', c === category ? 'border-brand bg-brand text-white' : 'border-line bg-white text-body hover:border-brand')}>{t(`expense.${c}`)}</button>
-          ))}
-        </div>
-        <Field label={t('common.amount')}><input className="input num text-[20px] font-bold" dir="ltr" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
-        <Field label={t('common.note')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        {session && <label className="flex items-center gap-2 text-[13.5px] font-bold text-body"><Toggle on={fromTill} onChange={setFromTill} label={t('cash.from_till')} />{t('cash.from_till')}</label>}
-      </div>
-    </Modal>
   )
 }
