@@ -171,7 +171,7 @@ function PaidModal({ r, onDone }: { r: any; onDone: () => void }) {
   )
 }
 
-type Method = 'cash' | 'cheque' | 'transfer' | 'card'
+type Method = 'cash' | 'cheque' | 'effet' | 'transfer' | 'card'
 function PaymentModal({ customer, onClose, onDone }: { customer: any; onClose: () => void; onDone: () => void }) {
   const { t, money } = useI18n()
   const s = useSession()
@@ -183,14 +183,15 @@ function PaymentModal({ customer, onClose, onDone }: { customer: any; onClose: (
   const [clientId] = useState(newId)
   const value = Number(amount.replace(',', '.')) || 0
   const tillClosed = method === 'cash' && !s.register?.open_session
+  const paper = method === 'cheque' || method === 'effet'   // a cheque or an effet: its number, bank and due date
   if (result) return <PaidModal r={result} onDone={onDone} />
   return (
     <Modal title={t('customers.collect')} sub={`${customer.name} · ${t('customers.owes')} ${money(customer.balance)}`} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button busy={busy} icon={<Banknote className="h-4 w-4" />} disabled={value <= 0 || tillClosed || (method === 'cheque' && (!cheque.number || !cheque.due_date))}
+        <Button busy={busy} icon={<Banknote className="h-4 w-4" />} disabled={value <= 0 || tillClosed || (paper && (!cheque.number.trim() || !cheque.due_date))}
           onClick={() => run(async () => setResult(await rpc('record_customer_payment', { p_org: s.org, p_payment: {
-            client_uuid: clientId, customer_id: customer.id, amount: value, method, register_id: s.register?.id, cheque: method === 'cheque' ? cheque : undefined } })))}>
+            client_uuid: clientId, customer_id: customer.id, amount: value, method, register_id: s.register?.id, cheque: paper ? cheque : undefined } })))}>
           {t('customers.collect_confirm')}
         </Button>
       </>}>
@@ -198,11 +199,11 @@ function PaymentModal({ customer, onClose, onDone }: { customer: any; onClose: (
         <Field label={t('common.amount')} hint={t('customers.oldest_first')}>
           <input className="input num text-[22px] font-extrabold" dir="ltr" inputMode="decimal" autoFocus value={amount} onFocus={(e) => e.target.select()} onChange={(e) => setAmount(e.target.value)} />
         </Field>
-        <Seg value={method} onChange={setMethod} options={(['cash', 'cheque', 'transfer', 'card'] as Method[]).map((m) => ({ value: m, label: t(`method.${m}`) }))} />
-        {method === 'cheque' && (
+        <Seg value={method} onChange={setMethod} options={(['cash', 'cheque', 'effet', 'transfer', 'card'] as Method[]).map((m) => ({ value: m, label: t(`acct.method_${m}`) }))} />
+        {paper && (
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label={t('cheque.bank')}><input className="input" value={cheque.bank} onChange={(e) => setCheque({ ...cheque, bank: e.target.value })} /></Field>
-            <Field label={t('cheque.number')}><input className="input" dir="ltr" value={cheque.number} onChange={(e) => setCheque({ ...cheque, number: e.target.value })} /></Field>
+            <Field label={method === 'effet' ? t('acct.effet_number') : t('cheque.number')}><input className="input" dir="ltr" value={cheque.number} onChange={(e) => setCheque({ ...cheque, number: e.target.value })} /></Field>
             <Field label={t('cheque.due')}><input className="input" type="date" dir="ltr" value={cheque.due_date} onChange={(e) => setCheque({ ...cheque, due_date: e.target.value })} /></Field>
           </div>
         )}
