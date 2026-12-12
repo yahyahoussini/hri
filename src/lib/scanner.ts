@@ -11,6 +11,8 @@ export interface ScannerOptions {
   minLength?: number
   /** Longest gap between two keys of one scan, in ms. A person types slower than this. Default 45. */
   maxGap?: number
+  /** A gap longer than this always ends a burst (a few late keys below it are forgiven). Default 250. */
+  hardGap?: number
 }
 
 /** Keeps only what a product code can hold, so a stray space or line feed never breaks a match. */
@@ -30,29 +32,44 @@ export function validEan(code: string): boolean {
 /**
  * Feeds key presses to a small state machine; returns the scanned code when a burst ends with Enter.
  * Kept apart from the hook so it can be tested without a browser.
+ *
+ * A scanner sends its keys a few milliseconds apart. On a slow, busy shop computer one or two keys of a
+ * scan may still arrive late (the system was busy for a moment), so a burst may hold a few "hiccups":
+ * gaps longer than `maxGap` but shorter than `hardGap`, about one for every six keys. A person never
+ * types most of a code faster than `maxGap` between keys, so the rule still tells them apart. A gap
+ * longer than `hardGap` always starts afresh, and a slow key before the burst is dropped.
  */
-export function scanReader(opts: { minLength?: number; maxGap?: number } = {}) {
+export function scanReader(opts: { minLength?: number; maxGap?: number; hardGap?: number } = {}) {
   const minLength = opts.minLength ?? 4
   const maxGap = opts.maxGap ?? 45
-  let buffer = ''
-  let last = 0
+  const hardGap = Math.max(opts.hardGap ?? 250, maxGap * 2)
+  let keys: string[] = []
+  let times: number[] = []
+  const reset = () => { keys = []; times = [] }
   return {
     /** Give it every key with its time in ms. It answers with a code when a scan just ended, else null. */
     key(key: string, at: number): string | null {
       if (key === 'Enter') {
-        const code = buffer
-        const fast = at - last <= maxGap * 2
-        buffer = ''
-        last = 0
-        return fast && code.length >= minLength ? cleanCode(code) : null
+        const k = keys, ts = times
+        reset()
+        if (!k.length || at - ts[ts.length - 1] > hardGap) return null
+        // Keys typed by hand just before the burst: drop them from the front.
+        let from = 0
+        while (k.length - from >= 2 && ts[from + 1] - ts[from] > maxGap) from++
+        const code = k.slice(from).join('')
+        if (code.length < minLength) return null
+        let slow = 0
+        for (let i = from + 1; i < ts.length; i++) if (ts[i] - ts[i - 1] > maxGap) slow++
+        const allowed = Math.max(1, Math.floor((code.length - 1) / 6))
+        return slow <= allowed ? cleanCode(code) : null
       }
       if (key.length !== 1) return null
-      if (buffer && at - last > maxGap) buffer = ''
-      buffer += key
-      last = at
+      if (times.length && at - times[times.length - 1] > hardGap) reset()
+      keys.push(key)
+      times.push(at)
       return null
     },
-    reset() { buffer = ''; last = 0 },
+    reset,
   }
 }
 
@@ -62,12 +79,12 @@ export function scanReader(opts: { minLength?: number; maxGap?: number } = {}) {
  * give the field data-scan="own" to keep the scan for that field alone.
  */
 export function useScanner(onScan: (code: string) => void, options: ScannerOptions = {}) {
-  const { enabled = true, minLength, maxGap } = options
+  const { enabled = true, minLength, maxGap, hardGap } = options
   const handler = useRef(onScan)
   handler.current = onScan
   useEffect(() => {
     if (!enabled) return
-    const reader = scanReader({ minLength, maxGap })
+    const reader = scanReader({ minLength, maxGap, hardGap })
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const target = e.target as HTMLElement | null
@@ -86,5 +103,5 @@ export function useScanner(onScan: (code: string) => void, options: ScannerOptio
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [enabled, minLength, maxGap])
+  }, [enabled, minLength, maxGap, hardGap])
 }

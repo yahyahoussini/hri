@@ -53,7 +53,12 @@ export function ticketRows(sale: any, w: PaperWords): PaperRow[] {
     pair(w.t(`method.${p.method}`) + (p.cheque ? ` n° ${p.cheque.number}` : ''), w.money(p.amount))
     if (p.reference) text(`${w.t('pay.reference')}${colon}${p.reference}`, 's', false, 'start')
   }
-  if (sale.change_given > 0) pair(w.t('ticket.change'), w.money(sale.change_given), 'm', true)
+  if (sale.change_given > 0) {
+    const cash = (sale.payments ?? []).filter((p: any) => p.method === 'cash').reduce((n: number, p: any) => n + Number(p.amount), 0)
+    pair(w.t('ticket.received'), w.money(Math.round((cash + Number(sale.change_given)) * 100) / 100))
+    pair(w.t('ticket.change'), w.money(sale.change_given), 'm', true)
+  }
+  // Who approved a discount or a price stays on the screen and in the journal: not on the customer's paper.
   if (sale.credit_amount > 0) pair(w.t('ticket.on_credit'), w.money(sale.credit_amount), 'm', true)
   if (sale.customer && sale.credit_amount > 0) pair(w.t('ticket.balance_after'), w.money(sale.customer.balance), 's')
   if (sale.invoice?.number) text(`${w.t('invoice.title')} ${sale.invoice.number}`, 's', false, 'start')

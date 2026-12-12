@@ -1,5 +1,6 @@
 // The shop's own settings, for the owner: who the shop is (as printed on tickets),
-// its devices, where its reports go, its backups and its licence.
+// its devices, where its reports go (and its closing time), its licence and its backups.
+// The shop's details live here only (one "Magasin" tab).
 import { useState } from 'react'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
@@ -23,8 +24,8 @@ export default function Settings() {
     { value: 'shop', label: t('settings.tab_shop') },
     { value: 'devices', label: t('settings.tab_devices') },
     ...(s.has('reports') ? [{ value: 'reports' as Tab, label: t('settings.tab_reports') }] : []),
-    { value: 'backup', label: t('settings.tab_backup') },
     { value: 'licence', label: t('settings.tab_licence') },
+    { value: 'backup', label: t('settings.tab_backup') },
   ]
   return (
     <div>

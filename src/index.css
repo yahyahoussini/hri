@@ -14,6 +14,8 @@
   }
   html[dir='rtl'] body { @apply font-ar; }
   input, select, textarea, button { font: inherit; }
+  /* An icon in a button keeps its size when the label is long: it never shrinks to a dot. */
+  button > svg, button > kbd { flex-shrink: 0; }
   ::selection { background: #BFBFED; }
   /* Money and quantities line up in columns. */
   .num { font-variant-numeric: tabular-nums; }

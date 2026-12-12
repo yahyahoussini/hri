@@ -14,16 +14,19 @@ const METHODS: Method[] = ['cash', 'card', 'cheque', 'transfer']
 const NO_CHEQUE: Cheque = { bank: '', number: '', due_date: '' }
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
+/** An amount as it is typed in a field: a whole number stays bare (92), anything else gets its two decimals (5,50). */
+export const amountText = (n: number, lang: string) => Number.isInteger(n) ? String(n) : n.toFixed(2).replace('.', lang === 'en' ? '.' : ',')
+
 export const Keycap = ({ k }: { k: string }) => <kbd aria-hidden className="keycap ms-1.5">{k}</kbd>
 
 export function PayModal({ total, customer, busy, refRequired, onClose, onPay }: {
   total: number; customer: any | null; busy: boolean; refRequired: boolean; onClose: () => void; onPay: (payments: Part[]) => void
 }) {
-  const { t, money } = useI18n()
+  const { t, money, lang } = useI18n()
   const root = useRef<HTMLDivElement>(null)
   const [parts, setParts] = useState<Part[]>([])
   const [method, setMethod] = useState<Method>('cash')
-  const [received, setReceived] = useState(String(total))
+  const [received, setReceived] = useState(() => amountText(total, lang))
   const [reference, setReference] = useState('')
   const [cheque, setCheque] = useState<Cheque>(NO_CHEQUE)
 
@@ -43,14 +46,14 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
   const current = (): Part | null => paid > 0
     ? { method, amount: method === 'cash' ? got : paid, reference: takesRef && reference.trim() ? reference.trim() : undefined, cheque: method === 'cheque' ? cheque : undefined }
     : null
-  const pick = (m: Method) => { setMethod(m); if (m !== 'cash' && got > left) setReceived(String(left)) }
+  const pick = (m: Method) => { setMethod(m); if (m !== 'cash' && got > left) setReceived(amountText(left, lang)) }
   const canSplit = paid > 0 && paid < left && !chequeMissing && !refMissing
   // Keep this payment and ask for the next one, for what is left.
   const split = () => {
     const part = current()
     if (!part || !canSplit) return
     setParts([...parts, { ...part, amount: paid }])
-    setReceived(String(r2(left - paid)))
+    setReceived(amountText(r2(left - paid), lang))
     setReference('')
     setCheque(NO_CHEQUE)
     setMethod('cash')
@@ -58,7 +61,7 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
   const dropPart = (i: number) => {
     const next = parts.filter((_, n) => n !== i)
     setParts(next)
-    setReceived(String(r2(total - next.reduce((sum, p) => sum + p.amount, 0))))
+    setReceived(amountText(r2(total - next.reduce((sum, p) => sum + p.amount, 0)), lang))
   }
   const confirm = () => { if (!blocked && !busy) { const last = current(); onPay([...parts, ...(last ? [last] : [])]) } }
 
@@ -103,7 +106,7 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
         </Field>
         <div className="flex flex-wrap gap-2" dir="ltr">
           {method === 'cash' && notes.map((n) => (
-            <button key={n} type="button" onClick={() => setReceived(String(n))} className="num rounded-full border border-line px-3 py-1 text-[13px] font-bold text-body hover:border-brand hover:text-brand">{money(n, false)}</button>
+            <button key={n} type="button" onClick={() => setReceived(amountText(n, lang))} className="num rounded-full border border-line px-3 py-1 text-[13px] font-bold text-body hover:border-brand hover:text-brand">{money(n, false)}</button>
           ))}
           {customer && <button type="button" onClick={() => setReceived('0')} className="rounded-full border border-brand-lav bg-brand-tint px-3 py-1 text-[13px] font-bold text-brand"><HandCoins className="me-1 inline h-3.5 w-3.5" />{t('pay.all_credit')}</button>}
         </div>

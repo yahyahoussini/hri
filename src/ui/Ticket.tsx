@@ -55,15 +55,23 @@ export function TicketView({ sale, paper = 80, printable = true }: { sale: any; 
             {p.reference && <div className="text-[12px] text-body">{t('pay.reference')}{colon}<span className="num" dir="ltr">{p.reference}</span></div>}
           </div>
         ))}
-        {sale.change_given > 0 && <Row k={t('ticket.change')} v={money(sale.change_given)} />}
+        {sale.change_given > 0 && <Row k={t('ticket.received')} v={money(cashReceived(sale))} />}
+        {sale.change_given > 0 && <Row k={t('ticket.change')} v={money(sale.change_given)} strong />}
         {sale.credit_amount > 0 && <Row k={t('ticket.on_credit')} v={money(sale.credit_amount)} strong />}
         {sale.customer && sale.credit_amount > 0 && <Row k={t('ticket.balance_after')} v={money(sale.customer.balance)} muted />}
       </dl>
-      {sale.approved_by_name && <div className="mt-2 text-[12px] text-body">{t('ticket.approved_by', { name: sale.approved_by_name })}</div>}
+      {/* Who approved stays on the screen and in the journal, never on the customer's paper. */}
+      {sale.approved_by_name && <div className="no-print mt-2 text-[12px] text-body" data-approval>{t('ticket.approved_by', { name: sale.approved_by_name })}</div>}
       {sale.invoice?.number && <div className="mt-2 text-[12px] text-body">{t('invoice.title')} <span className="num" dir="ltr">{sale.invoice.number}</span></div>}
       <div className="mt-3 text-center text-[12px] text-body">{sale.org?.ticket_footer || t('ticket.thanks')}</div>
     </div>
   )
+}
+
+/** What the customer handed over in cash: the cash kept on the ticket plus the change given back. */
+export function cashReceived(sale: any): number {
+  const cash = (sale.payments ?? []).filter((p: any) => p.method === 'cash').reduce((n: number, p: any) => n + Number(p.amount), 0)
+  return Math.round((cash + Number(sale.change_given ?? 0)) * 100) / 100
 }
 
 function Row({ k, v, big, muted, strong }: { k: string; v: string; big?: boolean; muted?: boolean; strong?: boolean }) {
