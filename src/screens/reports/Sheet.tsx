@@ -1,10 +1,11 @@
 // The report on an A4 sheet: shown only on paper (window.print()).
 import { useI18n } from '../../lib/i18n'
-import { headlineLines, periodTitle, type Figures, type Kind } from './text'
+import { headlineLines, levelRows, pct, periodTitle, type Figures, type Kind } from './text'
 
 export default function Sheet({ f, kind, shop }: { f: Figures; kind: Kind; shop: string }) {
   const { t, tt, lang, money, qty, nm, date } = useI18n()
   const lines = headlineLines(lang, f)
+  const levels = levelRows(f)
   const block = 'mb-5 break-inside-avoid'
   const th = 'border-b border-ink py-1 text-start font-bold'
   const td = 'border-b border-line py-1'
@@ -65,6 +66,20 @@ export default function Sheet({ f, kind, shop }: { f: Figures; kind: Kind; shop:
           </tbody></table>
         </section>
       </div>
+
+      {levels.length > 0 && (
+        <section className={block}>
+          <h2 className="mb-1 text-[12pt] font-extrabold">{t('rep.sec.levels')}</h2>
+          <table className="w-full">
+            <thead><tr><th className={th}>{t('rep.col.level')}</th><th className={`${th} text-end`}>{t('rep.line.tickets')}</th><th className={`${th} text-end`}>{t('common.amount')}</th><th className={`${th} text-end`}>{t('rep.col.share')}</th>
+              {levels[0].margin !== undefined && <th className={`${th} text-end`}>{t('rep.line.margin')}</th>}{levels[0].margin !== undefined && <th className={`${th} text-end`}>{t('rep.col.margin_pct')}</th>}</tr></thead>
+            <tbody>{levels.map((x) => (
+              <tr key={x.level}><td className={td}>{t(`level.${x.level}`)}</td><td className={`${td} num text-end`}>{x.tickets}</td><td className={`${td} num text-end`}>{money(x.total)}</td><td className={`${td} num text-end`} dir="ltr">{pct(lang, x.share)}</td>
+                {x.margin !== undefined && <td className={`${td} num text-end`}>{money(x.margin)}</td>}{x.margin_pct !== undefined && <td className={`${td} num text-end`} dir="ltr">{pct(lang, x.margin_pct)}</td>}</tr>
+            ))}</tbody>
+          </table>
+        </section>
+      )}
 
       {f.till.sessions.length > 0 && (
         <section className={block}>

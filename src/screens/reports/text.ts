@@ -14,6 +14,7 @@ export interface Head {
   cost?: number; margin?: number; margin_pct?: number; result?: number
 }
 export interface Product { name: string; name_ar: string | null; unit: string; qty: number; total: number }
+export type PriceLevel = 'detail' | 'demi_gros' | 'gros'
 export interface Figures {
   from: string; to: string; days: number; running: boolean
   kind?: string; today?: string; can_see_profit?: boolean
@@ -28,6 +29,8 @@ export interface Figures {
     by_method: Record<string, number>
     by_family: Array<{ name: string; name_ar: string | null; total: number; lines: number }>
     top_amount: Product[]; top_qty: Product[]
+    /** Absent in a report kept before the three prices were counted. `cost` only for readers who may see the profit. */
+    by_level?: Array<{ level: PriceLevel; total: number; lines: number; tickets: number; cost?: number }>
     by_cashier: Array<{ name: string; tickets: number; total: number }>
     by_hour: Array<{ hour: number; tickets: number; total: number }>
     by_day: Array<{ date: string; total: number; tickets: number }>
@@ -111,6 +114,26 @@ export function timeKey(f: Pick<Figures, 'sales'>, kind: Kind): 'rep.sec.hours' 
   return f.sales.by_month.length ? 'rep.sec.months' : 'rep.sec.days'
 }
 
+export interface LevelRow { level: PriceLevel; total: number; tickets: number; share: number; margin?: number; margin_pct?: number }
+/** The sales by price level (détail, demi-gros, gros) with each level's share, and its margin for readers who may
+ *  see the profit. Nothing when the shop sold at the détail price only: there is nothing to compare. */
+export function levelRows(f: { sales: Pick<Figures['sales'], 'by_level'> }): LevelRow[] {
+  const rows = f.sales.by_level ?? []
+  if (!rows.some((r) => r.level !== 'detail' && Number(r.lines) > 0)) return []
+  const all = rows.reduce((s, r) => s + Number(r.total), 0)
+  const r1 = (n: number) => Math.round(n * 10) / 10
+  return rows.map((r) => {
+    const total = Number(r.total)
+    const margin = r.cost === undefined ? undefined : Math.round((total - Number(r.cost)) * 100) / 100
+    return {
+      level: r.level, total, tickets: Number(r.tickets), share: all > 0 ? r1((100 * total) / all) : 0,
+      margin, margin_pct: margin === undefined ? undefined : total > 0 ? r1((100 * margin) / total) : 0,
+    }
+  })
+}
+/** 32.5 → "32,5 %" (a point in English). */
+export const pct = (lang: Lang, n: number) => `${String(n).replace('.', lang === 'en' ? '.' : ',')} %`
+
 /** The lines of a report, the same in the text, on paper and in the file: [label, value, change]. */
 export function headlineLines(lang: Lang, f: Figures): Array<[string, string, string]> {
   const t = tr(lang)
@@ -152,6 +175,8 @@ export function reportText(f: Figures, o: { lang: Lang; shop: string; kind: Kind
   const methods = Object.entries(f.sales.by_method ?? {}).filter(([, v]) => Number(v) > 0)
   const extra: string[] = []
   if (methods.length) extra.push(methods.map(([k, v]) => `${t(`method.${k}`)} ${amount(o.lang, v)}`).join(' · '))
+  const levels = levelRows(f)
+  if (levels.length) extra.push(t('rep.levels_line', { list: levels.map((x) => `${t(`level.${x.level}`)} ${amount(o.lang, x.total)}`).join(' · ') }))
   const top = f.sales.top_amount.slice(0, 3)
   if (top.length) extra.push(t('rep.top_line', { list: top.map((p) => (o.lang === 'ar' && p.name_ar) || p.name).join(', ') }))
   const fence = o.mono ? ['```'] : []
@@ -195,6 +220,8 @@ export function reportCsv(f: Figures, o: { lang: Lang; shop: string; kind: Kind 
   if (f.stock.value !== undefined) rows.push([head, t('rep.line.stock'), n(f.stock.value), ''])
   for (const [k, v] of Object.entries(f.sales.by_method ?? {})) rows.push([t('rep.sec.methods'), t(`method.${k}`), n(v), ''])
   for (const x of f.sales.by_family) rows.push([t('rep.sec.families'), name(x), n(x.total), ''])
+  for (const x of levelRows(f)) rows.push([t('rep.sec.levels'), t(`level.${x.level}`), n(x.total), x.tickets])
+  for (const x of levelRows(f)) if (x.margin !== undefined) rows.push([t('rep.sec.levels_margin'), t(`level.${x.level}`), n(x.margin), pct(o.lang, x.margin_pct ?? 0)])
   for (const x of f.sales.top_amount) rows.push([t('rep.sec.top'), name(x), n(x.total), x.qty])
   for (const x of f.sales.by_cashier) rows.push([t('rep.sec.cashiers'), x.name, n(x.total), x.tickets])
   for (const x of f.sales.by_hour) rows.push([t('rep.sec.hours'), `${String(x.hour).padStart(2, '0')}h`, n(x.total), x.tickets])

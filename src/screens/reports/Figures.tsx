@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { BarChart3, Table2 } from 'lucide-react'
 import { useI18n } from '../../lib/i18n'
 import { Badge, Card, Stat, cx } from '../../ui/kit'
-import { monthLabel, movement, timeKey, type Figures as F, type Kind } from './text'
+import { levelRows, monthLabel, movement, pct, timeKey, type Figures as F, type Kind } from './text'
 
 export interface BarRow { key: string; label: string; value: number; note?: string; /** an empty hour, drawn to give the bars their place */ pad?: boolean }
 
@@ -125,6 +125,7 @@ export default function Figures({ f, kind }: { f: F; kind: Kind }) {
   const h = f.headline, p = f.previous
   const profit = h.margin !== undefined
   const manyDays = f.sales.by_day.length > 16
+  const levels = levelRows(f)
   const time: BarRow[] = f.sales.by_month.length
     ? f.sales.by_month.map((m) => ({ key: m.month, label: monthLabel(lang, m.month), value: Number(m.total), note: t('rep.n_tickets', { n: m.tickets }) }))
     : f.sales.by_day.map((d) => ({ key: d.date, label: manyDays ? d.date.slice(8, 10) : `${d.date.slice(8, 10)}/${d.date.slice(5, 7)}`, value: Number(d.total), note: t('rep.n_tickets', { n: d.tickets }) }))
@@ -177,6 +178,32 @@ export default function Figures({ f, kind }: { f: F; kind: Kind }) {
           </div>
         )}
       </Section>
+
+      {levels.length > 0 && (
+        <Section title={t('rep.sec.levels')}>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[460px] text-[13.5px]" data-levels>
+              <thead><tr className="text-[11.5px] uppercase tracking-wider text-mute">
+                <th className="px-4 py-2 text-start font-bold">{t('rep.col.level')}</th><th className="px-4 py-2 text-end font-bold">{t('rep.line.tickets')}</th>
+                <th className="px-4 py-2 text-end font-bold">{t('common.amount')}</th><th className="px-4 py-2 text-end font-bold">{t('rep.col.share')}</th>
+                {profit && <th className="px-4 py-2 text-end font-bold">{t('rep.line.margin')}</th>}
+                {profit && <th className="px-4 py-2 text-end font-bold">{t('rep.col.margin_pct')}</th>}
+              </tr></thead>
+              <tbody className="divide-y divide-line">
+                {levels.map((x) => (
+                  <tr key={x.level}>
+                    <td className="px-4 py-2 font-bold text-ink">{t(`level.${x.level}`)}</td><td className="num px-4 py-2 text-end">{x.tickets}</td>
+                    <td className="num px-4 py-2 text-end font-bold">{money(x.total)}</td><td className="num px-4 py-2 text-end" dir="ltr">{pct(lang, x.share)}</td>
+                    {profit && <td className="num px-4 py-2 text-end">{x.margin === undefined ? '' : money(x.margin)}</td>}
+                    {profit && <td className="num px-4 py-2 text-end" dir="ltr">{x.margin_pct === undefined ? '' : pct(lang, x.margin_pct)}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="border-t border-line px-4 py-2 text-[12px] text-body">{t('rep.levels_hint')}</p>
+        </Section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <Section title={t('rep.sec.control')}>

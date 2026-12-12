@@ -28,7 +28,9 @@ export function ToolsTab() {
 }
 
 // ───────── Import ─────────
-export const COLUMNS = ['barcode', 'name', 'name_ar', 'family', 'unit', 'price_detail', 'price_demi_gros', 'price_gros', 'cost_price', 'stock', 'min_stock'] as const
+// The two quantities of the price by quantity come last: a pasted table with no header keeps its eleven columns.
+export const COLUMNS = ['barcode', 'name', 'name_ar', 'family', 'unit', 'price_detail', 'price_demi_gros', 'price_gros', 'cost_price', 'stock', 'min_stock',
+  'demi_gros_from', 'gros_from'] as const
 type Column = (typeof COLUMNS)[number]
 
 /** A header cell made comparable: no case, no accents, no spaces or signs. */
@@ -47,6 +49,8 @@ const ALIASES: Record<Column, string[]> = {
   cost_price: ['prixachat', 'pa', 'cout', 'cost', 'costprice', 'ثمنالشراء'],
   stock: ['stock', 'quantite', 'qte', 'qty', 'quantity', 'المخزون', 'الكمية'],
   min_stock: ['stockmin', 'minimum', 'seuil', 'alerte', 'minstock', 'stockminimum', 'minimumstock', 'seuildalerte', 'الحدالأدنى'],
+  demi_gros_from: ['qtedemigros', 'quantitedemigros', 'demigrosdes', 'palierdemigros', 'seuildemigros', 'semiwholesalefrom', 'semiwholesaleqty', 'كميةنصفالجملة', 'عتبةنصفالجملة'],
+  gros_from: ['qtegros', 'quantitegros', 'grosdes', 'paliergros', 'seuilgros', 'qteminigros', 'wholesalefrom', 'wholesaleqty', 'كميةالجملة', 'عتبةالجملة'],
 }
 function columnOf(cell: string): Column | null {
   const k = squash(cell)
@@ -96,7 +100,7 @@ function ImportPart() {
     setPreview(null)
     setText('')
   })
-  const sample = [COLUMNS.map((c) => t(`tools.col_${c}`)).join('\t'), '6111234567896\tThé vert 250 g\tأتاي 250 غ\tÉpicerie\tpiece\t19,50\t18\t17,50\t15\t48\t12'].join('\n')
+  const sample = [COLUMNS.map((c) => t(`tools.col_${c}`)).join('\t'), '6111234567896\tThé vert 250 g\tأتاي 250 غ\tÉpicerie\tpiece\t19,50\t18\t17,50\t15\t48\t12\t6\t20'].join('\n')
 
   return (
     <Card className="p-4">
@@ -144,6 +148,7 @@ function ImportPart() {
                               <Badge tone={r.action === 'create' ? 'ok' : 'brand'}>{t(r.action === 'create' ? 'tools.action_create' : 'tools.action_update')}</Badge>
                               {r.new_family && <span className="text-[12px] text-body">{t('tools.new_family')}</span>}
                               {r.stock_ignored && <span className="text-[12px] text-body">{t('tools.stock_ignored')}</span>}
+                              {r.step_ignored && <span className="text-[12px] text-body">{t('tools.step_ignored')}</span>}
                             </span>}
                       </td>
                     </tr>

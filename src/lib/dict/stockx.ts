@@ -205,6 +205,7 @@ export const STOCKX: Record<string, Row> = {
   'tools.action_update': ['Mis à jour', 'تحديث', 'Updated'],
   'tools.new_family': ['nouvelle famille', 'صنف جديد', 'new family'],
   'tools.stock_ignored': ['stock ignoré (produit déjà connu)', 'لم يُحتسب المخزون (منتج موجود)', 'stock ignored (product already known)'],
+  'tools.step_ignored': ['palier ignoré (ce prix n’est pas renseigné)', 'لم تُحتسب العتبة (هذا الثمن غير مدخل)', 'step ignored (this price is not entered)'],
   'tools.import_go': ['Importer {n} produits', 'استورد المنتجات ({n})', 'Import {n} products'],
   'tools.import_go.one': ['Importer 1 produit', 'استورد منتجًا واحدًا', 'Import 1 product'],
   'tools.import_go.two': ['Importer 2 produits', 'استورد منتجين', 'Import 2 products'],
@@ -221,6 +222,8 @@ export const STOCKX: Record<string, Row> = {
   'tools.col_cost_price': ['Prix d’achat', 'سعر الشراء', 'Cost price'],
   'tools.col_stock': ['Stock', 'المخزون', 'Stock'],
   'tools.col_min_stock': ['Seuil d’alerte', 'حد التنبيه', 'Alert level'],   // the product form's word
+  'tools.col_demi_gros_from': ['Demi-gros à partir de', 'نصف الجملة ابتداء من', 'Semi-wholesale from'],
+  'tools.col_gros_from': ['Gros à partir de', 'الجملة ابتداء من', 'Wholesale from'],
   'tools.export_catalogue': ['Catalogue', 'قائمة المنتجات', 'Catalogue'],
   'tools.export_catalogue_sub': ['Tous les produits avec leurs prix et codes-barres, à ouvrir dans Excel ou à réimporter.', 'جميع المنتجات بأسعارها والباركود الخاص بها، لفتحها في Excel أو لإعادة استيرادها.', 'Every product with its prices and barcode, to open in Excel or import again.'],
   'tools.export_stock': ['État du stock', 'حالة المخزون', 'Stock report'],
@@ -269,6 +272,8 @@ export const STOCKX: Record<string, Row> = {
   'import.err_bad_cost': ['prix d’achat faux', 'سعر الشراء خاطئ', 'wrong cost price'],
   'import.err_bad_stock': ['stock faux', 'المخزون خاطئ', 'wrong stock'],
   'import.err_bad_min': ['stock minimum faux', 'الحد الأدنى خاطئ', 'wrong minimum stock'],
+  'import.err_bad_step': ['palier de quantité faux', 'عتبة الكمية خاطئة', 'wrong quantity step'],
+  'import.err_price_steps_order': ['palier du gros sous celui du demi-gros', 'عتبة الجملة أصغر من عتبة نصف الجملة', 'wholesale step below the semi-wholesale step'],
   'import.err_pack_barcode': ['code d’un conditionnement : mettez le code de l’unité', 'باركود تعبئة: ضع باركود الوحدة', 'a pack’s barcode: give the unit’s barcode'],
   'import.err_bad_unit': ['unité inconnue (pièce, kg, l, m)', 'وحدة غير معروفة (قطعة، كغ، ل، م)', 'unknown unit (piece, kg, l, m)'],
 
