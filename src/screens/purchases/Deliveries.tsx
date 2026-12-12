@@ -122,7 +122,7 @@ export function DeliveryModal({ id, onClose, onChanged }: { id: string; onClose:
                     {x.cheque_no && <span className="num text-body" dir="ltr">{x.cheque_no}{x.cheque_bank ? ` · ${x.cheque_bank}` : ''}</span>}
                     {x.cheque_due && <span className="text-body">{t('purchases.cheque_due_on', { date: date(x.cheque_due) })}</span>}
                     <span className="text-mute">{date(x.paid_on)}</span>
-                    {x.status !== 'valid' && <Badge tone="bad">{t(`cheques.status_${x.status}`)}</Badge>}
+                    {x.status !== 'valid' && <Badge tone="bad">{t(`purchases.cheque_status_${x.status}`)}</Badge>}
                     <span className={cx('num ms-auto font-bold', x.status === 'valid' ? 'text-ok' : 'text-mute line-through')}>{money(x.amount)}</span>
                   </div>
                 ))}

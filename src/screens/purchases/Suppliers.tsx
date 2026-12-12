@@ -8,7 +8,7 @@ import { Badge, Button, Card, Empty, Field, Modal, Note, Refused, Spinner, Stat,
 import { PrintCopy } from '../charges/shared'
 import { PayModal } from './Pay'
 import { ReturnModal } from './Return'
-import { StateBadge, num } from './shared'
+import { StateBadge, isoDay, num } from './shared'
 
 export function SuppliersTab({ version, onChanged }: { version: number; onChanged: () => void }) {
   const { t, money, date } = useI18n()
@@ -22,6 +22,7 @@ export function SuppliersTab({ version, onChanged }: { version: number; onChange
   const owed = rows.reduce((n, x) => n + Math.max(Number(x.balance), 0), 0)
   const late = rows.reduce((n, x) => n + Number(x.overdue), 0)
   const changed = () => { list.reload(); onChanged() }
+  const today = isoDay()
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -57,7 +58,9 @@ export function SuppliersTab({ version, onChanged }: { version: number; onChange
                     <td className={cx('td num text-end text-[15px] font-extrabold', x.balance > 0 ? 'text-ink' : 'text-mute')}>{money(x.balance, false)}</td>
                     <td className={cx('td num text-end font-bold', x.overdue > 0 ? 'text-bad' : 'text-mute')}>{money(x.overdue, false)}</td>
                     <td className="td num text-end">{x.open_count}</td>
-                    <td className="td num text-body">{x.next_due ? date(x.next_due) : '—'}</td>
+                    <td className="td num">{!x.next_due ? <span className="text-body">—</span>
+                      : String(x.next_due).slice(0, 10) < today ? <span className="font-bold text-bad">{t('purchases.overdue_since', { date: date(x.next_due) })}</span>
+                      : <span className="text-body">{date(x.next_due)}</span>}</td>
                     <td className="td num text-body">{x.last_purchase_at ? date(x.last_purchase_at) : '—'}</td>
                   </tr>
                 ))}
