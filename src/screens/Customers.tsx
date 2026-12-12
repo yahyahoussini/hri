@@ -208,6 +208,7 @@ function PaymentModal({ customer, onClose, onDone }: { customer: any; onClose: (
           </div>
         )}
         {tillClosed && <Note tone="warn">{t('customers.till_closed')}</Note>}
+        {!s.register?.open_session && !tillClosed && <Note tone="brand">{t('acct.no_till_needed')}</Note>}
         {value > customer.balance && <Note tone="bad">{t('err.payment_exceeds_balance')}</Note>}
       </div>
     </Modal>

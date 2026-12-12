@@ -5,5 +5,6 @@ export const families: Record<string, string[]> = {
   'acct.remind_': ['gentle', 'firm'],
   'acct.tone_': ['gentle', 'firm'],
   'acct.lang_': ['fr', 'ar'],
+  'acct.age_': ['30', '60', '90', '90p'],
   'acct.period_': ['month', 'last', '3m', 'all', 'range'],
 }

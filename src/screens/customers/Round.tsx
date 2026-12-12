@@ -12,7 +12,7 @@ import { useShop } from './Receipt'
 import RemindModal, { RemindedLine, type Remindable } from './Remind'
 
 const AGES = ['d30', 'd60', 'd90', 'd90p'] as const
-const AGE_KEY = { d30: 'acct.age_30', d60: 'acct.age_60', d90: 'acct.age_90', d90p: 'acct.age_90p' } as const
+const AGE = { d30: '30', d60: '60', d90: '90', d90p: '90p' } as const
 
 export default function Round({ onOpen }: { onOpen: (id: string) => void }) {
   const { t, money, date } = useI18n()
@@ -35,7 +35,7 @@ export default function Round({ onOpen }: { onOpen: (id: string) => void }) {
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Stat tone="brand" label={t('acct.total')} value={money(r.totals.balance)} sub={t('acct.debtors_n', { n: r.totals.count })} />
-        {AGES.map((a) => <Stat key={a} label={t(AGE_KEY[a])} value={<span className={cx(a === 'd90p' && r.totals[a] > 0 && 'text-bad')}>{money(r.totals[a])}</span>} />)}
+        {AGES.map((a) => <Stat key={a} label={t(`acct.age_${AGE[a]}`)} value={<span className={cx(a === 'd90p' && r.totals[a] > 0 && 'text-bad')}>{money(r.totals[a])}</span>} />)}
       </div>
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
@@ -53,7 +53,7 @@ export default function Round({ onOpen }: { onOpen: (id: string) => void }) {
             <table className="w-full min-w-[860px]">
               <thead><tr>
                 <th className="th">{t('customers.name')}</th><th className="th">{t('customers.oldest')}</th>
-                {AGES.map((a) => <th key={a} className="th text-end">{t(AGE_KEY[a])}</th>)}
+                {AGES.map((a) => <th key={a} className="th text-end">{t(`acct.age_${AGE[a]}`)}</th>)}
                 <th className="th text-end">{t('customers.owes')}</th><th className="th" />
               </tr></thead>
               <tbody>

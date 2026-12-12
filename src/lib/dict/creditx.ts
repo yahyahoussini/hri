@@ -26,6 +26,7 @@ export const CREDITX: Record<string, Row> = {
   'acct.wa_receipt_body': ['Bonjour {name}, nous avons bien reçu {amount} ({how}).', 'السلام عليكم {name}، توصلنا بمبلغ {amount} ({how}).', 'Hello {name}, we have received {amount} ({how}).'],
   'acct.wa_before_after': ['Solde avant : {before} · Solde après : {after}', 'الرصيد قبل: {before} · الرصيد بعد: {after}', 'Balance before: {before} · Balance after: {after}'],
   'acct.wa_thanks': ['Merci de votre confiance.', 'شكراً على ثقتكم.', 'Thank you for your trust.'],
+  'acct.no_till_needed': ['Pas besoin de caisse ouverte : seules les espèces vont dans le tiroir.', 'لا حاجة لصندوق مفتوح: النقد وحده يدخل الدرج.', 'No open till needed: only cash goes into the drawer.'],
   'acct.effet_number': ['N° de l’effet', 'رقم الكمبيالة', 'Bill no.'],
 
   // ── The statement of account ──
