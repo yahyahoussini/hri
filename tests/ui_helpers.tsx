@@ -54,8 +54,10 @@ export function watchPage() {
   afterAll(() => { console.error = realError; cleanup() })
 }
 
-/** Renders the whole shop program, as main.tsx does. */
+/** Renders the whole shop program, as main.tsx does, on the made-up demo shop unless the test set another mode first. */
 export function mountApp() {
+  const g = globalThis as { __HRI_CONFIG__?: Record<string, unknown> }
+  g.__HRI_CONFIG__ ??= { mode: 'demo' }
   return render(<I18nProvider><ToastProvider><App /></ToastProvider></I18nProvider>)
 }
 
