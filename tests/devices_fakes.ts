@@ -79,13 +79,18 @@ export function plug(o: { usb?: FakeUsb | null; serial?: FakeSerial | null }) {
 
 /** A canvas that draws nothing but remembers every text written on it (jsdom has none). */
 export const drawnTexts: string[] = []
+/** The writing direction the last ticket was drawn in. */
+export const canvasLog = { direction: '', width: 0 }
 export function fakeCanvas() {
   const ctx = {
-    font: '', textAlign: 'start', direction: 'ltr', textBaseline: 'alphabetic', fillStyle: '#000',
+    font: '', textAlign: 'start', textBaseline: 'alphabetic', fillStyle: '#000',
     measureText: (s: string) => ({ width: s.length * 11 }),
     fillText: (s: string) => { drawnTexts.push(s) },
     fillRect: () => {},
+    set direction(d: string) { canvasLog.direction = d },
+    get direction() { return canvasLog.direction },
     getImageData: (_x: number, _y: number, w: number, h: number) => {
+      canvasLog.width = w
       const data = new Uint8ClampedArray(w * h * 4)
       for (let i = 0; i < Math.min(data.length, 4000); i += 4) { data[i + 3] = 255 }   // a black band at the top
       return { data }

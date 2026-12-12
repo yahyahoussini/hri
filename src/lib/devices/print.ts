@@ -3,7 +3,7 @@
 // (see device.err.* in the dictionary). A sale is never held up by a printer: the till saves first,
 // prints after, and a printing fault is only a message.
 import { barcodeEan13, buildJob, concat } from './escpos'
-import { textRows } from './textTicket'
+import { needsPicture, textRows } from './textTicket'
 import { printRowsWithWindow } from './windowPrint'
 import type { DevicePrefs } from './prefs'
 import { drawRows, testRows, ticketRows, type PaperRow, type PaperWords } from './ticketPaper'
@@ -44,10 +44,21 @@ function reachable(prefs: DevicePrefs): void {
   if (prefs.printer === 'serial' && !can.serial) throw new DeviceError('no_serial')
 }
 
-async function printRows(rows: PaperRow[], prefs: DevicePrefs, dir: 'ltr' | 'rtl', drawer: boolean, copies = prefs.copies): Promise<void> {
+/**
+ * Sends rows to a printer driven directly, the fast way when it can: a ticket in French or English goes
+ * as the printer's own text (a few hundred bytes, accents in its table); a ticket in Arabic, or with any
+ * Arabic letter in it (a customer's name, a product's Arabic label), is drawn as a picture at the roll's
+ * width, right to left when the ticket is in Arabic, because printer fonts cannot join Arabic letters.
+ */
+async function printRows(rows: PaperRow[], prefs: DevicePrefs, words: Pick<PaperWords, 'dir' | 'lang'>, drawer: boolean, copies = prefs.copies): Promise<void> {
   reachable(prefs)
-  const raster = drawRows(rows, prefs.paper, dir)
-  await send(buildJob({ raster, copies, cut: true, drawer: drawer && prefs.drawer, drawerPin: prefs.drawerPin }), prefs)
+  const common = { copies, cut: true, cutMode: prefs.cutMode, drawer: drawer && prefs.drawer, drawerPin: prefs.drawerPin }
+  if (needsPicture(rows, words.lang)) {
+    const raster = drawRows(rows, prefs.paper, words.lang === 'ar' ? 'rtl' : words.dir)
+    await send(buildJob({ ...common, raster }), prefs)
+  } else {
+    await send(buildJob({ ...common, tail: textRows(rows, prefs.paper, prefs.encoding) }), prefs)
+  }
 }
 
 /**
@@ -58,7 +69,7 @@ export async function printTicket(sale: unknown, words: PaperWords, prefs: Devic
   if (prefs.printer === 'system') return systemPrint()
   const rows = ticketRows(sale, words)
   try {
-    await printRows(rows, prefs, words.dir, !!opts.drawer, opts.copies ?? prefs.copies)
+    await printRows(rows, prefs, words, !!opts.drawer, opts.copies ?? prefs.copies)
     reportTrouble(null)
   } catch (e) {
     // The sale is saved already: offer to try again or to print with Windows (see PrintTroubleDialog).
@@ -78,7 +89,7 @@ export async function kickDrawer(prefs: DevicePrefs): Promise<void> {
 /** A short page in both alphabets, to check the printer, the roll's width and the knife. */
 export async function printTestPage(shop: string, words: PaperWords, prefs: DevicePrefs): Promise<void> {
   if (prefs.printer === 'system') return systemPrint()
-  await printRows(testRows(shop, prefs.paper, words), prefs, words.dir, false, 1)
+  await printRows(testRows(shop, prefs.paper, words), prefs, words, false, 1)
 }
 
 /** Whether a ticket can leave on its own, with no dialog for the cashier to answer. */
