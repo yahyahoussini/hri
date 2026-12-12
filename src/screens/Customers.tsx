@@ -1,12 +1,15 @@
 // Clients & crédit: the shop's credit book. Who owes what, since when, against
 // which limit; payments (versements) clear the oldest debt first.
 import { useState } from 'react'
-import { Banknote, HandCoins, Pencil, Plus, Scale, Search, UserRound } from 'lucide-react'
+import { Banknote, HandCoins, Pencil, Plus, ReceiptText, Scale, Search, UserRound } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import type { Level } from '../lib/types'
+import { useDevicePrefs } from '../lib/devices/prefs'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, Toggle, cx, useAction, useLoad } from '../ui/kit'
+import { PrintCopy } from './charges/shared'
+import { ReceiptActions, ReceiptModal, ReceiptView, useShop } from './customers/Receipt'
 
 export default function Customers() {
   const { t, money, date, lang } = useI18n()
@@ -81,6 +84,7 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
   const s = useSession()
   const st = useLoad(() => rpc('customer_statement', { p_org: s.org, p_customer: id }), [id])
   const [modal, setModal] = useState<null | 'pay' | 'adjust'>(null)
+  const [receipt, setReceipt] = useState<string | null>(null)
   const d = st.data
   const c = d?.customer
   const changed = () => { setModal(null); st.reload(); onChanged() }
@@ -113,7 +117,7 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
             <h3 className="mb-2 text-[12px] font-bold uppercase tracking-wider text-mute">{t('customers.history')}</h3>
             <div className="overflow-x-auto rounded-btn border border-line">
               <table className="w-full min-w-[520px]">
-                <thead><tr><th className="th">{t('common.date')}</th><th className="th">{t('customers.movement')}</th><th className="th text-end">{t('common.amount')}</th><th className="th text-end">{t('customers.balance_after')}</th></tr></thead>
+                <thead><tr><th className="th">{t('common.date')}</th><th className="th">{t('customers.movement')}</th><th className="th text-end">{t('common.amount')}</th><th className="th text-end">{t('customers.balance_after')}</th><th className="th" /></tr></thead>
                 <tbody>
                   {d.ledger.map((l: any) => (
                     <tr key={l.id} className="row">
@@ -121,6 +125,9 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
                       <td className="td"><span className="font-semibold">{tt(`ledger.${l.kind}`, l.kind)}</span>{l.note ? <span className="text-body"> · {l.note}</span> : null}{l.by_name ? <span className="text-[12px] text-mute"> · {l.by_name}</span> : null}</td>
                       <td className={cx('td num text-end font-bold', l.amount < 0 ? 'text-ok' : 'text-ink')}>{'\u200E'}{l.amount > 0 ? '+' : '−'} {money(Math.abs(l.amount), false)}</td>
                       <td className="td num text-end text-body">{money(l.balance_after, false)}</td>
+                      <td className="td w-10 text-end">{l.ref_type === 'customer_payment' && (
+                        <button type="button" title={t('acct.reprint', { code: l.receipt_code })} aria-label={t('acct.reprint', { code: l.receipt_code })} className="rounded-btn p-1.5 text-body hover:bg-brand-tint hover:text-brand" onClick={() => setReceipt(l.ref_id)}><ReceiptText className="h-4 w-4" /></button>
+                      )}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -131,11 +138,25 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
       )}
       {modal === 'pay' && c && <PaymentModal customer={c} onClose={() => setModal(null)} onDone={changed} />}
       {modal === 'adjust' && c && <AdjustModal customer={c} onClose={() => setModal(null)} onDone={changed} />}
+      {receipt && <ReceiptModal paymentId={receipt} onClose={() => setReceipt(null)} />}
     </Modal>
   )
 }
 
-// ───────── Un versement ─────────
+// ───────── Un versement, then its receipt ─────────
+function PaidModal({ r, onDone }: { r: any; onDone: () => void }) {
+  const { t, money } = useI18n()
+  const shop = useShop()
+  const [prefs] = useDevicePrefs()
+  return (
+    <Modal title={t('customers.paid_title', { amount: money(r.amount) })} sub={t('customers.paid_sub', { balance: money(r.balance) })} onClose={onDone}
+      footer={<><ReceiptActions r={r} /><Button arrow onClick={onDone}>{t('common.done')}</Button></>}>
+      <ReceiptView r={r} shop={shop} paper={prefs.paper} />
+      <PrintCopy><ReceiptView r={r} shop={shop} paper={prefs.paper} /></PrintCopy>
+    </Modal>
+  )
+}
+
 type Method = 'cash' | 'cheque' | 'transfer' | 'card'
 function PaymentModal({ customer, onClose, onDone }: { customer: any; onClose: () => void; onDone: () => void }) {
   const { t, money } = useI18n()
@@ -148,18 +169,7 @@ function PaymentModal({ customer, onClose, onDone }: { customer: any; onClose: (
   const [clientId] = useState(newId)
   const value = Number(amount.replace(',', '.')) || 0
   const tillClosed = method === 'cash' && !s.register?.open_session
-  if (result) {
-    return (
-      <Modal title={t('customers.paid_title', { amount: money(result.amount) })} sub={t('customers.paid_sub', { balance: money(result.balance) })} onClose={onDone} footer={<Button arrow onClick={onDone}>{t('common.done')}</Button>}>
-        <div className="space-y-2">
-          <div className="text-[12px] font-bold uppercase tracking-wider text-mute">{t('customers.cleared')}</div>
-          {result.allocations.map((a: any, i: number) => (
-            <div key={i} className="flex justify-between rounded-btn border border-line px-3 py-2 text-[14px]"><span className="font-bold" dir={a.ticket_code ? 'ltr' : undefined}>{a.ticket_code ?? t('customers.old_book')}</span><span className="num font-bold text-ok">{'\u200E'}− {money(a.amount)}</span></div>
-          ))}
-        </div>
-      </Modal>
-    )
-  }
+  if (result) return <PaidModal r={result} onDone={onDone} />
   return (
     <Modal title={t('customers.collect')} sub={`${customer.name} · ${t('customers.owes')} ${money(customer.balance)}`} onClose={onClose}
       footer={<>
