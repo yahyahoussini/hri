@@ -1,4 +1,4 @@
-// Several tills and a phone on one shop's data (db/local_20261213000100_tills.sql says what each side keeps).
+// Several tills and a phone on one shop's data (db/local_140_tills.sql says what each side keeps).
 //
 // The MAIN till is the shop's computer as it always was: its database is the only one that is true. An ANNEX till
 // (a second counter) or a PHONE (stock counts, price checks) is paired with it once, with a code the main till
