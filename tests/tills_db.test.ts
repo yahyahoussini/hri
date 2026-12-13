@@ -279,12 +279,17 @@ describe('an annex till', () => {
     annex.setUser(gerant)
     await annex.rpc('cash_in_out', { p_org: org, p_session: session, p_kind: 'cash_out', p_amount: 20, p_note: 'Monnaie pour la caisse 1' })
     annex.setUser(caissier)
-    await annex.rpc('close_cash_session', { p_org: org, p_session: session, p_counted_cash: 190 })
+    // Counted note by note at the annex, as the till does it, with 100 DH kept for tomorrow.
+    await annex.rpc('close_cash_session_counted', { p_org: org, p_session: session, p_note: null,
+      p_count: { detail: [{ value: 100, count: 1 }, { value: 50, count: 1 }, { value: 20, count: 2 }], counted: 190, keep: 100 } })
     await annex.meshDevice!.round()
     await main.mesh.round()
     const day = (await q(main, `select s.status, s.counted_cash, s.closed_by, (select sum(amount) from hri.cash_movements m where m.cash_session_id = s.id and m.kind = 'cash_out') as out
       from hri.cash_sessions s join hri.registers r on r.id = s.register_id where r.code = 'C2'`))
     expect(day).toEqual([{ status: 'closed', counted_cash: '190.00', closed_by: caissier, out: '-20.00' }])
+    const kept = await q(main, `select s.kept_float, s.count_detail from hri.cash_sessions s join hri.registers r on r.id = s.register_id where r.code = 'C2'`)
+    expect(kept[0].kept_float).toBe('100.00')
+    expect(kept[0].count_detail).toEqual([{ value: 100, count: 1, amount: 100 }, { value: 50, count: 1, amount: 50 }, { value: 20, count: 2, amount: 40 }])
     expect((await main.mesh.list()).devices[0].failed).toEqual([])
   })
 })

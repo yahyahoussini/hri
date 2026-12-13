@@ -365,7 +365,14 @@ begin
        and (select opened_by from hri.cash_sessions where id = v_sess) <> v_user then
       perform hri_local.mesh_act_as(p_org, (select opened_by from hri.cash_sessions where id = v_sess));
     end if;
-    perform public.close_cash_session(p_org, v_sess, (b->>'counted')::numeric, nullif(trim(coalesce(b->>'note', '')), ''));
+    -- A day counted note by note, or with a float kept for tomorrow, is closed the same way here.
+    if jsonb_typeof(b->'detail') = 'array' or jsonb_typeof(b->'keep') = 'number' then
+      perform public.close_cash_session_counted(p_org, v_sess,
+        jsonb_build_object('detail', b->'detail', 'counted', b->'counted', 'keep', b->'keep'),
+        nullif(trim(coalesce(b->>'note', '')), ''));
+    else
+      perform public.close_cash_session(p_org, v_sess, (b->>'counted')::numeric, nullif(trim(coalesce(b->>'note', '')), ''));
+    end if;
     update hri.cash_sessions set closed_at = v_at where id = v_sess;
 
   elsif l.kind = 'count' then
@@ -630,7 +637,8 @@ begin
       from hri.cash_movements m where m.org_id = p_org and m.kind in ('cash_in', 'cash_out') and m.created_at > now() - interval '30 days'
     union all
     select 'day_close', 'close:' || s.id, s.closed_at, 3,
-           jsonb_build_object('session_id', s.id, 'by', s.closed_by, 'counted', s.counted_cash, 'note', s.note, 'at', s.closed_at, 'z_no', s.z_no)
+           jsonb_build_object('session_id', s.id, 'by', s.closed_by, 'counted', s.counted_cash, 'note', s.note, 'at', s.closed_at, 'z_no', s.z_no,
+                              'detail', s.count_detail, 'keep', s.kept_float)
       from hri.cash_sessions s where s.org_id = p_org and s.status = 'closed' and s.closed_at > now() - interval '30 days'
   ), fresh as (
     insert into hri_local.mesh_outbox (kind, ref, body, made_at)

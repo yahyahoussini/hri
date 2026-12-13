@@ -533,7 +533,7 @@ export async function forgetSelf(shop: LocalShop): Promise<void> {
 
 /** The functions an annex till may call on its own copy; everything else is done at the main till. */
 export const ANNEX_WRITES = new Set([
-  'create_sale', 'open_cash_session', 'close_cash_session', 'cash_in_out', 'hold_ticket', 'take_held_ticket', 'delete_held_ticket',
+  'create_sale', 'open_cash_session', 'close_cash_session', 'close_cash_session_counted', 'cash_in_out', 'hold_ticket', 'take_held_ticket', 'delete_held_ticket',
   'open_drawer', 'request_approval',
 ])
 

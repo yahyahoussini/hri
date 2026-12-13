@@ -207,7 +207,7 @@ export class LocalShop implements Driver {
         await this.flush()
         if (dev) dev.changed(); else this.mesh.changed()
       }
-      if (fn === 'close_cash_session') void this.autoBackup('day_closed').catch(() => { /* reported in the backup's status line */ })
+      if (fn === 'close_cash_session' || fn === 'close_cash_session_counted') void this.autoBackup('day_closed').catch(() => { /* reported in the backup's status line */ })
       return r
     } catch (e) {
       if (hold && isReadOnlyRefusal(e)) throw new HriError(HOLD_CODE[hold])
