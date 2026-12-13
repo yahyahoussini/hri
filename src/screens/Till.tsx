@@ -37,6 +37,7 @@ import { DeviceStatus } from '../lib/devices/status'
 import { VersementDialog, VersementDone, versementDevices } from './till/Versement'
 import { CountBlock, CountGrid, GapLine, countLines, countTotal, type Counts } from './till/CountDrawer'
 import { useShop } from './customers/Receipt'
+import { TillsStatus } from './Tills'
 
 type Pack = CatalogProduct['packagings'][number]
 /** The till's product: `cost` (purchase cost per base unit) comes only to those allowed to see costs. */
@@ -627,6 +628,7 @@ function Selling() {
         <h1 className="text-[24px] font-extrabold leading-none tracking-tight text-ink">{t('nav.till')}</h1>
         <Kicker>{`${reg.name} · ${t('till.open_since', { time: time(sess.opened_at) })}`}</Kicker>
         <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+          <TillsStatus />
           <DeviceStatus />
           <button type="button" data-testid="till-sound" aria-pressed={prefs.sound} aria-label={t(prefs.sound ? 'ux.sound_on' : 'ux.sound_off')} title={t(prefs.sound ? 'ux.sound_on' : 'ux.sound_off')}
             onClick={() => { putPrefs({ sound: !prefs.sound }); beep('ok', !prefs.sound) }}

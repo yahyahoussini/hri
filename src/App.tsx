@@ -18,7 +18,9 @@ import { remember } from './lib/local/vault'
 import { SessionContext, type Session } from './lib/session'
 import type { Ctx } from './lib/types'
 import { ApprovalProvider } from './ui/Approval'
-import { NAV, Shell } from './ui/Shell'
+import { NAV, navOpen, Shell } from './ui/Shell'
+import { ANNEX_RIGHTS } from './lib/local/tills'
+import { JoinShop, PhoneHome, RemovedDevice, WaitingCopy } from './screens/Tills'
 import { ReportsWatcher } from './screens/reports/Watcher'
 import { DevicesWatcher } from './lib/devices/status'
 import { Empty } from './ui/kit'
@@ -78,6 +80,8 @@ export default function App() {
   const [inviteOpen, setInviteOpen] = useState(true)
   const [code, setCode] = useState<string | null>(address.code)
   const [justCreated, setJustCreated] = useState(false)
+  /** A new computer joining a shop that has its main till (an annex till or a phone, screens/Tills.tsx). */
+  const [joining, setJoining] = useState(false)
   const [route, go] = useHashRoute()
   const started = useRef(false)
   // A licence code opened while the program is already open.
@@ -203,9 +207,11 @@ export default function App() {
   }, [closeDemo])
 
   const m = ctx?.memberships[0] ?? null
+  // On an annex till, people sell and keep their till day; the rest is done at the main till.
+  const annex = !aside && shop?.meshDevice?.role === 'annex'
   const session = useMemo<Session | null>(() => {
     if (!ctx || !m) return null
-    const can = (p: string) => m.permissions.includes(p)
+    const can = (p: string) => m.permissions.includes(p) && (!annex || ANNEX_RIGHTS.has(p))
     return {
       ctx, m, org: m.org_id, can,
       has: (part: string) => m.modules.includes(part),
@@ -217,7 +223,7 @@ export default function App() {
       demoUsers: demo?.users ?? null,
       mode,
     }
-  }, [ctx, m, loadCtx, signOut, demo, go, mode])
+  }, [ctx, m, loadCtx, signOut, demo, go, mode, annex])
 
   if (failed) return <BootScreen step={step} error={failed} />
   if (taken) return <TabTaken />
@@ -233,6 +239,9 @@ export default function App() {
   if (shop && !aside && shop.hold === 'clock') return <ClockScreen shop={shop} />
 
   const inviteBroken = !!address.invite && !invite && inviteOpen
+  // A paired device the main till removed, or one still waiting for the main till's first copy.
+  if (shop && !aside && shop.meshDevice?.removed) return <RemovedDevice shop={shop} />
+  if (shop && !aside && shop.meshDevice && !shop.org) return <WaitingCopy />
   if (!signedIn || !ctx) {
     if (demo) {
       return <DemoSignIn users={demo.users} onBack={aside ? closeDemo : undefined} practice={!!aside && !!shop?.org}
@@ -242,10 +251,12 @@ export default function App() {
       if (justCreated && shop.org) {
         return <ShopReady shop={shop} trialDays={config.trialDays} onEnter={async () => { await loadCtx(); setJustCreated(false); setSignedIn(true) }} />
       }
+      if (!shop.org && joining) return <JoinShop shop={shop} onBack={() => setJoining(false)} />
       if (!shop.org) {
         return (
           <>
             <Welcome trialDays={config.trialDays} onRestore={setRestoreFile} onDemo={() => openDemo(false)} invite={invite} inviteBroken={inviteBroken}
+              onJoin={config.server ? () => setJoining(true) : undefined}
               onCreate={async (input: NewShop) => {
                 await shop.createShop(input)
                 remember(SINCE_KEY, new Date().toISOString())
@@ -265,7 +276,11 @@ export default function App() {
   }
   if (!session) return <Onboarding ctx={ctx} onDone={loadCtx} onSignOut={signOut} />
 
-  const allowed = NAV.filter((n) => session.can(n.perm))
+  // A phone shows one page: prices, stock and counting.
+  if (shop && !aside && shop.meshDevice?.role === 'phone') {
+    return <SessionContext.Provider value={session}><PhoneHome shop={shop} /></SessionContext.Provider>
+  }
+  const allowed = NAV.filter((n) => navOpen(session, n))
   const current = allowed.find((n) => n.id === route) ?? (route && NAV.some((n) => n.id === route) ? null : allowed[0])
   const Screen = current ? SCREENS[current.id] : null
 

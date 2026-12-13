@@ -19,7 +19,7 @@ import {
 watchPage()
 
 const CAISSIER = ['till', 'tickets', 'customers', 'stock']
-const GERANT = ['dashboard', 'reports', 'till', 'tickets', 'customers', 'purchases', 'stock', 'cash', 'charges', 'team']
+const GERANT = ['dashboard', 'reports', 'till', 'tickets', 'customers', 'purchases', 'stock', 'cash', 'charges', 'team', 'settings']   // settings: only Caisses et téléphones (tests/tills_ui)
 const OWNER = ['dashboard', 'reports', 'till', 'tickets', 'customers', 'purchases', 'stock', 'cash', 'charges', 'staff', 'team', 'settings']
 
 describe('the app, used as each of the three roles', () => {
@@ -139,7 +139,7 @@ describe('the app, used as each of the three roles', () => {
     await open('dashboard')
     fireEvent.click(moreButton())
     const menu = screen.getByRole('menu')
-    expect(within(menu).getAllByRole('menuitem').map((x) => x.textContent)).toEqual(['reports', 'purchases', 'cash', 'charges', 'team'].map((id) => tx(`nav.${id}`)))
+    expect(within(menu).getAllByRole('menuitem').map((x) => x.textContent)).toEqual(['reports', 'purchases', 'cash', 'charges', 'team', 'settings'].map((id) => tx(`nav.${id}`)))
     fireEvent.click(within(menu).getByRole('menuitem', { name: tx('nav.team') }))
     await settle()
     expect(screen.queryByRole('menu')).toBeNull()

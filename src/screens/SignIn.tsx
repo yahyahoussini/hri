@@ -248,8 +248,10 @@ export function ClockScreen({ shop }: { shop: LocalShop }) {
 type WelcomeChoice = 'create' | 'restore' | 'demo'
 
 /** First start on this computer: create the shop, bring back a backup, or look at the demonstration first. */
-export function Welcome({ trialDays, onCreate, onRestore, onDemo, invite, inviteBroken }: {
+export function Welcome({ trialDays, onCreate, onRestore, onDemo, invite, inviteBroken, onJoin }: {
   trialDays: number
+  /** Offered when the settings name the seller's server: this computer becomes an annex till or a phone of a shop. */
+  onJoin?: () => void
   onCreate: (shop: NewShop) => Promise<void>
   onRestore: (file: File) => void
   onDemo: () => Promise<void>
@@ -277,7 +279,7 @@ export function Welcome({ trialDays, onCreate, onRestore, onDemo, invite, invite
         <p className="mt-3 text-[13px] text-mute" dir="ltr">{t('local.welcome_three')}</p>
         {inviteBroken && <div className="mx-auto mt-4 max-w-lg text-start"><Note tone="warn">{t('local.invite_broken')}</Note></div>}
       </section>
-      <section className="mt-10 grid gap-4 md:grid-cols-3">
+      <section className={cx('mt-10 grid gap-4 md:grid-cols-3', onJoin && 'lg:grid-cols-4')}>
         {choices.map((c) => (
           <Card key={c.id} className={cx('flex flex-col p-5', c.id === 'create' && 'border-brand')}>
             <c.icon className="h-6 w-6 text-brand" />
@@ -297,6 +299,14 @@ export function Welcome({ trialDays, onCreate, onRestore, onDemo, invite, invite
             )}
           </Card>
         ))}
+        {onJoin && (
+          <Card className="flex flex-col p-5" data-testid="welcome-join">
+            <MonitorSmartphone className="h-6 w-6 text-brand" />
+            <div className="mt-3 text-[18px] font-extrabold tracking-tight text-ink">{t('tills.join')}</div>
+            <p className="mt-1 flex-1 text-[13.5px] text-body">{t('tills.join_sub')}</p>
+            <Button className="mt-4 w-full" arrow variant="secondary" disabled={busy} onClick={onJoin}>{t('tills.join')}</Button>
+          </Card>
+        )}
       </section>
     </div>
   )

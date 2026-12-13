@@ -91,7 +91,7 @@ export async function secondVerdict(shop: LocalShop): Promise<Verdict & { code: 
   const good = read && read.good ? read.licence : null
   const org = (await shop.db.query<OrgValues>(
     'select licence_kind, licence_id, max_registers, status from hri.organizations where id = $1', [shop.org])).rows[0] ?? null
-  const reason = judge(org, code, good, shop.device, shop.now())
+  const reason = judge(org, code, good, shop.licenceDevice, shop.now())
   return { ok: reason === 'ok' || reason === 'trial', reason, at: Date.now(), licenceId: good?.id ?? null, code }
 }
 
