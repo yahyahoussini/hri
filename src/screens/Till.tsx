@@ -8,7 +8,7 @@
 // for its address bar whatever the page asks.)
 // The till never decides a price or a right on its own; the back end does.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownLeft, Check, ChevronUp, FileText, HandCoins, Inbox, Lock, Maximize2, Minimize2, Minus, Package, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Star, Trash2, Undo2, UserRound, Volume2, VolumeX, Wallet, X, Image as ImageIcon, ImageOff } from 'lucide-react'
+import { ArrowDownLeft, Check, ChevronUp, FileSignature, FileText, HandCoins, Inbox, Lock, Maximize2, Minimize2, Minus, Package, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Star, Trash2, Undo2, UserRound, Volume2, VolumeX, Wallet, X, Image as ImageIcon, ImageOff } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
 import { kickDrawer, printTicket, printsDirectly } from '../lib/devices/print'
 import { useDevicePrefs } from '../lib/devices/prefs'
@@ -30,6 +30,7 @@ import { deviceSentence, usePaperWords } from './till/deviceText'
 import { useKeys } from './till/keys'
 import { Keycap, PayModal, amountText, type Part } from './till/PayModal'
 import { draftKey, readDraft, writeDraft, type Draft, type DraftLine } from './till/draft'
+import { giveBack, takeFromQuote } from './offers/handover'
 import { MiscDialog, QuickProduct, UnknownCode, miscShown, type Misc } from './till/Misc'
 import { parseQty, parseTimes, useQtyKeys } from './till/qtyKeys'
 import { DeviceStatus } from '../lib/devices/status'
@@ -123,6 +124,8 @@ function Selling() {
   const [discount, setDiscount] = useState('')
   const [note, setNote] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
+  // A quote loaded from Tickets › Devis: the sale is saved through sell_quote, which marks the quote sold.
+  const [quote, setQuote] = useState<{ id: string; number: string } | null>(null)
   // A long ticket is not thrown away by one stray tap: from 3 lines on, "Vider" asks once, for a few seconds.
   const [sureClear, setSureClear] = useState(false)
   const [modal, setModal] = useState<null | 'pay' | 'customer' | 'close' | 'cash' | 'hold' | 'held' | 'return' | 'debtor' | 'versement'>(null)
@@ -257,6 +260,7 @@ function Selling() {
     setDiscount(d.discount ?? '')
     setNote(d.note ?? '')
     if (d.note) setNoteOpen(true)
+    setQuote(d.quote ?? null)
     if (r.missing > 0) toast(t('held.missing', { n: r.missing }), 'bad')
     // The customer's debt may have changed meanwhile (a payment taken in Clients): read it again.
     if (d.customer?.id) {
@@ -274,15 +278,28 @@ function Selling() {
     if (d && d.session === sessionId) restore(d, catalog.data.products ?? [])
     else if (d) { writeDraft(key + ':old', d); writeDraft(key, null); setOffer(d) }
     if (old && !(d && d.session !== sessionId)) setOffer(old)
+    // A quote handed over by Tickets › Devis: its lines become the ticket. A ticket already in progress is
+    // kept aside and offered back (as an earlier day's ticket is); with one kept aside already, the quote waits.
+    const h = takeFromQuote()
+    if (h) {
+      const busy = d && d.session === sessionId && d.lines.length > 0
+      if (busy && old) { giveBack(h); toast(t('offer.till_busy', { number: h.quote.number }), 'bad') }
+      else {
+        if (busy) { writeDraft(key + ':old', d); setOffer(d) }
+        restore({ v: 1, session: sessionId, saved_at: new Date().toISOString(), lines: h.lines, customer: h.customer, level: null, discount: h.discount, note: '', quote: h.quote }, catalog.data.products ?? [])
+        saleId.current = newId()
+        toast(t('offer.till_loaded', { number: h.quote.number }))
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog.data])
   useEffect(() => {
     if (!ready.current) return
     writeDraft(key, {
-      v: 1, session: sessionId, saved_at: new Date().toISOString(), customer, level: pick, discount, note,
+      v: 1, session: sessionId, saved_at: new Date().toISOString(), customer, level: pick, discount, note, quote,
       lines: lines.map(toDraft),
     })
-  }, [key, sessionId, lines, customer, pick, discount, note])
+  }, [key, sessionId, lines, customer, pick, discount, note, quote])
   const takeOffer = () => { if (offer && lines.length === 0) { restore(offer); writeDraft(key + ':old', null); setOffer(null) } }
   const dropOffer = () => { writeDraft(key + ':old', null); setOffer(null) }
   const topIds: string[] = Array.isArray(top.data) ? top.data : []
@@ -363,7 +380,7 @@ function Selling() {
     else addQty(product, pack, 1)
   }
   const setQty = (key: string, value: number) => setLines((cur) => value <= 0 ? cur.filter((l) => l.key !== key) : cur.map((l) => l.key === key ? { ...l, qty: value } : l))
-  const clear = () => { setLines([]); setSelected(null); setCustomer(null); setPick(null); setDiscount(''); setNote(''); setNoteOpen(false); saleId.current = newId(); debtPayId.current = newId() }
+  const clear = () => { setLines([]); setSelected(null); setCustomer(null); setPick(null); setDiscount(''); setNote(''); setNoteOpen(false); setQuote(null); saleId.current = newId(); debtPayId.current = newId() }
   const askClear = () => {
     if (lines.length < 3 || sureClear) { setSureClear(false); clear(); return }
     setSureClear(true)
@@ -499,7 +516,7 @@ function Selling() {
   useKeys({
     F2: () => searchRef.current?.focus(),
     F4: () => setModal('customer'),
-    F3: () => { if (lines.length) setModal('hold') },
+    F3: () => { if (lines.length && !quote) setModal('hold') },
     F7: () => setModal('held'),
     F8: () => setModal('return'),
     F9: () => { if (lines.length) setModal('pay') },
@@ -522,16 +539,18 @@ function Selling() {
   }
 
   const pay = (payments: Part[], onDebt?: number) => run(async () => {
-    const sale = await approve((approvalId) => {
-      const p_sale = {
-        client_uuid: saleId.current, register_id: reg.id, customer_id: customer?.id ?? null, price_level: pick ?? undefined,
-        lines: lines.map(saleLine),
-        discount: disc, payments, approval_id: approvalId, note: note.trim() || null,
-      }
-      // Part of the change on the customer's older credit: the sale and the payment are saved together.
-      return onDebt ? rpc('create_sale_with_payment', { p_org: s.org, p_sale, p_payment: { client_uuid: debtPayId.current, amount: onDebt } })
-        : rpc('create_sale', { p_org: s.org, p_sale })
+    const p_sale = (approvalId?: string) => ({
+      client_uuid: saleId.current, register_id: reg.id, customer_id: customer?.id ?? null, price_level: pick ?? undefined,
+      lines: lines.map(saleLine),
+      discount: disc, payments, approval_id: approvalId, note: note.trim() || null,
     })
+    // A loaded quote is sold through sell_quote (no old credit then); part of the change on the customer's older
+    // credit saves the sale and the payment together.
+    const sale = await approve((approvalId) => quote
+      ? rpc('sell_quote', { p_org: s.org, p_quote: quote.id, p_sale: p_sale(approvalId) })
+      : onDebt ? rpc('create_sale_with_payment', { p_org: s.org, p_sale: p_sale(approvalId), p_payment: { client_uuid: debtPayId.current, amount: onDebt } })
+        : rpc('create_sale', { p_org: s.org, p_sale: p_sale(approvalId) }))
+    if (quote) toast(t('offer.sold_toast', { number: quote.number, ticket: sale.ticket_code }))
     setModal(null)
     setReceipt(sale)
     setLastSale(sale)
@@ -565,6 +584,7 @@ function Selling() {
     setSelected(next.length ? next[next.length - 1].key : null)
     setCustomer(r.customer ?? null)
     setPick(null)
+    setQuote(null)
     setDiscount(Number(r.discount) > 0 ? amountText(Number(r.discount), 'en') : '')
     saleId.current = newId()
     setModal(null)
@@ -743,6 +763,13 @@ function Selling() {
               </div>
             )}
 
+            {quote && (
+              <div data-testid="till-quote" className="flex items-center gap-2 border-b border-line bg-brand-tint/60 px-4 py-2 text-[13px] font-bold text-brand">
+                <FileSignature className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{t('offer.till_banner', { number: quote.number })}</span>
+                <button type="button" onClick={() => setQuote(null)} className="rounded-btn px-2 py-0.5 text-[12px] underline decoration-dotted underline-offset-2 hover:bg-white/60">{t('offer.till_detach')}</button>
+              </div>
+            )}
             {offer && (
               <div className="border-b border-line bg-warn-tint/50 px-4 py-3">
                 <div className="text-[13.5px] font-bold text-ink">{t('till.kept_title', { date: date(offer.saved_at, true), n: offer.lines.length })}</div>
@@ -858,7 +885,7 @@ function Selling() {
                 <span className="num text-[32px] font-extrabold leading-none tracking-tight text-ink">{money(total)}</span>
               </div>
               <div className="flex gap-2">
-                <Button variant="soft" size="sm" className="flex-1 whitespace-nowrap" icon={<PauseCircle className="h-4 w-4" />} disabled={lines.length === 0} onClick={() => setModal('hold')}>{t('till.hold')}<Keycap k="F3" /></Button>
+                <Button variant="soft" size="sm" className="flex-1 whitespace-nowrap" icon={<PauseCircle className="h-4 w-4" />} disabled={lines.length === 0 || !!quote} onClick={() => setModal('hold')}>{t('till.hold')}<Keycap k="F3" /></Button>
                 <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<RotateCcw className="h-4 w-4" />} onClick={() => setModal('held')}>
                   {t('till.held')}{heldRows.length > 0 && <Badge tone="brand">{heldRows.length}</Badge>}<Keycap k="F7" />
                 </Button>
@@ -888,7 +915,7 @@ function Selling() {
       )}
 
       {modal === 'customer' && <CustomerPicker onClose={() => setModal(null)} onPick={(c) => { setCustomer(c); setPick(null); setModal(null) }} />}
-      {modal === 'pay' && <PayModal total={total} customer={customer} busy={busy} refRequired={prefs.cardRefRequired} collect={canCollect} onClose={() => setModal(null)} onPay={pay} />}
+      {modal === 'pay' && <PayModal total={total} customer={customer} busy={busy} refRequired={prefs.cardRefRequired} collect={canCollect && !quote} onClose={() => setModal(null)} onPay={pay} />}
       {modal === 'debtor' && <CustomerPicker debtors onClose={() => { setModal(null); searchRef.current?.focus() }} onPick={(c) => { if (c) { setPayFor(c); setModal('versement') } }} />}
       {modal === 'versement' && payFor && (
         <VersementDialog key={payFor.id} customer={payFor} registerId={reg.id} onPickOther={() => setModal('debtor')}

@@ -16,6 +16,13 @@ export default function Dashboard() {
   const s = useSession()
   const sum = useLoad(() => rpc('dashboard_summary', { p_org: s.org, p_days: 7 }), [s.org])
   const todo = useLoad(() => rpc<Todo[]>('todo_today', { p_org: s.org }), [s.org])
+  // Quotes sent and not answered yet, or accepted and not sold yet (Tickets › Devis).
+  const quotes = useLoad(() => (s.can('quotes.manage') ? rpc<any[]>('list_quotes', { p_org: s.org, p_filter: { state: 'waiting', limit: 500 } }) : Promise.resolve([])), [s.org])
+  const waiting = (quotes.data ?? []) as any[]
+  const todoItems: Todo[] | null = todo.data ? [...todo.data, ...(waiting.length ? [{
+    code: 'quotes_waiting', count: waiting.length, screen: 'tickets',
+    amount: Math.round(waiting.reduce((n, q) => n + Number(q.total), 0) * 100) / 100,
+  }] : [])] : null
   const d = sum.data
   if (sum.error) return <Card><Refused error={sum.error} /></Card>
   if (!d) return <Spinner />
@@ -70,7 +77,7 @@ export default function Dashboard() {
           : <Stat locked label={t('dash.profit_today')} value={<span className="inline-flex items-center gap-2 text-[16px]"><Lock className="h-4 w-4" />{t('dash.owner_only')}</span>} sub={t('dash.profit_locked_sub')} />}
       </div>
 
-      {todo.data && <TodoList items={todo.data} />}
+      {todoItems && <TodoList items={todoItems} />}
 
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
         <WindowCard title={t('dash.week')} right={<span className="num text-[12.5px] font-bold text-body">{money((d.days as any[]).reduce((n, x) => n + Number(x.total), 0))}</span>}>
@@ -146,6 +153,11 @@ export default function Dashboard() {
 }
 
 /** What waits for the reader today; a line opens its screen when the reader may open it. */
+/** Tickets opens on its Devis tab. */
+function openQuotes() {
+  try { sessionStorage.setItem('hri.tickets.tab', 'quotes') } catch { /* no storage: Tickets opens as usual */ }
+}
+
 function TodoList({ items }: { items: Todo[] }) {
   const { t, money } = useI18n()
   const s = useSession()
@@ -165,7 +177,7 @@ function TodoList({ items }: { items: Todo[] }) {
             return (
               <li key={x.code}>
                 {may(x.screen) ? (
-                  <button type="button" onClick={() => s.go(x.screen)} className="flex w-full items-center gap-3 px-4 py-2.5 text-start hover:bg-panel/60">
+                  <button type="button" onClick={() => { if (x.code === 'quotes_waiting') openQuotes(); s.go(x.screen) }} className="flex w-full items-center gap-3 px-4 py-2.5 text-start hover:bg-panel/60">
                     {body}<ArrowRight className="h-4 w-4 shrink-0 text-brand rtl:rotate-180" />
                   </button>
                 ) : <div className="flex items-center gap-3 px-4 py-2.5">{body}</div>}

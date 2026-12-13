@@ -3,7 +3,7 @@
 // A ticket opens to be printed again, to give its invoice ("Facture", numbered by the
 // database once for all) or its delivery note, to take goods back or to be cancelled.
 // Cancelling a ticket or taking goods back needs the right, or a manager's PIN.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Ban, FileText, Printer, Receipt, Search, Truck, Undo2 } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
 import { printTicket, systemPrint } from '../lib/devices/print'
@@ -13,10 +13,27 @@ import { useSession } from '../lib/session'
 import { useApproval } from '../ui/Approval'
 import { TicketView } from '../ui/Ticket'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, useAction, useLoad, useToast } from '../ui/kit'
+import { QuotesTab } from './offers/Quotes'
 import { DeliveryNote, InvoiceSheet } from './till/Invoice'
 import { deviceSentence, usePaperWords } from './till/deviceText'
 
+/** Which tab opens first: the dashboard's "Devis en attente" opens the quotes. */
+function firstTab(): 'sales' | 'quotes' {
+  try {
+    const v = sessionStorage.getItem('hri.tickets.tab')
+    if (v !== null) sessionStorage.removeItem('hri.tickets.tab')
+    return v === 'quotes' ? 'quotes' : 'sales'
+  } catch { return 'sales' }
+}
+
 export default function Tickets() {
+  const { t } = useI18n()
+  const [tab, setTab] = useState(firstTab)
+  const tabs = <Seg value={tab} onChange={setTab} options={[{ value: 'sales', label: t('nav.tickets') }, { value: 'quotes', label: t('offer.tab_quotes') }]} />
+  return tab === 'quotes' ? <QuotesTab tabs={tabs} /> : <SalesTab tabs={tabs} />
+}
+
+function SalesTab({ tabs }: { tabs: ReactNode }) {
   const { t, money, date } = useI18n()
   const s = useSession()
   const [q, setQ] = useState('')
@@ -26,7 +43,7 @@ export default function Tickets() {
   const rows: any[] = list.data ?? []
   return (
     <div>
-      <PageHead kicker={t('tickets.kicker')} title={t('nav.tickets')} sub={s.can('sales.view_all') ? t('tickets.sub_all') : t('tickets.sub_mine')} />
+      <PageHead kicker={t('tickets.kicker')} title={t('nav.tickets')} sub={s.can('sales.view_all') ? t('tickets.sub_all') : t('tickets.sub_mine')} actions={tabs} />
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
