@@ -21,19 +21,19 @@ interface Product {
   id: string; name: string; name_ar: string | null; unit: string; price: number; price_demi_gros: number | null; price_gros: number | null
   vat_rate: number; cost_price: number; stock: number; last_cost: number | null; barcodes: string[]; packagings: Pack[]
 }
-interface Line {
+export interface Line {
   key: string; pid: string; pack: string; qty: string; cost: string
   disc: string; free: string; rate: string; exp: string
   prices: Partial<Record<PriceLevel, string>>; apply: Partial<Record<PriceLevel, boolean>>
 }
-type Term = '0' | '15' | '30' | '60' | 'date'
-interface Draft {
+export type Term = '0' | '15' | '30' | '60' | 'date'
+export interface Draft {
   supplier: string; newName: string; wh: string; doc: string; docDate: string; term: Term; dueDate: string; lines: Line[]
   paid: string; method: PayMethod; cheque: ChequeInput; note: string
   ht: boolean; remise: string; remiseIn: 'pct' | 'dh'; paper: string
 }
 
-const fillLine = (l: Partial<Line>): Line => ({ key: newId(), pid: '', pack: '', qty: '1', cost: '', disc: '', free: '', rate: '', exp: '', prices: {}, apply: {}, ...l })
+export const fillLine = (l: Partial<Line>): Line => ({ key: newId(), pid: '', pack: '', qty: '1', cost: '', disc: '', free: '', rate: '', exp: '', prices: {}, apply: {}, ...l })
 
 /** A draft left when the reader went to create an unknown product; read once. */
 export function takeDraft(): Draft | null {
@@ -54,7 +54,13 @@ const readMargin = () => {
   } catch { return DEFAULT_MARGIN }
 }
 
-export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: any[]; draft: Draft | null; onClose: () => void; onDone: () => void }) {
+/**
+ * orderId: the delivery of a supplier's order (Achats › Commandes). The form starts from the order's lines and saves
+ * through receive_supplier_order, which saves the delivery the same way and ties it to the order.
+ */
+export function ReceiveForm({ suppliers, draft, orderId, title, onClose, onDone }: {
+  suppliers: any[]; draft: Draft | null; orderId?: string; title?: string; onClose: () => void; onDone: () => void
+}) {
   const { t, money, nm, qty, date, lang } = useI18n()
   const s = useSession()
   const { busy, run } = useAction()
@@ -193,7 +199,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
         supplierId = madeSupplier.current
       }
       try {
-        await rpc('receive_purchase', { p_org: s.org, p_purchase: {
+        const purchase = {
           client_uuid: clientId, supplier_id: supplierId, warehouse_id: d.wh, doc_no: d.doc.trim() || undefined,
           doc_date: d.docDate, due_date: due, note: d.note.trim() || undefined, confirm_duplicate: confirmDuplicate || undefined,
           prices_ht: d.ht || undefined,
@@ -205,7 +211,9 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
             ...(pricesOf(l) ? { prices: pricesOf(l) } : {}),
           })),
           ...(paid > 0 ? { payment: { amount: paid, ...paymentPayload(d.method, d.cheque, s.register?.id) } } : {}),
-        } })
+        }
+        if (orderId) await rpc('receive_supplier_order', { p_org: s.org, p_order: orderId, p_purchase: purchase })
+        else await rpc('receive_purchase', { p_org: s.org, p_purchase: purchase })
       } catch (e) {
         if (e instanceof HriError && e.code === 'document_already_received') { setDup(true); return false }
         throw e
@@ -217,7 +225,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
   const priceLabel = (level: PriceLevel) => t(`level.${level}`)
 
   return (
-    <Modal wide title={t('purchases.receive')} sub={t('purchases.receive_sub')} onClose={onClose}
+    <Modal wide title={title ?? t('purchases.receive')} sub={t('purchases.receive_sub')} onClose={onClose}
       footer={<>
         <div className="me-auto text-[14px] text-body">{t('purchases.total_ttc')} <b className="num text-[17px] text-ink">{money(total)}</b></div>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
@@ -228,7 +236,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
           {/* The supplier's paper */}
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label={t('purchases.supplier')}>
-              <select className="input" value={d.supplier} onChange={(e) => set({ supplier: e.target.value })}>
+              <select className="input" value={d.supplier} disabled={!!orderId} onChange={(e) => set({ supplier: e.target.value })}>
                 {suppliers.filter((x) => x.is_active || x.id === d.supplier).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 <option value="new">{t('purchases.new_supplier')}</option>
                 <option value="none">{t('purchases.no_supplier')}</option>
@@ -287,7 +295,7 @@ export function ReceiveForm({ suppliers, draft, onClose, onDone }: { suppliers: 
               <Note tone="bad">
                 <div>{t('purchases.unknown_code', { code: unknown })}</div>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <Button size="sm" variant="secondary" icon={<PackagePlus className="h-4 w-4" />} onClick={createProduct}>{t('purchases.create_product')}</Button>
+                  {!orderId && <Button size="sm" variant="secondary" icon={<PackagePlus className="h-4 w-4" />} onClick={createProduct}>{t('purchases.create_product')}</Button>}
                   <Button size="sm" variant="ghost" onClick={() => setUnknown(null)}>{t('common.cancel')}</Button>
                 </div>
               </Note>
