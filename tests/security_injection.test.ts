@@ -49,7 +49,8 @@ describe('no SQL is built from text', () => {
     let seen = 0
     for (const f of [...filesUnder('supabase/migrations', /\.sql$/), ...filesUnder('db', /\.sql$/), ...filesUnder('platform/migrations', /\.sql$/)]) {
       const text = read(f)
-      for (const m of text.matchAll(/(?<!grant\s|revoke\s)\bexecute\s+(?!on\b)([^;]+);/gi)) {
+      // A trigger's own "for each row execute function f()" names a function; it runs no SQL built from text.
+      for (const m of text.matchAll(/(?<!grant\s|revoke\s|for each row\s|for each statement\s)\bexecute\s+(?!on\b)([^;]+);/gi)) {
         const arg = m[1]
         seen += 1
         if (/\|\|/.test(arg)) bad.push(`${f}: execute with ||: ${arg.slice(0, 80)}`)
