@@ -70,9 +70,9 @@ export function PriceListTab() {
       <Card className="p-4">
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-3">
-            <Field label={t('offer.level')}>
+            <Group label={t('offer.level')}>
               <Seg value={level} onChange={setLevel} options={(all ? LEVELS : (['detail'] as Level[])).map((l) => ({ value: l, label: t(`level.${l}`) }))} />
-            </Field>
+            </Group>
             {!all && <Note tone="brand">{t('offer.detail_only')}</Note>}
             <div>
               <div className="mb-1 text-[12.5px] font-bold text-ink">{t('offer.families')}</div>
@@ -86,20 +86,20 @@ export function PriceListTab() {
           </div>
           <div className="space-y-3">
             <div className="flex flex-wrap gap-3">
-              <Field label={t('offer.paper_lang')}>
+              <Group label={t('offer.paper_lang')}>
                 <Seg value={paperLang} onChange={setPaperLang} options={[
                   { value: 'fr', label: 'Français' }, { value: 'ar', label: 'العربية' }, { value: 'both', label: t('offer.lang_both') },
                 ]} />
-              </Field>
-              <Field label={t('offer.columns')}>
+              </Group>
+              <Group label={t('offer.columns')}>
                 <Seg value={String(cols) as '2' | '3'} onChange={(v) => setCols(v === '2' ? 2 : 3)} options={[{ value: '2', label: '2' }, { value: '3', label: '3' }]} />
-              </Field>
+              </Group>
             </div>
             <Field label={t('offer.customer_name')} hint={t('offer.customer_name_hint')}>
-              <input className="input" value={customer} maxLength={80} onChange={(e) => setCustomer(e.target.value)} />
+              <input className="input" aria-label={t('offer.customer_name')} value={customer} maxLength={80} onChange={(e) => setCustomer(e.target.value)} />
             </Field>
             <Field label={t('offer.valid_until_field')} hint={t('offer.valid_until_hint')}>
-              <input type="date" className="input" dir="ltr" value={until} min={list.data?.today} onChange={(e) => setUntil(e.target.value)} />
+              <input type="date" className="input" dir="ltr" aria-label={t('offer.valid_until_field')} value={until} min={list.data?.today} onChange={(e) => setUntil(e.target.value)} />
             </Field>
           </div>
         </div>
@@ -130,6 +130,16 @@ export function PriceListTab() {
           <OfferPrint><PriceSheet sheet={sheet} pictures={withPics} cols={cols} /></OfferPrint>
         </>
       )}
+    </div>
+  )
+}
+
+/** A heading over a row of keys (a <label> would name only the first key). */
+function Group({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={label}>
+      <div className="mb-1 text-[12.5px] font-bold text-ink">{label}</div>
+      {children}
     </div>
   )
 }

@@ -128,7 +128,7 @@ function QuoteModal({ id, onClose, onChanged, onEdit }: { id: string; onClose: (
         <div className="space-y-3">
           {state === 'sold' && <Note tone="ok">{t('offer.sold_note', { ticket: q.sale?.code ?? '—', date: date(q.sale?.at, true) })}</Note>}
           {state === 'expired' && <Note tone="warn">{t('offer.expired_note')}</Note>}
-          {state === 'refused' && <Note tone="bad">{t('offer.refused_note')}</Note>}
+          {state === 'refused' && <Note tone="warn">{t('offer.refused_note')}</Note>}
           {!s.can('quotes.sell') && state === 'accepted' && <Note tone="brand">{t('offer.sell_not_allowed')}</Note>}
           {s.can('quotes.sell') && !manage && open && <Note tone="brand">{t('offer.wait_accept')}</Note>}
           <div className="overflow-x-auto"><QuoteSheet q={q} /></div>
@@ -169,9 +169,9 @@ function TransformDialog({ quote, onClose }: { quote: any; onClose: () => void }
   const name = (l: any) => nm({ name: l.label, name_ar: l.label_ar })
   return (
     <Modal title={t('offer.to_sale_title', { number: quote.number })} sub={quote.customer?.name} onClose={onClose}
-      footer={d && <>
+      footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button icon={<ShoppingCart className="h-4 w-4" />} disabled={lines.length === missing.length} onClick={go}>{t('offer.to_till')}</Button>
+        {d && <Button icon={<ShoppingCart className="h-4 w-4" />} disabled={lines.length === missing.length} onClick={go}>{t('offer.to_till')}</Button>}
       </>}>
       {load.error ? <Refused error={load.error} /> : !d ? <Spinner /> : (
         <div className="space-y-3" data-testid="quote-transform">
@@ -204,7 +204,7 @@ function TransformDialog({ quote, onClose }: { quote: any; onClose: () => void }
             })}
           </ul>
           {keepsOther && !s.can('sales.price_override') && <Note tone="brand">{t('offer.keep_needs_pin')}</Note>}
-          {missing.length > 0 && <Note tone="bad">{t('offer.lines_gone', { n: missing.length })}</Note>}
+          {missing.length > 0 && <Note tone="warn">{t('offer.lines_gone', { n: missing.length })}</Note>}
         </div>
       )}
     </Modal>
