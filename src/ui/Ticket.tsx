@@ -37,6 +37,7 @@ export function TicketView({ sale, paper = 80, printable = true }: { sale: any; 
               <td className="py-1 pe-2">
                 <div className="font-semibold leading-snug">{l.label}</div>
                 <div className="num text-[12px] text-body" dir="ltr">{qty(l.qty)} × {money(l.unit_price, false)}{l.returned_qty > 0 ? `  (↩ ${qty(l.returned_qty)})` : ''}</div>
+                {l.promo_id && Number(l.promo_saving) > 0 && <div data-ticket-promo="" className="text-[12px] font-bold text-ok">{t('promo.ticket_line', { name: l.promo_name ?? '', amount: money(l.promo_saving) })}</div>}
               </td>
               <td className="num whitespace-nowrap py-1 text-end font-semibold">{money(l.line_total, false)}</td>
             </tr>
@@ -45,9 +46,11 @@ export function TicketView({ sale, paper = 80, printable = true }: { sale: any; 
       </table>
       <div className="my-3 border-t border-dashed border-ink/30" />
       <dl className="space-y-1">
-        {sale.discount_total > 0 && <Row k={t('ticket.subtotal')} v={money(sale.subtotal)} />}
+        {(sale.discount_total > 0 || sale.points_used > 0) && <Row k={t('ticket.subtotal')} v={money(sale.subtotal)} />}
         {sale.discount_total > 0 && <Row k={t('ticket.discount')} v={`‎− ${money(sale.discount_total)}`} />}
+        {sale.points_used > 0 && <Row k={t('promo.ticket_points_row', { n: sale.points_used })} v={`‎− ${money(sale.points_value)}`} />}
         <Row k={t('ticket.total')} v={money(sale.total)} big />
+        {sale.promo_saving > 0 && <Row k={t('promo.ticket_saving')} v={money(sale.promo_saving)} strong />}
         <Row k={t('ticket.vat_included')} v={money(sale.vat_total)} muted />
         {sale.payments.map((p: any, i: number) => (
           <div key={i}>
@@ -62,6 +65,7 @@ export function TicketView({ sale, paper = 80, printable = true }: { sale: any; 
         {sale.change_given > 0 && <Row k={t('ticket.change')} v={money(sale.change_given)} strong />}
         {sale.credit_amount > 0 && <Row k={t('ticket.on_credit')} v={money(sale.credit_amount)} strong />}
         {sale.customer && sale.credit_amount > 0 && <Row k={t('ticket.balance_after')} v={money(sale.customer.balance)} muted />}
+        {sale.points_balance != null && <Row k={t('promo.ticket_points_earned', { n: sale.points_earned ?? 0 })} v={t('promo.ticket_points_card', { n: sale.points_balance })} muted />}
       </dl>
       {/* Who approved stays on the screen and in the journal, never on the customer's paper. */}
       {sale.approved_by_name && <div className="no-print mt-2 text-[12px] text-body" data-approval>{t('ticket.approved_by', { name: sale.approved_by_name })}</div>}

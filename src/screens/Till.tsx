@@ -19,6 +19,7 @@ import { cleanCode, useScanner } from '../lib/scanner'
 import { beep } from '../lib/sound'
 import { readScaleLabel } from '../lib/barcode'
 import type { CatalogProduct, Level } from '../lib/types'
+import { bookNow, lineOffer, pointsOffer, promoOn, promoShort, promoTakes, withTyped, type LoyaltyRules, type Offer, type PromoBook } from '../lib/promo'
 import { useApproval } from '../ui/Approval'
 import { TicketView, cashReceived } from '../ui/Ticket'
 import { Badge, Button, Empty, Field, Kicker, Modal, Note, Refused, Seg, Spinner, WindowCard, cx, useAction, useLoad, useToast } from '../ui/kit'
@@ -38,6 +39,7 @@ import { VersementDialog, VersementDone, versementDevices } from './till/Verseme
 import { CountBlock, CountGrid, GapLine, countLines, countTotal, type Counts } from './till/CountDrawer'
 import { useShop } from './customers/Receipt'
 import { TillsStatus } from './Tills'
+import { LoyaltyCardDialog, PromoTag } from './till/Promo'
 
 type Pack = CatalogProduct['packagings'][number]
 /** The till's product: `cost` (purchase cost per base unit) comes only to those allowed to see costs. */
@@ -113,6 +115,26 @@ function Selling() {
   const hasPics = useHasPictures()
   const showPics = hasPics && prefs.tillPictures
   const held = useLoad(() => rpc('list_held_tickets', { p_org: s.org, p_register: reg.id }), [s.org, reg.id])
+  // The shop's promotions and loyalty points, read again every two minutes and before each payment, so the till
+  // shows the price the back end will charge (see lib/promo.ts). A back end without them simply has none.
+  const promoLoad = useLoad(() => rpc('till_promos', { p_org: s.org }).catch(() => null), [s.org])
+  const [book, setBook] = useState<PromoBook | null>(null)
+  const [loyalty, setLoyalty] = useState<LoyaltyRules | null>(null)
+  useEffect(() => {
+    const d = promoLoad.data
+    if (!d) return
+    setBook({ promos: d.promotions ?? [], tz: d.timezone || 'Africa/Casablanca', skew: d.now ? Date.parse(d.now) - Date.now() : 0 })
+    setLoyalty(d.loyalty ?? null)
+  }, [promoLoad.data])
+  const [clock, setClock] = useState(() => Date.now())
+  useEffect(() => {
+    const tick = window.setInterval(() => setClock(Date.now()), 30_000)
+    const again = window.setInterval(() => promoLoad.reload(), 120_000)
+    return () => { window.clearInterval(tick); window.clearInterval(again) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const moment = useMemo(() => (book ? bookNow(book) : new Date()), [book, clock])
+  const running = useMemo(() => (book ? book.promos.filter((p) => promoOn(p, moment, book.tz)) : []), [book, moment])
   const [search, setSearch] = useState('')
   const [family, setFamily] = useState<string | null>(null)
   // Only a page of tiles is drawn (search first, more on demand): thousands of tiles would slow an old PC.
@@ -122,6 +144,18 @@ function Selling() {
   const [selected, setSelected] = useState<string | null>(null)
   const [customer, setCustomer] = useState<any | null>(null)
   const [pick, setPick] = useState<Level | null>(null)
+  // The points on the card of the ticket's customer, when the shop gives points.
+  const [cardPoints, setCardPoints] = useState<number | null>(null)
+  const loyaltyOn = !!loyalty?.enabled
+  useEffect(() => {
+    setCardPoints(null)
+    if (!customer?.id || !loyaltyOn) return
+    if (customer.points != null) setCardPoints(Number(customer.points))
+    let live = true
+    rpc('customer_points', { p_org: s.org, p_customer: customer.id, p_limit: 0 })
+      .then((d: any) => { if (live) setCardPoints(Number(d?.points ?? 0)) }).catch(() => {})
+    return () => { live = false }
+  }, [customer?.id, loyaltyOn, s.org])
   const [discount, setDiscount] = useState('')
   const [note, setNote] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
@@ -129,7 +163,7 @@ function Selling() {
   const [quote, setQuote] = useState<{ id: string; number: string } | null>(null)
   // A long ticket is not thrown away by one stray tap: from 3 lines on, "Vider" asks once, for a few seconds.
   const [sureClear, setSureClear] = useState(false)
-  const [modal, setModal] = useState<null | 'pay' | 'customer' | 'close' | 'cash' | 'hold' | 'held' | 'return' | 'debtor' | 'versement'>(null)
+  const [modal, setModal] = useState<null | 'pay' | 'customer' | 'close' | 'cash' | 'hold' | 'held' | 'return' | 'debtor' | 'versement' | 'card'>(null)
   // A debt payment taken at the till: whose (not the ticket's customer unless chosen), then its receipt.
   const [payFor, setPayFor] = useState<any | null>(null)
   const [paid, setPaid] = useState<any | null>(null)
@@ -165,19 +199,15 @@ function Selling() {
     return m
   }, [lines])
   const pricesOf = (l: Line) => (l.pack ? l.pack.prices : l.product!.prices)
-  const earnedLevel = (l: Line): Level => {
-    const st = l.product?.steps
-    const q = baseQty.get(l.product?.id ?? '') ?? 0
-    return st?.gros != null && q >= Number(st.gros) ? 'gros' : st?.demi_gros != null && q >= Number(st.demi_gros) ? 'demi_gros' : 'detail'
+  /** The line's price as the back end will work it out (lib/promo.ts): the level, the step the quantity earns, the
+   * promotion of the moment, then a price typed by hand. `base` is the same without the price typed. */
+  const offerOf = (l: Line): { base: Offer; o: Offer & { typed: boolean } } => {
+    const base = lineOffer(l.product!, l.pack, levelOf(l), baseQty.get(l.product!.id) ?? 0, l.qty, book, moment)
+    return { base, o: withTyped(base, l.price, l.qty) }
   }
   /** The level a line is really sold at: the chosen one, or the one its quantity earned when that is cheaper. */
-  const soldLevel = (l: Line): Level => {
-    const chosen = levelOf(l)
-    if (!l.product) return chosen
-    const earned = earnedLevel(l)
-    return earned !== chosen && pricesOf(l)[earned] < pricesOf(l)[chosen] ? earned : chosen
-  }
-  const listPrice = (l: Line) => (l.misc ? l.misc.price : pricesOf(l)[soldLevel(l)])
+  const soldLevel = (l: Line): Level => (l.product ? offerOf(l).o.level : levelOf(l))
+  const listPrice = (l: Line) => (l.misc ? l.misc.price : offerOf(l).base.price)
   /** What is still missing on the ticket for this line's next lower price, when the product has such a step. */
   const nextStep = (l: Line): { level: Level; missing: number } | null => {
     const st = l.product?.steps
@@ -189,8 +219,10 @@ function Selling() {
     }
     return null
   }
-  const priceOf = (l: Line) => l.price ?? listPrice(l)
-  const subtotal = r2(lines.reduce((sum, l) => sum + r2(l.qty * priceOf(l)), 0))
+  const priceOf = (l: Line) => (l.misc ? l.price ?? l.misc.price : offerOf(l).o.price)
+  const totalOf = (l: Line) => (l.misc ? r2(l.qty * priceOf(l)) : offerOf(l).o.total)
+  const subtotal = r2(lines.reduce((sum, l) => sum + totalOf(l), 0))
+  const promoSaving = r2(lines.reduce((sum, l) => sum + (l.misc ? 0 : offerOf(l).o.saving), 0))
   const disc = Math.min(Math.max(Number(discount) || 0, 0), subtotal)
   const total = r2(subtotal - disc)
   const count = lines.reduce((n, l) => n + (byWeight(l) ? 1 : l.qty), 0)
@@ -539,11 +571,12 @@ function Selling() {
     }
   }
 
-  const pay = (payments: Part[], onDebt?: number) => run(async () => {
+  const pay = (payments: Part[], onDebt?: number, pointsUsed?: number) => run(async () => {
     const p_sale = (approvalId?: string) => ({
       client_uuid: saleId.current, register_id: reg.id, customer_id: customer?.id ?? null, price_level: pick ?? undefined,
       lines: lines.map(saleLine),
       discount: disc, payments, approval_id: approvalId, note: note.trim() || null,
+      ...(pointsUsed ? { points_used: pointsUsed } : {}),
     })
     // A loaded quote is sold through sell_quote (no old credit then); part of the change on the customer's older
     // credit saves the sale and the payment together.
@@ -557,6 +590,7 @@ function Selling() {
     setLastSale(sale)
     beep('done', prefs.sound)
     const sold = lines.flatMap((l) => (l.product ? [l.product.id] : []))
+    if (sale.points_balance != null) setCardPoints(Number(sale.points_balance))
     clear()
     refresh(sold).catch(() => {})
     afterSale(sale)
@@ -691,6 +725,7 @@ function Selling() {
                 const out = p.stock !== null && p.stock <= 0
                 const low = p.stock !== null && p.stock > 0 && p.stock <= p.min_stock
                 const have = inTicket.get(p.id) ?? 0
+                const onPromo = running.find((pr) => promoTakes(pr, p, null, level))
                 return (
                   <div key={p.id} className={cx('group relative flex flex-col rounded-card border bg-white p-2.5 text-start shadow-card transition hover:border-brand', have > 0 ? 'border-brand' : 'border-line')}>
                     <button type="button" data-tile="" className="flex flex-1 flex-col justify-between text-start" onClick={(e) => { add(p); e.currentTarget.blur() }}>
@@ -723,6 +758,7 @@ function Selling() {
                         ))}
                       </div>
                     )}
+                    {onPromo && <span data-promo-tile="" title={onPromo.name} className="pointer-events-none absolute -top-2 start-2 rounded-full bg-ok px-1.5 py-px text-[11px] font-extrabold text-white shadow-card">{t('promo.tag')} {promoShort(onPromo, money)}</span>}
                     {have > 0 && <span data-have="" className="num pointer-events-none absolute -top-2 end-2 rounded-full bg-brand px-1.5 py-px text-[11.5px] font-extrabold text-white shadow-card" dir="ltr">× {qty(have)}</span>}
                   </div>
                 )
@@ -750,10 +786,18 @@ function Selling() {
                 <span className="block truncate text-[12px] text-body">
                   {customer ? `${t('customers.owes')} ${money(customer.balance)} · ${t('customers.limit')} ${money(customer.credit_limit)}` : t('till.pick_customer')}
                 </span>
+                {customer && loyalty?.enabled && cardPoints != null && (
+                  <span data-testid="till-card-points" className="block truncate text-[12px] font-bold text-brand">{t('promo.points_have', { n: cardPoints, value: money(r2(cardPoints * loyalty.point_value)) })}</span>
+                )}
               </span>
               {!canLevel && <Badge tone="brand">{t(`level.${level}`)}</Badge>}
               <Keycap k="F4" />
             </button>
+            {!customer && loyalty?.enabled && loyalty.can_card && (
+              <button type="button" data-testid="till-card" onClick={() => setModal('card')} className="flex w-full items-center gap-2 border-b border-line px-4 py-2 text-start text-[13px] font-bold text-brand hover:bg-brand-tint/50">
+                <Star className="h-4 w-4 shrink-0" aria-hidden />{t('promo.card_button')}
+              </button>
+            )}
             {canLevel && (
               <div role="radiogroup" aria-label={t('till.ticket_level')} className="grid grid-cols-3 gap-1.5 border-b border-line px-3 py-2">
                 {(['detail', 'demi_gros', 'gros'] as Level[]).map((v) => (
@@ -818,12 +862,13 @@ function Selling() {
                         {label}
                         {l.misc && <span className="ms-1.5 rounded-full bg-warn-tint px-1.5 py-px text-[10.5px] font-bold text-warn">{t('till.misc_badge')}</span>}
                       </div>
-                      <div className={cx('num font-extrabold text-ink', on ? 'col-start-2 row-start-1 text-end text-[15px]' : 'col-start-3 row-span-2 row-start-1 self-center text-[14.5px]')}>{money(r2(l.qty * priceOf(l)), false)}</div>
+                      <div className={cx('num font-extrabold text-ink', on ? 'col-start-2 row-start-1 text-end text-[15px]' : 'col-start-3 row-span-2 row-start-1 self-center text-[14.5px]')}>{money(totalOf(l), false)}</div>
                       <div className={cx('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1', on ? 'col-start-1 row-start-2' : 'col-start-2 row-start-2')}>
                         {l.misc ? <span className="num text-[12.5px] text-body">{money(l.misc.price, false)}</span>
                           : <PriceEdit value={priceOf(l)} list={listPrice(l)} onChange={(v) => setLines((cur) => cur.map((x) => x.key === l.key ? { ...x, price: v } : x))} />}
                         {!l.misc && !(on && canLevel) && l.level ? <span className="mt-0.5"><Badge tone="brand">{t(`level.${l.level}`)}</Badge></span> : null}
-                        {!l.misc && l.price == null && soldLevel(l) !== levelOf(l) && <Badge tone="ok">{t('till.step_earned', { level: t(`level.${soldLevel(l)}`) })}</Badge>}
+                        {!l.misc && !offerOf(l).o.typed && soldLevel(l) !== levelOf(l) && <Badge tone="ok">{t('till.step_earned', { level: t(`level.${soldLevel(l)}`) })}</Badge>}
+                        {!l.misc && (() => { const { o } = offerOf(l); return o.promo ? <PromoTag promo={o.promo} saving={o.saving} free={o.free} /> : null })()}
                         {on && !l.misc && (() => { const n = nextStep(l); return n ? <span className="text-[12px] font-bold text-body">{t('till.step_next', { n: qty(n.missing), level: t(`level.${n.level}`) })}</span> : null })()}
                         {c !== null && priceOf(l) < c && <Badge tone="bad">{t('till.below_cost', { cost: money(c) })}</Badge>}
                       </div>
@@ -879,6 +924,11 @@ function Selling() {
                 <button type="button" onClick={() => setNoteOpen(true)} className="text-[12.5px] font-bold text-body underline decoration-dotted underline-offset-2 hover:text-brand">{t('till.add_note')}</button>
               )}
               {discNeedsCode && <Note tone="warn">{t('till.discount_needs_code', { max: maxPct })}</Note>}
+              {promoSaving > 0 && (
+                <div data-testid="till-promo-saving" className="flex items-center justify-between gap-3 text-[13.5px] font-bold text-ok">
+                  <span>{t('promo.till_saving')}</span><span className="num">{'\u200E'}− {money(promoSaving)}</span>
+                </div>
+              )}
               <div className="flex items-end justify-between gap-3">
                 <span className="min-w-0">
                   <span className="block text-[14px] font-bold text-ink">{t('ticket.total')}</span>
@@ -917,7 +967,9 @@ function Selling() {
       )}
 
       {modal === 'customer' && <CustomerPicker onClose={() => setModal(null)} onPick={(c) => { setCustomer(c); setPick(null); setModal(null) }} />}
-      {modal === 'pay' && <PayModal total={total} customer={customer} busy={busy} refRequired={prefs.cardRefRequired} collect={canCollect && !quote} onClose={() => setModal(null)} onPay={pay} />}
+      {modal === 'pay' && <PayModal total={total} customer={customer} busy={busy} refRequired={prefs.cardRefRequired} collect={canCollect && !quote}
+        points={customer ? pointsOffer(loyalty, cardPoints ?? 0, total) : null} onClose={() => setModal(null)} onPay={pay} />}
+      {modal === 'card' && <LoyaltyCardDialog onClose={() => setModal(null)} onCard={(c) => { setCustomer(c); setPick(null); setModal(null); searchRef.current?.focus() }} />}
       {modal === 'debtor' && <CustomerPicker debtors onClose={() => { setModal(null); searchRef.current?.focus() }} onPick={(c) => { if (c) { setPayFor(c); setModal('versement') } }} />}
       {modal === 'versement' && payFor && (
         <VersementDialog key={payFor.id} customer={payFor} registerId={reg.id} onPickOther={() => setModal('debtor')}
@@ -991,6 +1043,12 @@ function SoldPanel({ sale }: { sale: any }) {
         </div>
       ) : (
         <div className="flex items-center gap-2 text-[15px] font-bold text-ink"><Check className="h-5 w-5 shrink-0 text-ok" />{t('ux.paid_exact', { total: money(sale.total) })}</div>
+      )}
+      {(Number(sale.points_earned ?? 0) > 0 || Number(sale.points_used ?? 0) > 0) && (
+        <div data-testid="sold-points" className="mt-2 text-[13px] font-bold text-brand">
+          {Number(sale.points_used ?? 0) > 0 && <span>{t('promo.ticket_points_used', { n: Number(sale.points_used), value: money(sale.points_value) })} · </span>}
+          {t('promo.ticket_points_earned', { n: Number(sale.points_earned ?? 0) })} · {t('promo.ticket_points_card', { n: Number(sale.points_balance ?? 0) })}
+        </div>
       )}
     </div>
   )

@@ -31,6 +31,12 @@ export interface Figures {
     top_amount: Product[]; top_qty: Product[]
     /** Absent in a report kept before the three prices were counted. `cost` only for readers who may see the profit. */
     by_level?: Array<{ level: PriceLevel; total: number; lines: number; tickets: number; cost?: number }>
+    /** What the promotions (each one) and the loyalty points gave away. Absent in a report kept before them. */
+    promos?: {
+      saving: number
+      by_promo: Array<{ id: string; name: string; kind: string; lines: number; tickets: number; saving: number; total: number }>
+      points: { tickets: number; used: number; worth: number; earned: number }
+    }
     by_cashier: Array<{ name: string; tickets: number; total: number }>
     by_hour: Array<{ hour: number; tickets: number; total: number }>
     by_day: Array<{ date: string; total: number; tickets: number }>
@@ -234,6 +240,8 @@ export function reportCsv(f: Figures, o: { lang: Lang; shop: string; kind: Kind 
   for (const x of f.sales.by_family) rows.push([t('rep.sec.families'), name(x), n(x.total), ''])
   for (const x of levelRows(f)) rows.push([t('rep.sec.levels'), t(`level.${x.level}`), n(x.total), x.tickets])
   for (const x of levelRows(f)) if (x.margin !== undefined) rows.push([t('rep.sec.levels_margin'), t(`level.${x.level}`), n(x.margin), pct(o.lang, x.margin_pct ?? 0)])
+  for (const x of f.sales.promos?.by_promo ?? []) rows.push([t('promo.rep_title'), x.name, n(x.saving), x.tickets])
+  if (f.sales.promos && Number(f.sales.promos.points.worth) > 0) rows.push([t('promo.rep_title'), t('promo.rep_points'), n(f.sales.promos.points.worth), f.sales.promos.points.tickets])
   for (const x of f.sales.top_amount) rows.push([t('rep.sec.top'), name(x), n(x.total), x.qty])
   for (const x of f.sales.by_cashier) rows.push([t('rep.sec.cashiers'), x.name, n(x.total), x.tickets])
   for (const x of f.sales.by_hour) rows.push([t('rep.sec.hours'), `${String(x.hour).padStart(2, '0')}h`, n(x.total), x.tickets])

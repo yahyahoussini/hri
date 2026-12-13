@@ -41,13 +41,14 @@ export function ticketRows(sale: any, w: PaperWords): PaperRow[] {
   for (const l of sale.lines ?? []) {
     pair(l.label, w.money(l.line_total, false), 'm', true)
     text(`${w.qty(l.qty)} × ${w.money(l.unit_price, false)}`, 's', false, 'start')
+    if (l.promo_id && Number(l.promo_saving) > 0) text(w.t('promo.ticket_line', { name: l.promo_name ?? '', amount: w.money(l.promo_saving) }), 's', true, 'start')
   }
   rows.push({ kind: 'rule' })
-  if (sale.discount_total > 0) {
-    pair(w.t('ticket.subtotal'), w.money(sale.subtotal))
-    pair(w.t('ticket.discount'), `− ${w.money(sale.discount_total)}`)
-  }
+  if (sale.discount_total > 0 || sale.points_used > 0) pair(w.t('ticket.subtotal'), w.money(sale.subtotal))
+  if (sale.discount_total > 0) pair(w.t('ticket.discount'), `− ${w.money(sale.discount_total)}`)
+  if (sale.points_used > 0) pair(w.t('promo.ticket_points_row', { n: sale.points_used }), `− ${w.money(sale.points_value)}`)
   pair(w.t('ticket.total'), w.money(sale.total), 'l', true)
+  if (sale.promo_saving > 0) pair(w.t('promo.ticket_saving'), w.money(sale.promo_saving), 'm', true)
   pair(w.t('ticket.vat_included'), w.money(sale.vat_total), 's')
   for (const p of sale.payments ?? []) {
     pair(w.t(`method.${p.method}`) + (p.cheque ? ` n° ${p.cheque.number}` : ''), w.money(p.amount))
@@ -69,6 +70,7 @@ export function ticketRows(sale: any, w: PaperWords): PaperRow[] {
   // Who approved a discount or a price stays on the screen and in the journal: not on the customer's paper.
   if (sale.credit_amount > 0) pair(w.t('ticket.on_credit'), w.money(sale.credit_amount), 'm', true)
   if (sale.customer && sale.credit_amount > 0) pair(w.t('ticket.balance_after'), w.money(sale.customer.balance), 's')
+  if (sale.points_balance != null) pair(w.t('promo.ticket_points_earned', { n: sale.points_earned ?? 0 }), w.t('promo.ticket_points_card', { n: sale.points_balance }), 's')
   if (sale.invoice?.number) text(`${w.t('invoice.title')} ${sale.invoice.number}`, 's', false, 'start')
   rows.push({ kind: 'gap' })
   text(sale.org?.ticket_footer || w.t('ticket.thanks'), 's')
