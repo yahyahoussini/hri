@@ -53,10 +53,18 @@ export function ticketRows(sale: any, w: PaperWords): PaperRow[] {
     pair(w.t(`method.${p.method}`) + (p.cheque ? ` n° ${p.cheque.number}` : ''), w.money(p.amount))
     if (p.reference) text(`${w.t('pay.reference')}${colon}${p.reference}`, 's', false, 'start')
   }
-  if (sale.change_given > 0) {
+  // Part of the cash handed over went on the customer's older credit: same visit, same paper.
+  const v = sale.versement
+  if (v) {
+    pair(w.t('tillfast.paper_versement'), w.money(v.amount), 'm', true)
+    pair(w.t('acct.balance_before'), w.money(v.balance_before), 's')
+    pair(w.t('acct.balance_after'), w.money(v.balance_after), 's', true)
+    text(`${w.t('acct.receipt_title')} ${v.receipt_code}`, 's', false, 'start')
+  }
+  if (sale.change_given > 0 || v) {
     const cash = (sale.payments ?? []).filter((p: any) => p.method === 'cash').reduce((n: number, p: any) => n + Number(p.amount), 0)
-    pair(w.t('ticket.received'), w.money(Math.round((cash + Number(sale.change_given)) * 100) / 100))
-    pair(w.t('ticket.change'), w.money(sale.change_given), 'm', true)
+    pair(w.t('ticket.received'), w.money(Math.round((cash + Number(sale.change_given) + Number(v?.amount ?? 0)) * 100) / 100))
+    if (sale.change_given > 0) pair(w.t('ticket.change'), w.money(sale.change_given), 'm', true)
   }
   // Who approved a discount or a price stays on the screen and in the journal: not on the customer's paper.
   if (sale.credit_amount > 0) pair(w.t('ticket.on_credit'), w.money(sale.credit_amount), 'm', true)

@@ -23,8 +23,11 @@ export const amountText = (n: number, lang: string) => Number.isInteger(n) ? Str
 /** A key's name beside a button: only on wide screens, which have a keyboard; a phone has none. */
 export const Keycap = ({ k }: { k: string }) => <span data-keycap="" className="hidden lg:contents"><kbd aria-hidden className="keycap ms-1.5">{k}</kbd></span>
 
-export function PayModal({ total, customer, busy, refRequired, onClose, onPay }: {
-  total: number; customer: any | null; busy: boolean; refRequired: boolean; onClose: () => void; onPay: (payments: Part[]) => void
+export function PayModal({ total, customer, busy, refRequired, collect = false, onClose, onPay }: {
+  total: number; customer: any | null; busy: boolean; refRequired: boolean
+  /** May take a payment on a debt: the change can then go on the customer's older credit, on the same visit. */
+  collect?: boolean
+  onClose: () => void; onPay: (payments: Part[], onDebt?: number) => void
 }) {
   const { t, money, lang } = useI18n()
   const root = useRef<HTMLDivElement>(null)
@@ -33,6 +36,8 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
   const [received, setReceived] = useState(() => amountText(total, lang))
   const [reference, setReference] = useState('')
   const [cheque, setCheque] = useState<Cheque>(NO_CHEQUE)
+  // Part of the change put on the customer's older credit ("Payer aussi une partie de l'ancien crédit"): off when null.
+  const [debtText, setDebtText] = useState<string | null>(null)
   // A touch till has no keyboard: the number pad on screen types the amount received. Its first key replaces
   // the amount proposed, as typing over the selected text does.
   const [prefs, putPrefs] = useDevicePrefs()
@@ -54,11 +59,19 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
   const paid = method === 'cash' ? got : Math.min(got, left)
   const change = method === 'cash' ? r2(Math.max(got - left, 0)) : 0
   const credit = r2(Math.max(left - paid, 0))
+  // The older credit can take the change, never more than the change nor than what the customer owes.
+  const owes = customer ? Number(customer.balance) : 0
+  const debtMax = collect && customer && owes > 0 && method === 'cash' && change > 0 && credit === 0 ? r2(Math.min(change, owes)) : 0
+  const debtOn = debtMax > 0 && debtText !== null
+  const debtTyped = debtOn ? r2(Math.max(Number(debtText!.replace(',', '.')) || 0, 0)) : 0
+  const debtBad = debtOn && debtTyped > debtMax
+  const onDebt = debtOn && !debtBad ? debtTyped : 0
+  const giveBack = r2(change - onDebt)
   const overLimit = customer && credit > 0 && customer.balance + credit > customer.credit_limit
   const chequeMissing = method === 'cheque' && paid > 0 && (!cheque.number || !cheque.due_date)
   const takesRef = method === 'card' || method === 'transfer'
   const refMissing = method === 'card' && paid > 0 && refRequired && reference.trim() === ''
-  const blocked = (credit > 0 && !customer) || chequeMissing || refMissing
+  const blocked = (credit > 0 && !customer) || chequeMissing || refMissing || debtBad
   const cashKept = r2(parts.filter((p) => p.method === 'cash').reduce((sum, p) => sum + p.amount, 0) + (method === 'cash' ? Math.min(got, left) : 0))
   const overCash = cashKept >= CASH_LIMIT_SALE
   const icons: Record<Method, ReactNode> = { cash: <Banknote className="h-4 w-4" />, card: <CreditCard className="h-4 w-4" />, cheque: <Landmark className="h-4 w-4" />, transfer: <Send className="h-4 w-4" /> }
@@ -84,7 +97,13 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
     setParts(next)
     propose(amountText(r2(total - next.reduce((sum, p) => sum + p.amount, 0)), lang))
   }
-  const confirm = () => { if (!blocked && !busy) { const last = current(); onPay([...parts, ...(last ? [last] : [])]) } }
+  const confirm = () => {
+    if (blocked || busy) return
+    const last = current()
+    // What goes on the old credit is not handed back: the ticket keeps the rest of the cash, the change is smaller.
+    if (last && onDebt > 0) last.amount = r2(last.amount - onDebt)
+    onPay([...parts, ...(last ? [last] : [])], onDebt > 0 ? onDebt : undefined)
+  }
 
   useKeys({ Enter: confirm, F1: () => pick('cash'), F2: () => pick('card'), F3: () => pick('cheque'), F4: () => pick('transfer') }, { inside: root })
 
@@ -150,11 +169,34 @@ export function PayModal({ total, customer, busy, refRequired, onClose, onPay }:
         )}
         <dl className="space-y-1.5 rounded-btn border border-line p-3 text-[14px]">
           {/* The change, in figures a caissier reads at a glance while counting the notes. */}
-          {change > 0 && <div data-testid="pay-change" className="-m-1.5 flex items-end justify-between gap-3 rounded-[8px] bg-ok-tint px-3 py-2.5 font-extrabold text-ok"><dt className="text-[13px] uppercase tracking-wider">{t('ticket.change')}</dt><dd className="num text-[30px] leading-none tracking-tight">{money(change)}</dd></div>}
+          {giveBack > 0 && <div data-testid="pay-change" className="-m-1.5 flex items-end justify-between gap-3 rounded-[8px] bg-ok-tint px-3 py-2.5 font-extrabold text-ok"><dt className="text-[13px] uppercase tracking-wider">{t('ticket.change')}</dt><dd className="num text-[30px] leading-none tracking-tight">{money(giveBack)}</dd></div>}
+          {onDebt > 0 && <div data-testid="pay-on-debt" className="flex justify-between font-bold text-brand"><dt>{t('tillfast.on_old_credit')}</dt><dd className="num">{money(onDebt)}</dd></div>}
           {credit > 0 && <div className="flex justify-between font-bold text-ink"><dt>{t('ticket.on_credit')}</dt><dd className="num">{money(credit)}</dd></div>}
           {credit > 0 && customer && <div className="flex justify-between text-body"><dt>{t('pay.balance_after')}</dt><dd className="num">{money(customer.balance + credit)} / {money(customer.credit_limit)}</dd></div>}
           {change === 0 && credit === 0 && <div className="flex justify-between font-bold text-ok"><dt>{t('pay.exact')}</dt><dd>✓</dd></div>}
         </dl>
+        {debtMax > 0 && (
+          // Only with change to give back to a customer who owes: one visit, one paper, no second window.
+          <div data-testid="pay-old-credit" className={cx('rounded-btn border px-3 py-2.5', debtOn ? 'border-brand bg-brand-tint/40' : 'border-dashed border-brand-lav')}>
+            <button type="button" aria-pressed={debtOn} onClick={() => setDebtText(debtOn ? null : amountText(debtMax, lang))}
+              className="flex w-full items-center gap-2 text-start text-[14px] font-bold text-brand">
+              <HandCoins className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1">{t('tillfast.also_debt')}</span>
+              <span className={cx('h-5 w-5 shrink-0 rounded-[6px] border-2 text-center text-[12px] leading-4', debtOn ? 'border-brand bg-brand text-white' : 'border-brand-lav')}>{debtOn ? '✓' : ''}</span>
+            </button>
+            {debtOn && (
+              <div className="mt-2 space-y-2">
+                <div className="flex flex-wrap items-center gap-2" dir="ltr">
+                  <input className="input num h-10 w-32 text-[18px] font-extrabold" inputMode="decimal" aria-label={t('tillfast.on_old_credit')} value={debtText ?? ''}
+                    onFocus={(e) => e.target.select()} onChange={(e) => setDebtText(e.target.value)} />
+                  <button type="button" onClick={() => setDebtText(amountText(debtMax, lang))} className="rounded-full border border-brand-lav bg-white px-3 py-1.5 text-[13px] font-bold text-brand">{t('tillfast.all_change')}</button>
+                </div>
+                <div className="text-[12.5px] text-body">{t('tillfast.also_debt_sub', { amount: money(debtMax) })}</div>
+                {onDebt > 0 && <div data-testid="pay-debt-move" className="text-[13px] font-bold text-ink">{t('tillfast.balance_move', { before: money(owes), after: money(r2(owes - onDebt)) })}</div>}
+                {debtBad && <Note tone="warn">{t('tillfast.also_debt_sub', { amount: money(debtMax) })}</Note>}
+              </div>
+            )}
+          </div>
+        )}
         {canSplit && (
           <Button variant="soft" className="w-full" icon={<Plus className="h-4 w-4" />} onClick={split}>{t('pay.add_part', { amount: money(r2(left - paid)) })}</Button>
         )}

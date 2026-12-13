@@ -55,7 +55,10 @@ export function TicketView({ sale, paper = 80, printable = true }: { sale: any; 
             {p.reference && <div className="text-[12px] text-body">{t('pay.reference')}{colon}<span className="num" dir="ltr">{p.reference}</span></div>}
           </div>
         ))}
-        {sale.change_given > 0 && <Row k={t('ticket.received')} v={money(cashReceived(sale))} />}
+        {/* Part of the cash handed over went on the customer's older credit (same visit, same paper). */}
+        {sale.versement && <Row k={t('tillfast.paper_versement')} v={money(sale.versement.amount)} strong />}
+        {sale.versement && <div className="text-[12px] text-body">{t('acct.receipt_title')} <span className="num" dir="ltr">{sale.versement.receipt_code}</span> · {t('acct.balance_before')} <span className="num">{money(sale.versement.balance_before)}</span> · {t('acct.balance_after')} <span className="num">{money(sale.versement.balance_after)}</span></div>}
+        {(sale.change_given > 0 || sale.versement) && <Row k={t('ticket.received')} v={money(cashReceived(sale))} />}
         {sale.change_given > 0 && <Row k={t('ticket.change')} v={money(sale.change_given)} strong />}
         {sale.credit_amount > 0 && <Row k={t('ticket.on_credit')} v={money(sale.credit_amount)} strong />}
         {sale.customer && sale.credit_amount > 0 && <Row k={t('ticket.balance_after')} v={money(sale.customer.balance)} muted />}
@@ -68,10 +71,11 @@ export function TicketView({ sale, paper = 80, printable = true }: { sale: any; 
   )
 }
 
-/** What the customer handed over in cash: the cash kept on the ticket plus the change given back. */
+/** What the customer handed over in cash: the cash kept on the ticket plus the change given back (plus, on a visit that
+ * also paid old credit, what went on that credit). */
 export function cashReceived(sale: any): number {
   const cash = (sale.payments ?? []).filter((p: any) => p.method === 'cash').reduce((n: number, p: any) => n + Number(p.amount), 0)
-  return Math.round((cash + Number(sale.change_given ?? 0)) * 100) / 100
+  return Math.round((cash + Number(sale.change_given ?? 0) + Number(sale.versement?.amount ?? 0)) * 100) / 100
 }
 
 function Row({ k, v, big, muted, strong }: { k: string; v: string; big?: boolean; muted?: boolean; strong?: boolean }) {

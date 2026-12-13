@@ -54,6 +54,17 @@ const CUSTOMERS = [
   { key: 'naima', name: 'Mme Naïma (voisine)', phone: '0667 08 21 16', city: 'Casablanca', price_level: 'detail', credit_limit: 300 },
 ]
 
+/** The notes and coins a drawer of this amount may hold, largest first; null when no Moroccan coin makes the last centimes. */
+function drawerOf(amount: number): Array<{ value: number; count: number }> | null {
+  let left = Math.round(amount * 100)
+  const out: Array<{ value: number; count: number }> = []
+  for (const c of [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5]) {
+    const n = Math.floor(left / c)
+    if (n > 0) { out.push({ value: c / 100, count: n }); left -= n * c }
+  }
+  return left === 0 ? out : null
+}
+
 export async function seedDemo(db: PGlite): Promise<DemoInfo> {
   const q = async <T = any>(text: string, params: unknown[] = []) => (await db.query<T>(text, params)).rows
   const addUser = async (email: string) => (await q<{ id: string }>('insert into auth.users (email) values ($1) returning id', [email]))[0].id
@@ -191,7 +202,12 @@ export async function seedDemo(db: PGlite): Promise<DemoInfo> {
       await collect(cashier, 'brahim', 300)
     }
     const expected = (await gerant('cash_session_summary', { p_org: org, p_session: session })).expected_cash as number
-    await cashier('close_cash_session', { p_org: org, p_session: session, p_counted_cash: daysAgo === 4 ? expected - 20 : expected })
+    // The drawer is counted note by note on the last four days (the till's grid), as one total before; 300 DH stay
+    // in the drawer for the next morning and the rest goes to the bank.
+    const counted = Math.round((daysAgo === 4 ? expected - 20 : expected) * 100) / 100
+    const detail = daysAgo <= 4 ? drawerOf(counted) : null
+    await cashier('close_cash_session_counted', { p_org: org, p_session: session,
+      p_count: detail ? { detail, keep: Math.min(300, counted) } : { counted, keep: Math.min(300, counted) } })
     // Move this day's activity back to its date. It is spread over the shop's day, 09:00 to 19:00 on the shop's
     // own clock, in the order it was played, so the hours look right whatever time the demo is opened at.
     const [win] = await q<{ t0: string; span: number; base: string }>(
