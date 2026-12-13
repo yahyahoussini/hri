@@ -14,9 +14,10 @@ import { ProductForm, ProductsTab, num } from './Catalog'
 import { CountTab } from './stock/Count'
 import { ExpiryTab } from './stock/Expiry'
 import { LabelsTab } from './stock/Labels'
+import { PriceListTab } from './offers/PriceList'
 import { ToolsTab } from './stock/Tools'
 
-type Tab = 'levels' | 'products' | 'count' | 'moves' | 'labels' | 'tools' | 'expiry'
+type Tab = 'levels' | 'products' | 'count' | 'moves' | 'labels' | 'pricelist' | 'tools' | 'expiry'
 
 export default function Stock() {
   const { t, money, nm } = useI18n()
@@ -32,6 +33,7 @@ export default function Stock() {
     ...(stockOn && s.can('stock.view') ? [{ value: 'moves' as Tab, label: t('stock.tab_moves') }] : []),
     ...(stockOn && s.can('stock.view') ? [{ value: 'expiry' as Tab, label: t('stock.tab_expiry') }] : []),
     ...(stockOn ? [{ value: 'labels' as Tab, label: t('stock.tab_labels') }] : []),
+    { value: 'pricelist', label: t('offer.tab_pricelist') },
     ...(stockOn && canManage ? [{ value: 'tools' as Tab, label: t('stock.tab_tools') }] : []),
   ]
   const [tab, setTab] = useState<Tab>(tabs[0].value)
@@ -75,6 +77,7 @@ export default function Stock() {
       {tab === 'count' && <CountTab />}
       {tab === 'moves' && <Moves />}
       {tab === 'labels' && <LabelsTab />}
+      {tab === 'pricelist' && <PriceListTab />}
       {tab === 'tools' && <ToolsTab />}
       {tab === 'expiry' && <ExpiryTab />}
       {form && <ProductForm key={form.product.id ?? `new-${form.startCode ?? ''}`} product={form.product} startCode={form.startCode} onClose={() => setForm(null)}

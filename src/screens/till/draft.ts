@@ -24,6 +24,8 @@ export interface Draft {
   level?: Level | null
   discount: string
   note: string
+  /** The quote this ticket was loaded from (Devis › Transformer en vente): cashing it marks the quote sold. */
+  quote?: { id: string; number: string } | null
 }
 
 const KEY = 'hri.till.ticket'
@@ -49,7 +51,7 @@ export function writeDraft(key: string, d: Draft | null): void {
   const s = store()
   if (!s) return
   try {
-    if (!d || (d.lines.length === 0 && !d.customer && !d.discount && !d.note)) s.removeItem(key)
+    if (!d || (d.lines.length === 0 && !d.customer && !d.discount && !d.note && !d.quote)) s.removeItem(key)
     else s.setItem(key, JSON.stringify(d))
   } catch {
     // A full or blocked storage must never stop a sale.
