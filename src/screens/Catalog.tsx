@@ -10,6 +10,7 @@ import { cleanCode, useScanner } from '../lib/scanner'
 import { useSession } from '../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Note, Refused, Spinner, Toggle, cx, useAction, useLoad, useToast } from '../ui/kit'
 import { PictureField, Thumb } from '../ui/ProductPicture'
+import { useUsualSupplier } from './purchases/UsualSupplier'
 import { Barcode } from './stock/Barcode'
 
 export const num = (v: string) => { const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return String(v).trim() === '' || Number.isNaN(n) ? null : n }
@@ -140,6 +141,7 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
   const seeCost = s.can('cost.view')
   const stockOn = s.has('stock') && s.can('stock.manage')
   const places = s.m.warehouses
+  const usual = useUsualSupplier(product.id)
   const start = (keep?: Partial<FormState>): FormState => ({
     name: str(product.name), name_ar: str(product.name_ar), family_id: str(product.family_id), unit: product.unit ?? 'piece',
     weight: product.sold_by_weight ?? false, vat: str(product.vat_rate ?? s.m.settings.default_vat_rate ?? 20),
@@ -242,6 +244,7 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
     }
     // The product is in; its picture follows, under the product's id.
     const pid = saved?.id ?? product.id
+    if (pid) await usual.save(pid)
     let kept = true
     if (pid && pic.op !== 'keep') {
       try { if (pic.op === 'put') await book.put(pid, pic.picture); else await book.remove(pid) } catch { kept = false }
@@ -251,7 +254,7 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
       // Next product: the family, the unit and the VAT rate usually stay the same along a shelf.
       setF({ ...start(), name: '', name_ar: '', price_detail: '', price_demi_gros: '', price_gros: '', demi_gros_from: '', gros_from: '', cost_price: '', min_stock: '',
         family_id: familyId ?? '', unit: f.unit, weight: f.weight, vat: f.vat })
-      setCodes([]); setCodeInput(''); setPacks([]); setOpening({}); setNewFamily(null); setTaken(null); setPic({ op: 'keep' })
+      setCodes([]); setCodeInput(''); setPacks([]); setOpening({}); setNewFamily(null); setTaken(null); setPic({ op: 'keep' }); usual.reset()
       setDone((n) => n + 1)
       families.reload()
       onSaved(true)
@@ -413,6 +416,7 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
             </div>
           )}
         </div>
+        {usual.node}
         <label className="flex items-center gap-2 text-[13.5px] font-bold text-body"><Toggle on={f.is_active} onChange={(v) => set('is_active', v)} label={t('catalog.on_sale')} />{t('catalog.on_sale')}</label>
       </form>
     </Modal>

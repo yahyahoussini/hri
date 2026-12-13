@@ -12,6 +12,7 @@ import { LOCAL } from './dict/local'
 import { MONEY } from './dict/money'
 import { OFFERS } from './dict/offers'
 import { PIC } from './dict/pic'
+import { REORDER } from './dict/reorder'
 import { SCREENS } from './dict/screens'
 import { SHELL } from './dict/shell'
 import { STEER } from './dict/steer'
@@ -22,4 +23,4 @@ import { TILLFAST } from './dict/tillfast'
 import { UX } from './dict/ux'
 
 export type { Row }
-export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES, ...SHELL, ...BUY, ...MONEY, ...STEER, ...STOCKX, ...TILLX, ...LOCAL, ...CREDITX, ...DEVX, ...GUARDX, ...UX, ...LINK, ...PIC, ...TILLFAST, ...OFFERS, ...TILLS, ...LIVE }
+export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES, ...SHELL, ...BUY, ...MONEY, ...STEER, ...STOCKX, ...TILLX, ...LOCAL, ...CREDITX, ...DEVX, ...GUARDX, ...UX, ...LINK, ...PIC, ...TILLFAST, ...OFFERS, ...TILLS, ...LIVE, ...REORDER }

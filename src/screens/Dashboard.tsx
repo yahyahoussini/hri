@@ -16,6 +16,9 @@ export default function Dashboard() {
   const s = useSession()
   const sum = useLoad(() => rpc('dashboard_summary', { p_org: s.org, p_days: 7 }), [s.org])
   const todo = useLoad(() => rpc<Todo[]>('todo_today', { p_org: s.org }), [s.org])
+  // Suppliers with products under their alert level: "À commander" opens Achats › Commandes.
+  const reorder = useLoad(() => (s.can('purchases.manage') && s.has('purchases') ? rpc('reorder_overview', { p_org: s.org }) : Promise.resolve(null)), [s.org])
+  const toOrder = Number(reorder.data?.alert_suppliers ?? 0)
   // Quotes sent and not answered yet, or accepted and not sold yet (Tickets › Devis).
   const quotes = useLoad(() => (s.can('quotes.manage') ? rpc<any[]>('list_quotes', { p_org: s.org, p_filter: { state: 'waiting', limit: 500 } }) : Promise.resolve([])), [s.org])
   const waiting = (quotes.data ?? []) as any[]
@@ -31,9 +34,10 @@ export default function Dashboard() {
   const paidSum = methods.reduce((n, [, v]) => n + Number(v), 0) + Number(d.today.credit_given)
   const go = (id: string) => s.go(id)
   // What an owner or a gérant does most, one tap from the first screen; each shows only to those who may open it.
-  const quick: Array<{ id: string; icon: LucideIcon; label: string; perm: string; main?: boolean }> = [
+  const quick: Array<{ id: string; icon: LucideIcon; label: string; perm: string; main?: boolean; tab?: string }> = [
     { id: 'till', icon: ShoppingCart, label: t('ux.q_sale'), perm: 'sales.create', main: true },
     { id: 'purchases', icon: Truck, label: t('ux.q_receive'), perm: 'purchases.manage' },
+    ...(toOrder > 0 ? [{ id: 'purchases', tab: 'orders', icon: ClipboardList, label: t('reorder.q_order', { n: toOrder }), perm: 'purchases.manage' }] : []),
     { id: 'customers', icon: HandCoins, label: t('ux.q_collect'), perm: 'customers.view' },
     { id: 'stock', icon: Package, label: t('ux.q_product'), perm: 'catalog.view' },
     { id: 'charges', icon: ReceiptText, label: t('ux.q_charge'), perm: 'expenses.manage' },
@@ -51,7 +55,8 @@ export default function Dashboard() {
       {quick.length > 1 && (
         <div data-testid="dash-quick" aria-label={t('ux.quick')} className="no-scrollbar -mt-1 mb-4 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain pb-1">
           {quick.map((q) => (
-            <button key={q.id} type="button" data-quick={q.id} onClick={() => go(q.id)}
+            <button key={q.tab ? `${q.id}.${q.tab}` : q.id} type="button" data-quick={q.id} data-quick-tab={q.tab}
+              onClick={() => { if (q.tab) openTab(q.tab); go(q.id) }}
               className={cx('inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-btn border px-3.5 py-2 text-[13.5px] font-bold transition',
                 q.main ? 'border-brand bg-brand text-white hover:bg-brand-dark' : 'border-line bg-white text-ink shadow-card hover:border-brand hover:text-brand')}>
               <q.icon className="h-4 w-4 shrink-0" />{q.label}
@@ -153,6 +158,11 @@ export default function Dashboard() {
 }
 
 /** What waits for the reader today; a line opens its screen when the reader may open it. */
+/** Achats opens on the tab asked for. */
+function openTab(tab: string) {
+  try { sessionStorage.setItem('hri.buy.tab', tab) } catch { /* no storage: Achats opens as usual */ }
+}
+
 /** Tickets opens on its Devis tab. */
 function openQuotes() {
   try { sessionStorage.setItem('hri.tickets.tab', 'quotes') } catch { /* no storage: Tickets opens as usual */ }

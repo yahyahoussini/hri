@@ -318,7 +318,9 @@ describe('the owner’s first screen', () => {
     await enterAs('owner')
     await open('dashboard')
     const quick = () => [...document.querySelectorAll<HTMLElement>('[data-testid=dash-quick] button')]
-    expect(quick().map((b) => b.dataset.quick)).toEqual(['till', 'purchases', 'customers', 'stock', 'charges', 'reports', 'team'])
+    // The demo has products to order: "À commander" opens Achats on its orders, next to "Réception".
+    expect(quick().map((b) => (b.dataset.quickTab ? `${b.dataset.quick}.${b.dataset.quickTab}` : b.dataset.quick)))
+      .toEqual(['till', 'purchases', 'purchases.orders', 'customers', 'stock', 'charges', 'reports', 'team'])
     expect(quick()[0].textContent).toBe(tx('ux.q_sale'))
     fireEvent.click(quick().find((b) => b.dataset.quick === 'purchases')!)
     await settle()
