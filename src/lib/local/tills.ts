@@ -467,9 +467,10 @@ export class MeshDevice {
     const a = await this.call('mail/send', { to: 'main', body: await seal(await this.key(), ask, this.self.id, 'up'), replace: 'ask' })
     if (a.status === 403 && a.json?.error?.code === 'srv_mesh_removed') { await this.markRemoved(); return false }
     if (a.status !== 200) throw new HriError(codeOf(a))
+    // Someone new signed in, or "Actualiser": the main till answers at its next round; the screen says it asked.
+    if (refresh || (by && by !== this.liveTold)) this.liveAskedAt = now
     this.liveTold = by
     this.liveToldAt = now
-    if (refresh) this.liveAskedAt = now
     this.liveRefresh = false
     return true
   }

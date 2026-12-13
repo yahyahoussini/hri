@@ -6,15 +6,17 @@
 //   the status line                    in the till's header: "2 appareils · à jour", or the first thing to look at;
 //   a removed device's screen.
 // In the demo, the tab shows made-up devices and opens the phone page on the demo's data.
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, KeyRound, MonitorSmartphone, Plus, RefreshCw, Search, Send, Smartphone, Trash2, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Check, KeyRound, MonitorSmartphone, Plus, RefreshCw, Search, Send, Smartphone, Store, Tag, Trash2, X } from 'lucide-react'
 import { HriError, rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useRuntime } from '../lib/local/runtime'
 import type { LocalShop } from '../lib/local/shop'
+import type { LiveData, LiveKept } from '../lib/local/live'
 import { joinShop, statusLine, type DeviceRow, type Flag, type JoinProblem, type MeshKind, type PairState } from '../lib/local/tills'
 import { useSession } from '../lib/session'
-import { Badge, Button, Card, cx, Empty, Field, Modal, Note, Seg, Spinner, useAction, useToast } from '../ui/kit'
+import { Badge, Button, Card, cx, Empty, Field, Modal, Note, Seg, Spinner, Toggle, useAction, useToast } from '../ui/kit'
+import { LiveView } from './Live'
 import { settingsTab } from './Settings'
 
 const MIN = 60_000
@@ -115,6 +117,9 @@ function MainTills({ shop }: { shop: LocalShop }) {
         </Card>
       )}
 
+      <LiveSwitch read={() => shop.local('live_settings', { p_org: shop.org })}
+        write={(on) => shop.local('set_live_gerant', { p_org: shop.org, p_on: on })} />
+
       <p className="text-[12.5px] text-mute">{t('tills.server_sees')}</p>
 
       {removing && (
@@ -128,6 +133,36 @@ function MainTills({ shop }: { shop: LocalShop }) {
         </Modal>
       )}
     </div>
+  )
+}
+
+/** The owner's switch: gérants see "Ma boutique" on the phone too (default: the owner only). */
+export function LiveSwitch({ read, write }: { read: () => Promise<{ gerant: boolean; can_change: boolean }>; write: (on: boolean) => Promise<unknown> }) {
+  const { t } = useI18n()
+  const { busy, run } = useAction()
+  const [st, setSt] = useState<{ gerant: boolean; can_change: boolean } | null>(null)
+  // Read once when the screen opens (the caller's function may be new at each render).
+  const reader = useRef(read)
+  useEffect(() => {
+    let on = true
+    Promise.resolve().then(() => reader.current()).then((v) => { if (on) setSt(v) }, () => { if (on) setSt(null) })
+    return () => { on = false }
+  }, [])
+  if (!st) return null
+  return (
+    <Card className="p-5">
+      <div className="flex flex-wrap items-center gap-2" data-testid="live-switch">
+        <Store className="h-5 w-5 text-brand" />
+        <span className="text-[15px] font-extrabold text-ink">{t('live.set_title')}</span>
+      </div>
+      <p className="mt-2 text-[13.5px] text-body">{t('live.set_text')}</p>
+      <div className="mt-3 flex items-center gap-3">
+        <Toggle on={st.gerant} disabled={!st.can_change || busy} label={t('live.set_gerant')}
+          onChange={(on) => run(async () => { await write(on); setSt({ ...st, gerant: on }) })} />
+        <span className="text-[14px] font-semibold text-ink">{t('live.set_gerant')}</span>
+      </div>
+      <p className="mt-2 text-[12.5px] text-mute">{st.can_change ? t('live.set_hint') : t('live.set_owner_only')}</p>
+    </Card>
   )
 }
 
@@ -212,6 +247,14 @@ function demoDevices(now: number): DeviceRow[] {
 
 function DemoTills() {
   const { t } = useI18n()
+  const s = useSession()
+  const [demoSwitch] = useState(() => {
+    let on = false
+    return {
+      read: async () => ({ gerant: on, can_change: s.m.role === 'owner' }),
+      write: async (v: boolean) => { on = v },
+    }
+  })
   const [phone, setPhone] = useState(false)
   return (
     <div className="space-y-4" data-testid="tills-demo">
@@ -228,6 +271,7 @@ function DemoTills() {
         </div>
       </Card>
       <Card className="p-0"><DeviceList devices={demoDevices(Date.now())} /></Card>
+      <LiveSwitch read={demoSwitch.read} write={demoSwitch.write} />
       <p className="text-[12.5px] text-mute">{t('tills.server_sees')}</p>
       {phone && (
         <Modal wide title={t('tills.phone_title')} onClose={() => setPhone(false)}>
@@ -239,8 +283,21 @@ function DemoTills() {
 }
 
 function DemoPhone() {
+  const { t } = useI18n()
   const s = useSession()
   const canCount = s.m.role === 'owner' || s.m.role === 'gerant'
+  // The demo has no main till: "Ma boutique" reads the demo shop's own figures for today, as the person signed in.
+  const [kept, setKept] = useState<LiveKept | null>(null)
+  const { busy, run } = useAction()
+  const read = useCallback(() => rpc<LiveData>('live_summary', { p_org: s.org })
+    .then((data) => setKept({ for: s.ctx.user_id, data, got_at: new Date().toISOString() }), () => setKept(null)), [s.org, s.ctx.user_id])
+  useEffect(() => { if (s.m.role === 'owner') void read() }, [read, s.m.role])
+  const live = s.m.role === 'owner' ? <LiveView kept={kept} now={Date.now()} busy={busy} onRefresh={() => run(read)} note={<Note tone="brand">{t('live.demo_note')}</Note>} /> : null
+  return <PhoneTabs live={live} prices={<DemoPrices canCount={canCount} />} />
+}
+
+function DemoPrices({ canCount }: { canCount: boolean }) {
+  const s = useSession()
   return <PhonePage canCount={canCount} lookup={(q) => rpc('phone_lookup', { p_org: s.org, p_q: q })}
     sendCount={async (lines) => {
       // The demo has no main till: the lines go straight into the open count of that stock room (Stock › Inventaire).
@@ -345,10 +402,54 @@ export function PhonePage({ canCount, lookup, sendCount }: { canCount: boolean; 
   )
 }
 
-/** The phone after sign-in: the page and a way to hand the phone to someone else. */
+/** The phone's two tabs: "Ma boutique" first for whoever may see it, then prices and stock. */
+export function PhoneTabs({ live, prices }: { live: React.ReactNode | null; prices: React.ReactNode }) {
+  const { t } = useI18n()
+  const [tab, setTab] = useState<'live' | 'prices'>('live')
+  const on = live ? tab : 'prices'
+  return (
+    <div className="mx-auto max-w-xl space-y-3">
+      {live && (
+        <div role="tablist" className="grid grid-cols-2 gap-2" data-testid="phone-tabs">
+          {([['live', t('live.tab'), <Store key="i" className="h-5 w-5" />], ['prices', t('live.tab_prices'), <Tag key="i" className="h-5 w-5" />]] as const).map(([id, label, icon]) => (
+            <button key={id} type="button" role="tab" aria-selected={on === id} onClick={() => setTab(id)}
+              className={cx('flex min-h-[52px] items-center justify-center gap-2 rounded-btn border-2 px-3 text-[15px] font-extrabold transition',
+                on === id ? 'border-brand bg-brand text-white' : 'border-line bg-white text-ink hover:border-brand')}>
+              {icon}{label}
+            </button>
+          ))}
+        </div>
+      )}
+      {on === 'live' ? live : prices}
+    </div>
+  )
+}
+
+/** How long "asked" shows a spinner instead of saying the main till is silent. */
+const ASKING_FOR = 2 * MIN
+
+/** The phone after sign-in: "Ma boutique" for the owner (or an allowed gérant), the price page, and a way to hand the phone over. */
 export function PhoneHome({ shop }: { shop: LocalShop }) {
   const { t } = useI18n()
   const s = useSession()
+  const version = useSyncExternalStore(shop.subscribe, shop.getVersion, shop.getVersion)
+  const may = s.m.role === 'owner' || s.m.role === 'gerant'
+  const [kept, setKept] = useState<LiveKept | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!may) { setKept(null); return }
+    shop.local<LiveKept | null>('live_read', { p_org: s.org }).then(setKept, () => setKept(null))
+  }, [shop, s.org, may, version])
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer) }, [])
+  const dev = shop.meshDevice
+  const { busy, run } = useAction()
+  // The owner always has the tab; a gérant once the main till has sent figures made for them (the owner allows it).
+  const showLive = s.m.role === 'owner' || (s.m.role === 'gerant' && !!kept)
+  const asking = !!dev?.liveAskedAt && now - dev.liveAskedAt < ASKING_FOR
+  const live = showLive ? (
+    <LiveView kept={kept} now={now} offline={!!dev?.lastRound && !dev.lastRound.ok} asking={asking} busy={busy}
+      onRefresh={() => run(async () => { await dev?.askLive(); setNow(Date.now()) })} />
+  ) : null
   return (
     <div className="min-h-screen bg-white px-4 py-4">
       <header className="mx-auto mb-3 flex max-w-xl items-center gap-2">
@@ -357,12 +458,13 @@ export function PhoneHome({ shop }: { shop: LocalShop }) {
         <TillsStatus />
         <Button size="sm" variant="ghost" onClick={s.signOut}>{t('tills.phone_leave')}</Button>
       </header>
-      <PhonePage canCount={s.m.role === 'owner' || s.m.role === 'gerant'}
-        lookup={(q) => rpc('phone_lookup', { p_org: s.org, p_q: q })}
-        sendCount={async (lines) => {
-          await shop.local('mesh_phone_count', { p_org: s.org, p_id: globalThis.crypto.randomUUID(),
-            p_lines: lines.map((l) => ({ product_id: l.product_id, warehouse_id: l.warehouse_id, counted_qty: l.counted_qty })) })
-        }} />
+      <PhoneTabs live={live} prices={
+        <PhonePage canCount={s.m.role === 'owner' || s.m.role === 'gerant'}
+          lookup={(q) => rpc('phone_lookup', { p_org: s.org, p_q: q })}
+          sendCount={async (lines) => {
+            await shop.local('mesh_phone_count', { p_org: s.org, p_id: globalThis.crypto.randomUUID(),
+              p_lines: lines.map((l) => ({ product_id: l.product_id, warehouse_id: l.warehouse_id, counted_qty: l.counted_qty })) })
+          }} />} />
     </div>
   )
 }
