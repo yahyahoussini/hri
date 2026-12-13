@@ -10,6 +10,7 @@ import { recall } from '../lib/local/vault'
 import { runtime, setRuntime, SINCE_KEY, useRuntime } from '../lib/local/runtime'
 import { useSession } from '../lib/session'
 import { settingsTab } from '../screens/Settings'
+import { mayPair } from '../lib/local/tills'
 import type { Lang } from '../lib/types'
 import { Badge, cx, useLoad } from './kit'
 
@@ -59,13 +60,17 @@ export function LangSwitch({ className }: { className?: string }) {
   )
 }
 
+/** May the signed-in person open this entry? Its right, or, for the settings, a gérant who pairs the shop's devices. */
+export const navOpen = (s: { can: (p: string) => boolean; m: { role: string }; mode?: string }, n: NavItem): boolean =>
+  s.can(n.perm) || (n.id === 'settings' && mayPair(s))
+
 export function Shell({ route, go, children }: { route: string; go: (id: string) => void; children: ReactNode }) {
   const { t, date } = useI18n()
   const s = useSession()
   // The same words on the phone's top bar and on the desktop's side bar.
   const leave = s.demoUsers ? t('nav.switch_role') : s.mode === 'local' ? t('local.switch_person') : t('nav.sign_out')
   const rt = useRuntime()
-  const items = NAV.filter((n) => s.can(n.perm))
+  const items = NAV.filter((n) => navOpen(s, n))
   const roleTone = s.m.role === 'owner' ? 'brand' : s.m.role === 'gerant' ? 'ok' : 'neutral'
   const [more, setMore] = useState(false)   // the phone's "More" list, for the screens past the fifth
   // The side menu folds to its icons on this computer, to leave the width to the till or to a wide table.

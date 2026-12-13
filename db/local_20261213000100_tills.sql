@@ -103,6 +103,19 @@ begin
       from hri_local.mesh_flags f where f.seen_at is null), '[]'::jsonb));
 end $$;
 
+-- The small status line of the main till: per device its name, what waits and since when, what failed, its last
+-- contact; and the flags not seen. Names and counts only, for the status line the owner and gérants see.
+create or replace function hri_local.mesh_status() returns jsonb
+language sql stable as $$
+  select jsonb_build_object(
+    'devices', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name, 'kind', d.kind, 'last_contact', d.last_contact,
+        'waiting_sales', (select count(*) from hri_local.mesh_inbox i where i.device_id = d.id and i.done_at is null and i.error is null and i.kind = 'sale'),
+        'waiting_since', (select min(i.received_at) from hri_local.mesh_inbox i where i.device_id = d.id and i.done_at is null and i.error is null),
+        'failed', (select count(*) from hri_local.mesh_inbox i where i.device_id = d.id and i.done_at is null and i.error is not null))
+      order by d.kind, d.number) from hri_local.mesh_devices d where d.removed_at is null), '[]'::jsonb),
+    'flags', (select count(*) from hri_local.mesh_flags where seen_at is null))
+$$;
+
 -- A device joins: checked against the licence's number of tills, an annex gets a till of its own (C2, C3…).
 create or replace function hri_local.mesh_add(p_org uuid, p_id uuid, p_kind text, p_name text) returns jsonb
 language plpgsql as $$

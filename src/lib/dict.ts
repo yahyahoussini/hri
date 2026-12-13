@@ -14,8 +14,9 @@ import { SCREENS } from './dict/screens'
 import { SHELL } from './dict/shell'
 import { STEER } from './dict/steer'
 import { STOCKX } from './dict/stockx'
+import { TILLS } from './dict/tills'
 import { TILLX } from './dict/tillx'
 import { UX } from './dict/ux'
 
 export type { Row }
-export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES, ...SHELL, ...BUY, ...MONEY, ...STEER, ...STOCKX, ...TILLX, ...LOCAL, ...CREDITX, ...DEVX, ...GUARDX, ...UX, ...LINK, ...PIC }
+export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES, ...SHELL, ...BUY, ...MONEY, ...STEER, ...STOCKX, ...TILLX, ...LOCAL, ...CREDITX, ...DEVX, ...GUARDX, ...UX, ...LINK, ...PIC, ...TILLS }

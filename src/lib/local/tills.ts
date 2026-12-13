@@ -18,6 +18,8 @@ import { HriError } from '../api'
 import {
   exportKey, finishExchange, importKey, newSecret, newToken, readCode, seal, showCode, startExchange, unseal, type Half,
 } from '../pairing'
+import type { Session } from '../session'
+import { runtime } from './runtime'
 import type { LocalShop } from './shop'
 
 export type MeshKind = 'annex' | 'phone'
@@ -88,7 +90,11 @@ async function post(shop: LocalShop, server: string, path: string, body: unknown
   return { status: res.status, json }
 }
 
-const codeOf = (a: Answer): string => String(a.json?.error?.code ?? 'mesh_answer')
+/** The server's refusal, as a code the screens have words for. */
+const codeOf = (a: Answer): string => {
+  const c = String(a.json?.error?.code ?? '')
+  return c === 'srv_not_linked' ? 'mesh_not_linked' : c === 'srv_too_many' ? 'mesh_busy' : c === 'srv_mesh_removed' ? 'mesh_unknown' : 'mesh_answer'
+}
 
 async function sha(text: string): Promise<string> {
   const d = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
@@ -323,10 +329,24 @@ export class MeshMain {
       this.lastError = e instanceof HriError ? e.code : String((e as Error)?.message ?? e).slice(0, 200)
     }
     this.lastRound = { at: shop.now(), ok }
+    await this.loadStatus().catch(() => null)
     shop.touch()
   }
   /** Set when a round recorded letters, so the screens read their figures again. */
   changedHere = false
+
+  /** What the status line shows (names and counts only), read again after each round. */
+  status: MeshStatus | null = null
+  async loadStatus(): Promise<MeshStatus | null> {
+    if (!this.shop.org || this.shop.db.closed || this.shop.meshDevice) return null
+    this.status = await this.shop.local<MeshStatus>('mesh_status', {}, null)
+    return this.status
+  }
+}
+
+export interface MeshStatus {
+  devices: Array<{ id: string; name: string; kind: MeshKind; last_contact: string | null; waiting_sales: number; waiting_since: string | null; failed: number }>
+  flags: number
 }
 
 // ───────────────────────── An annex till or a phone ─────────────────────────
@@ -516,3 +536,37 @@ export const ANNEX_WRITES = new Set([
   'create_sale', 'open_cash_session', 'close_cash_session', 'cash_in_out', 'hold_ticket', 'take_held_ticket', 'delete_held_ticket',
   'open_drawer', 'request_approval',
 ])
+
+/** What the main till's status line says: the first thing to look at, or that all is up to date (null: no device). */
+export type StatusLine =
+  | { tone: 'ok'; key: 'tills.status_ok'; vars: { n: number } }
+  | { tone: 'bad'; key: 'tills.status_failed'; vars: { name: string; n: number } }
+  | { tone: 'warn'; key: 'tills.status_flag'; vars: Record<string, never> }
+  | { tone: 'warn'; key: 'tills.status_waiting'; vars: { name: string; n: number; min: number } }
+  | { tone: 'warn'; key: 'tills.status_silent'; vars: { name: string; date: string } }
+
+/** A device unheard of for this long is named in the status line (a phone, rarely used, is not). */
+export const SILENT_AFTER = 2 * 3_600_000
+
+export function statusLine(st: MeshStatus | null, now: number): StatusLine | null {
+  if (!st || !st.devices.length) return null
+  const failed = st.devices.find((d) => d.failed > 0)
+  if (failed) return { tone: 'bad', key: 'tills.status_failed', vars: { name: failed.name, n: failed.failed } }
+  if (st.flags > 0) return { tone: 'warn', key: 'tills.status_flag', vars: {} }
+  const late = st.devices.find((d) => d.waiting_sales > 0 && d.waiting_since && now - Date.parse(d.waiting_since) > 5 * 60_000)
+  if (late) return { tone: 'warn', key: 'tills.status_waiting', vars: { name: late.name, n: late.waiting_sales, min: Math.floor((now - Date.parse(late.waiting_since!)) / 60_000) } }
+  const silent = st.devices.find((d) => d.kind === 'annex' && d.last_contact && now - Date.parse(d.last_contact) > SILENT_AFTER)
+  if (silent) return { tone: 'warn', key: 'tills.status_silent', vars: { name: silent.name, date: silent.last_contact! } }
+  return { tone: 'ok', key: 'tills.status_ok', vars: { n: st.devices.length } }
+}
+
+/** Who opens Réglages › Caisses et téléphones: the owner, and a gérant on the shop's own computer (not on a paired device). */
+export const mayPair = (s: { m: { role: string }; mode?: Session['mode'] | string }): boolean =>
+  (s.m.role === 'owner' || s.m.role === 'gerant') && s.mode !== 'cloud' && !runtime.shop?.meshDevice
+
+/**
+ * What an annex till's people may do there: selling and their till day. Everything else (products, customers'
+ * cards, purchases, the team, the settings) is done at the main till, so its menus and buttons are not shown here.
+ */
+export const ANNEX_RIGHTS = new Set(['sales.create', 'sales.credit', 'sales.credit_over_limit', 'sales.discount', 'sales.price_override', 'sales.price_level',
+  'sales.misc_line', 'sales.view_all', 'customers.view', 'cash.session', 'cash.manage', 'catalog.view', 'stock.view', 'reports.view'])
