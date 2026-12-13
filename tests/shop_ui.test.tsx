@@ -30,7 +30,7 @@ describe('the shop settings', () => {
     check('settings › shop')
     // One shop tab, the tabs in a sensible order, and the closing time only in the Reports tab.
     expect(screen.getAllByRole('tab').map((x) => x.textContent))
-      .toEqual(['settings.tab_shop', 'settings.tab_devices', 'settings.tab_reports', 'settings.tab_licence', 'settings.tab_backup'].map((k) => tx(k)))
+      .toEqual(['settings.tab_shop', 'settings.tab_devices', 'settings.tab_reports', 'settings.tab_tills', 'settings.tab_licence', 'settings.tab_backup'].map((k) => tx(k)))
     expect(document.querySelector('main input[type=time]')).toBeNull()
     expect(document.querySelector('main')!.textContent).not.toContain('Heure de fermeture')
     expect(field(tx('shop.tax_id')).value).toBe('40123456')                 // from the demo

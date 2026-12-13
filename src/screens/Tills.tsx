@@ -6,7 +6,7 @@
 //   the status line                    in the till's header: "2 appareils · à jour", or the first thing to look at;
 //   a removed device's screen.
 // In the demo, the tab shows made-up devices and opens the phone page on the demo's data.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, KeyRound, MonitorSmartphone, Plus, RefreshCw, Search, Send, Smartphone, Trash2, X } from 'lucide-react'
 import { HriError, rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
@@ -43,18 +43,23 @@ function MainTills({ shop }: { shop: LocalShop }) {
   const load = useCallback(() => { mesh.list().then(setList, setError) }, [mesh])
   useEffect(load, [load])
 
-  // While a code is on screen: a look every 2 seconds whether the device typed it.
+  // While a code is on screen: a look every 2 seconds whether the device typed it. The code leaves the screen as soon
+  // as a device used it, before its answer is known, so the answer is shown even after this look has stopped.
+  const mounted = useRef(true)
+  useEffect(() => () => { mounted.current = false }, [])
   useEffect(() => {
     if (!pairing) return
-    let alive = true
+    let looking = false
     const timer = setInterval(() => {
+      if (looking) return
+      looking = true
       mesh.pollPairing().then((r) => {
-        if (!alive || r.state === 'waiting') return
+        if (!mounted.current || r.state === 'waiting') return
         setResult(r)
         if (r.state === 'done') { toast(t('tills.paired', { name: r.device.name })); load() }
-      }).catch(() => { /* tried again in 2 seconds */ })
+      }).catch(() => { /* tried again in 2 seconds */ }).finally(() => { looking = false })
     }, 2_000)
-    return () => { alive = false; clearInterval(timer) }
+    return () => clearInterval(timer)
   }, [pairing, mesh, load, t, toast])
 
   if (error) return <Card className="p-5"><Note tone="bad">{error instanceof HriError && error.code === 'mesh_not_allowed' ? t('tills.for_gerant') : t('err.generic')}</Note></Card>
@@ -287,7 +292,7 @@ export function PhonePage({ canCount, lookup, sendCount }: { canCount: boolean; 
       {!canCount && <Note tone="brand">{t('tills.count_managers')}</Note>}
       {found && found.products.length === 0 && <Empty title={t('tills.phone_none')} />}
       {found?.products.map((p) => (
-        <Card key={p.id} className="p-4" data-product={p.id}>
+        <Card key={p.id} className="p-4">
           <div className="text-[16px] font-extrabold text-ink">{nm(p)}</div>
           <div className="mt-2 grid grid-cols-3 gap-2 text-center">
             {[[t('tills.p_detail'), p.price_detail], [t('tills.p_demi'), p.price_demi_gros], [t('tills.p_gros'), p.price_gros]].map(([k, v]) => (
@@ -320,7 +325,7 @@ export function PhonePage({ canCount, lookup, sendCount }: { canCount: boolean; 
         </Card>
       ))}
       {canCount && lines.length > 0 && (
-        <Card className="p-4" data-testid="phone-count">
+        <div data-testid="phone-count"><Card className="p-4">
           <div className="text-[14px] font-extrabold text-ink">{t('tills.count_list')}</div>
           <ul className="mt-2 space-y-1">
             {lines.map((l) => (
@@ -334,7 +339,7 @@ export function PhonePage({ canCount, lookup, sendCount }: { canCount: boolean; 
           </ul>
           <Button className="mt-3 w-full" busy={busy} icon={<Send className="h-4 w-4" />}
             onClick={() => run(async () => { await sendCount(lines); setLines([]) }, t('tills.count_sent'))}>{t('tills.count_send')}</Button>
-        </Card>
+        </Card></div>
       )}
     </div>
   )

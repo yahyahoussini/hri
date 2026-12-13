@@ -309,12 +309,10 @@ describe('a phone', () => {
     await phone.local('mesh_phone_count', { p_org: org, p_id: id, p_lines: [{ product_id: oil, warehouse_id: wh, counted_qty: 30 }] })     // a double tap: once
     await phone.meshDevice!.round()
     await main.mesh.round()
-    const drafts = await main.rpc<any>('list_count_drafts', { p_org: org }).catch(() => null)
     const lines = await q(main, `select d.note, d.status, l.product_id, l.counted_qty, l.updated_by from hri.count_drafts d join hri.count_draft_lines l on l.draft_id = d.id order by l.counted_qty`)
     expect(lines.map((l) => [l.note, l.status, l.product_id, num(l.counted_qty), l.updated_by])).toEqual([
       ['Téléphone 1', 'open', oil, 30, gerant], ['Téléphone 1', 'open', sugar, 85, gerant],
     ])
-    if (drafts) expect(JSON.stringify(drafts)).toContain('Téléphone 1')
     // nothing moved in the stock: the gérant reviews and applies the count at the main till
     expect(num((await q(main, `select qty from hri.stock_levels where product_id = $1`, [oil]))[0].qty)).toBe(33)
   })

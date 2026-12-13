@@ -133,10 +133,22 @@ Meta's WhatsApp Business Platform lets a business write first to a number only w
 
 **Consent.** The owner must have agreed to receive these messages on that number; Meta requires it. Typing the number in the shop program, or asking the seller to send the reports there, is that agreement. Keep a trace of it.
 
+## 6b. Several tills and a phone (the mailbox)
+
+A shop with a main till can add annex tills and phones (Réglages › Caisses et téléphones). The devices never talk to each other directly: each one drops sealed letters in a mailbox on this server and picks up its own. Only shops linked to the server get the feature; the licence's number of tills sets how many devices (main till plus annexes and phones).
+
+**Pairing.** The main till asks the server for a code (`/shop/v1/pair/open`). The code is ten digits: the first four name a slot on the server, the last six are a secret the server never receives. The two devices run a password exchange (SPAKE2) through the slot (`pair/join`, `pair/hello`, `pair/state`, `pair/answer`, `pair/result`) and end with a 256-bit key that only they know. Someone who learns the code afterwards, or the server itself, cannot work out that key from what passed through. A code lasts ten minutes and serves one device; a wrong secret ends it. The device makes its own mailbox secret; the server keeps only its fingerprint. Honest limit: a server that wanted to cheat while a code is open could pretend to be the device and try one guess at the six secret digits (one chance in a million); a wrong guess ends the code and the main till shows it.
+
+**What the server sees.** Which shop, which device, when, and how big each letter is. Each letter is sealed with AES-GCM under that device's key; the server cannot read products, prices, customers, sales or people. Product pictures never travel. A letter is deleted as soon as the device that took it says so (`mail/ack`), and in any case after 7 days; unused codes are deleted after their 10 minutes.
+
+**Routes.** `pair/*` above; `mesh/devices` and `mesh/remove` (the main till lists its devices and cuts one off; a removed device is refused at once); `mail/send`, `mail/take`, `mail/ack`. All take the same `Authorization: Bearer` secret as the other `/shop/v1/` routes: the shop's link secret for the main till, the device's own secret for a device.
+
+**Limits.** A letter is at most 8 MB, a mailbox at most 64 MB (`maxLetterBytes`, `maxBoxBytes` in the settings); past it the server answers 413 or 507. Per address: 20 code openings, 10 code tries and 300 mailbox calls a minute (429 past that).
+
 ## 7. What the server holds, and what it does not
 
 - For each linked shop: the day's totals listed in part 1, the reports handed over for mailing or for WhatsApp, the number they go to, the sealed backups, the licence and its payments.
-- Never: tickets, product or customer names, PINs, the backup passphrase.
+- Never: tickets, product or customer names, PINs, the backup passphrase. The letters between a shop's tills and phones are sealed with keys the server never holds, and deleted once delivered or after 7 days (part 6b).
 - The link between a shop and the server is a secret made on the shop's computer. The server keeps only its fingerprint. The seller can cut a link at any time; the shop then asks again, and the seller decides again.
 - The back office answers only the listed addresses, only over the cookie made at sign-in, and only requests that come from its own pages.
 
@@ -153,4 +165,4 @@ Meta's WhatsApp Business Platform lets a business write first to a number only w
 
 ## 9. Where the code is
 
-`server/` (the program; `server/whatsapp.ts` is the WhatsApp sender, `server/pay.ts` the payment adapters), `platform/migrations/0007_server.sql` and `0008_per_client.sql` (its tables and rules), `src/lib/local/serverLink.ts` and `db/local_130_server.sql` (the shop's side), `backoffice/src/screens/Watch.tsx` (Supervision). Tests: `tests/server_sql.test.ts`, `tests/server_app.test.ts`, `tests/server_link.test.ts`, `tests/server_per_client.test.ts`, `tests/bo_remote_ui.test.tsx`.
+`server/` (the program; `server/whatsapp.ts` is the WhatsApp sender, `server/pay.ts` the payment adapters), `platform/migrations/0007_server.sql`, `0008_per_client.sql` and `20261213000100_mailbox.sql` (its tables and rules), `src/lib/local/serverLink.ts` and `db/local_130_server.sql` (the shop's side), `backoffice/src/screens/Watch.tsx` (Supervision). Tests: `tests/server_sql.test.ts`, `tests/server_app.test.ts`, `tests/server_link.test.ts`, `tests/server_per_client.test.ts`, `tests/bo_remote_ui.test.tsx`, `tests/tills_server.test.ts`. The tills' side: `src/lib/pairing.ts`, `src/lib/local/tills.ts`, `db/local_20261213000100_tills.sql`.
