@@ -68,7 +68,7 @@
   html.hri-print-offer body > *:not(.offer-print) { display: none !important; }
   html.hri-print-offer .offer-print, html.hri-print-offer .offer-print * { visibility: visible !important; }
   html.hri-print-offer .offer-print { display: block !important; position: static !important; page: offer; }
-  .offer-print .offer-sheet { max-width: none !important; width: 100% !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; }
+  .offer-print .offer-sheet { max-width: none !important; min-width: 0 !important; width: 100% !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; }
   .offer-print .offer-card, .offer-print tr { break-inside: avoid; }
   .offer-print, .offer-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

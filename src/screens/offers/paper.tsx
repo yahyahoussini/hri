@@ -28,7 +28,7 @@ export function OfferPrint({ children }: { children: ReactNode }) {
 export function PriceSheet({ sheet, pictures, cols }: { sheet: Sheet; pictures: boolean; cols: 2 | 3 }) {
   return (
     <div dir={sheet.dir} lang={sheet.lang === 'ar' ? 'ar' : 'fr'} data-sheet="pricelist"
-      className={cx('offer-sheet mx-auto w-full max-w-[794px] bg-white p-6 text-ink', sheet.dir === 'rtl' && 'font-ar')}>
+      className={cx('offer-sheet mx-auto w-full min-w-[600px] max-w-[794px] bg-white p-6 text-ink', sheet.dir === 'rtl' && 'font-ar')}>
       <header className="flex flex-wrap items-start justify-between gap-3 border-b-4 border-brand pb-3">
         <div className="min-w-0">
           <div className="text-[22px] font-extrabold leading-tight tracking-tight" data-shop>{sheet.shop}</div>
