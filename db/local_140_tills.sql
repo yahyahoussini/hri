@@ -205,7 +205,10 @@ begin
                  'pin_salt', m.pin_salt, 'pin_hash', m.pin_hash, 'full_name', coalesce(p.full_name, ''), 'lang', coalesce(p.lang, 'fr')))
                from hri.memberships m left join hri.profiles p on p.user_id = m.user_id where m.org_id = p_org), '[]'::jsonb),
     'role_permissions', coalesce((select jsonb_agg(jsonb_build_object('role', rp.role, 'permission', rp.permission, 'allowed', rp.allowed))
-                         from hri.role_permissions rp where rp.org_id = p_org), '[]'::jsonb));
+                         from hri.role_permissions rp where rp.org_id = p_org), '[]'::jsonb),
+    -- The promotions and the loyalty settings, so an annex prices a line as the main till does; the cards' points
+    -- for an annex only (a phone has no customers).
+    'promo', hri.promo_copy(p_org, d.kind = 'annex'));
 end $$;
 
 -- The letters a device sent, opened by the program: kept once each (a letter received twice is kept once).
@@ -310,6 +313,11 @@ begin
       update hri.registers set next_ticket_no = v_no where id = d.register_id;
     end if;
     v_ok := hri_local.mesh_approval(p_org, v_user, v_appr, v_scope);
+    -- The sale is priced at the moment the annex made it, and keeps the price and the promotion the annex gave it
+    -- (a promotion over since, or stopped, still holds for it). Settings of this step only, never reachable from
+    -- the API; set back right after.
+    perform set_config('hri.sale_at', v_at::text, true);
+    perform set_config('hri.sale_replay', 'on', true);
     begin
       v_sale := public.create_sale(p_org, (b->'sale') || jsonb_build_object('register_id', d.register_id, 'approval_id', v_ok));
     exception when others then
@@ -320,6 +328,8 @@ begin
       v_ok := hri_local.mesh_approval(p_org, v_user, v_appr, v_scope);
       v_sale := public.create_sale(p_org, (b->'sale') || jsonb_build_object('register_id', d.register_id, 'approval_id', v_ok));
     end;
+    perform set_config('hri.sale_at', '', true);
+    perform set_config('hri.sale_replay', '', true);
     delete from hri.approvals where id = v_ok and used_at is null;
     v_id := (v_sale->>'id')::uuid;
     update hri.registers set next_ticket_no = greatest(next_ticket_no, (select coalesce(max(ticket_no), 0) + 1 from hri.sales where register_id = d.register_id))
@@ -329,6 +339,7 @@ begin
     update hri.cash_movements set created_at = v_at where ref_type = 'sale' and ref_id = v_id;
     update hri.stock_movements set created_at = v_at where ref_type = 'sale' and ref_id = v_id;
     update hri.customer_ledger set created_at = v_at where ref_type = 'sale' and ref_id = v_id;
+    update hri.points_ledger set created_at = v_at where sale_id = v_id;
     perform hri.audit(p_org, 'mesh.sale', 'sale', v_id, jsonb_build_object('device', d.name, 'ticket', v_sale->>'ticket_code', 'cashier', b->>'cashier'));
     -- A credit sale that took the customer over the ceiling: recorded (the goods are gone), and shown to the owner.
     select * into v_cust from hri.customers where id = (select customer_id from hri.sales where id = v_id and credit_amount > 0);
@@ -591,6 +602,10 @@ begin
    where exists (select 1 from hri.permissions where key = rp->>'permission')
   on conflict do nothing;
 
+  -- The promotions, the loyalty settings and the cards' points, as the main till has them (a copy from an older
+  -- main till, without them, changes nothing).
+  perform hri.promo_take_copy(v_org, p_snap->'promo');
+
   -- What this annex sold that the main till has not recorded yet.
   update hri.stock_levels sl set qty = sl.qty - x2.q
     from (select r.warehouse_id, l.product_id, sum(l.unit_qty) as q
@@ -608,6 +623,12 @@ begin
            where ob.kind = 'sale' and ob.seq > v_done and s.customer_id is not null and s.credit_amount > 0
            group by 1) x2
    where c.id = x2.customer_id;
+  update hri.customers c set points = c.points - x2.used + x2.earned
+    from (select s.customer_id, sum(s.points_used - s.points_back_used) as used, sum(s.points_earned - s.points_back_earned) as earned
+            from hri_local.mesh_outbox ob join hri.sales s on s.id = (ob.body->>'sale_id')::uuid and s.status = 'completed'
+           where ob.kind = 'sale' and ob.seq > v_done and s.customer_id is not null and (s.points_used > 0 or s.points_earned > 0)
+           group by 1) x2
+   where c.id = x2.customer_id and jsonb_typeof(p_snap->'promo') = 'object';
 
   -- Letters the main till recorded need not be kept whole; their marks stay a month, so nothing is sent twice.
   update hri_local.mesh_outbox set body = jsonb_build_object('sale_id', body->>'sale_id') where seq <= v_done and body <> jsonb_build_object('sale_id', body->>'sale_id');
@@ -659,12 +680,14 @@ language sql stable as $$
     'cashier', s.cashier_id, 'approver', s.approved_by,
     'sale', jsonb_build_object(
       'client_uuid', s.client_uuid, 'customer_id', s.customer_id, 'price_level', s.price_level, 'note', s.note,
+      'points_used', nullif(s.points_used, 0),
       'discount', s.discount_total - coalesce((select sum(l.discount) from hri.sale_lines l where l.sale_id = s.id), 0),
       'lines', coalesce((select jsonb_agg(case when l.product_id is null then
                    jsonb_build_object('misc', jsonb_build_object('name', l.label, 'price', l.unit_price, 'vat_rate', l.vat_rate, 'code', l.misc_code),
                                       'qty', l.qty, 'discount', l.discount)
                  else jsonb_strip_nulls(jsonb_build_object('product_id', l.product_id, 'packaging_id', l.packaging_id, 'qty', l.qty,
-                                      'unit_price', l.unit_price, 'discount', l.discount, 'price_level', l.price_level)) end order by l.line_no)
+                                      'unit_price', l.unit_price, 'discount', l.discount, 'price_level', l.price_level,
+                                      'promo_id', l.promo_id, 'promo_free', case when l.promo_id is not null then l.promo_free end)) end order by l.line_no)
                  from hri.sale_lines l where l.sale_id = s.id), '[]'::jsonb),
       'payments', coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('method', sp.method, 'amount', sp.amount, 'reference', sp.reference,
                      'cheque', case when sp.cheque_id is not null then (select jsonb_build_object('number', c.number, 'bank', c.bank, 'due_date', c.due_date)

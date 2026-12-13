@@ -12,6 +12,7 @@ import { PrintCopy } from './charges/shared'
 import AccountModal from './customers/Account'
 import RemindModal, { RemindedLine } from './customers/Remind'
 import Round from './customers/Round'
+import { CustomerPoints } from './customers/Points'
 import { ReceiptActions, ReceiptModal, ReceiptView, useShop } from './customers/Receipt'
 
 export default function Customers() {
@@ -114,6 +115,7 @@ function Statement({ id, onClose, onChanged, onEdit }: { id: string; onClose: ()
             <Stat label={t('customers.available')} value={money(c.available_credit)} />
           </div>
           <RemindedLine r={c.last_reminder} />
+          <CustomerPoints customerId={id} />
           {(d.open_sales.length > 0 || c.opening_due > 0) && (
             <div>
               <h3 className="mb-2 text-[12px] font-bold uppercase tracking-wider text-mute">{t('customers.unpaid_tickets')}</h3>

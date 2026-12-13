@@ -2,7 +2,7 @@
 // terminal's slip, cheque, transfer, the rest on the customer's account — and several of these on
 // one ticket. The plain cash sale stays two keys: the dialog opens with the exact amount, Enter saves.
 import { useRef, useState, type ReactNode } from 'react'
-import { Banknote, CreditCard, HandCoins, Keyboard, Landmark, Plus, Send, X } from 'lucide-react'
+import { Banknote, CreditCard, HandCoins, Keyboard, Landmark, Plus, Send, Star, X } from 'lucide-react'
 import { useDevicePrefs } from '../../lib/devices/prefs'
 import { useI18n } from '../../lib/i18n'
 import { Button, Field, Modal, Note, NumPad, cx } from '../../ui/kit'
@@ -23,13 +23,18 @@ export const amountText = (n: number, lang: string) => Number.isInteger(n) ? Str
 /** A key's name beside a button: only on wide screens, which have a keyboard; a phone has none. */
 export const Keycap = ({ k }: { k: string }) => <span data-keycap="" className="hidden lg:contents"><kbd aria-hidden className="keycap ms-1.5">{k}</kbd></span>
 
-export function PayModal({ total, customer, busy, refRequired, collect = false, onClose, onPay }: {
+export function PayModal({ total: fullTotal, customer, busy, refRequired, collect = false, points = null, onClose, onPay }: {
   total: number; customer: any | null; busy: boolean; refRequired: boolean
   /** May take a payment on a debt: the change can then go on the customer's older credit, on the same visit. */
   collect?: boolean
-  onClose: () => void; onPay: (payments: Part[], onDebt?: number) => void
+  /** The points the customer's card may spend on this ticket (loyalty): "Utiliser 120 points (12,00 DH)". */
+  points?: { points: number; value: number } | null
+  onClose: () => void; onPay: (payments: Part[], onDebt?: number, pointsUsed?: number) => void
 }) {
   const { t, money, lang } = useI18n()
+  const [usePoints, setUsePoints] = useState(false)
+  const spent = usePoints && points ? points : null
+  const total = spent ? r2(fullTotal - spent.value) : fullTotal
   const root = useRef<HTMLDivElement>(null)
   const [parts, setParts] = useState<Part[]>([])
   const [method, setMethod] = useState<Method>('cash')
@@ -102,7 +107,7 @@ export function PayModal({ total, customer, busy, refRequired, collect = false, 
     const last = current()
     // What goes on the old credit is not handed back: the ticket keeps the rest of the cash, the change is smaller.
     if (last && onDebt > 0) last.amount = r2(last.amount - onDebt)
-    onPay([...parts, ...(last ? [last] : [])], onDebt > 0 ? onDebt : undefined)
+    onPay([...parts, ...(last ? [last] : [])], onDebt > 0 ? onDebt : undefined, spent ? spent.points : undefined)
   }
 
   useKeys({ Enter: confirm, F1: () => pick('cash'), F2: () => pick('card'), F3: () => pick('cheque'), F4: () => pick('transfer') }, { inside: root })
@@ -120,7 +125,17 @@ export function PayModal({ total, customer, busy, refRequired, collect = false, 
         <div className="rounded-card bg-brand px-4 py-4 text-white">
           <div className="text-[11px] font-bold uppercase tracking-wider text-white/75">{t('pay.to_pay')}</div>
           <div className="num text-[34px] font-extrabold leading-tight tracking-tight">{money(total)}</div>
+          {spent && <div data-testid="pay-points-off" className="num text-[12.5px] font-bold text-white/80">{money(fullTotal)} − {money(spent.value)}</div>}
         </div>
+        {points && parts.length === 0 && (
+          // The points of the card pay part of the ticket; the rest is paid as usual. Only before a first payment is kept.
+          <button type="button" data-testid="pay-points" aria-pressed={usePoints}
+            onClick={() => { const on = !usePoints; setUsePoints(on); propose(amountText(on ? r2(fullTotal - points.value) : fullTotal, lang)) }}
+            className={cx('flex w-full items-center gap-2 rounded-btn border px-3 py-2.5 text-start text-[14px] font-bold text-brand', usePoints ? 'border-brand bg-brand-tint/40' : 'border-dashed border-brand-lav')}>
+            <Star className="h-4 w-4 shrink-0" aria-hidden /><span className="min-w-0 flex-1">{t('promo.pay_use_points', { n: points.points, value: money(points.value) })}</span>
+            <span className={cx('h-5 w-5 shrink-0 rounded-[6px] border-2 text-center text-[12px] leading-4', usePoints ? 'border-brand bg-brand text-white' : 'border-brand-lav')}>{usePoints ? '✓' : ''}</span>
+          </button>
+        )}
         {parts.length > 0 && (
           <ul className="space-y-1.5">
             {parts.map((p, i) => (

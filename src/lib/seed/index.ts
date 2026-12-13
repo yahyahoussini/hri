@@ -16,6 +16,7 @@ import { seedCredit } from './credit'
 import { seedSteer } from './steer'
 import { seedOffers } from './offers'
 import { seedReorder } from './reorder'
+import { seedPromo } from './promo'
 
 export interface SeedCtx {
   db: PGlite
@@ -45,4 +46,4 @@ export interface SeedCtx {
 export type SeedPart = (ctx: SeedCtx) => Promise<void>
 
 /** Played in this order: buying first, the reports last, so they can count everything before them. */
-export const SEED_PARTS: SeedPart[] = [seedBuy, seedMoney, seedStock, seedTill, seedCredit, seedOffers, seedReorder, seedSteer]
+export const SEED_PARTS: SeedPart[] = [seedBuy, seedMoney, seedStock, seedTill, seedCredit, seedOffers, seedReorder, seedPromo, seedSteer]

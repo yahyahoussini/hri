@@ -11,8 +11,9 @@ import ReportsSettings from './settings/Reports'
 import BackupSettings from './settings/Backup'
 import LicenceSettings from './settings/Licence'
 import TillsSettings from './Tills'
+import LoyaltySettings from './settings/Loyalty'
 
-type Tab = 'shop' | 'devices' | 'reports' | 'backup' | 'licence' | 'tills'
+type Tab = 'shop' | 'devices' | 'reports' | 'backup' | 'licence' | 'tills' | 'loyalty'
 
 /** Other screens can send the owner straight to a tab: location.hash = 'settings' after settingsTab.next = 'licence'. */
 export const settingsTab: { next: Tab | null } = { next: null }
@@ -28,6 +29,7 @@ export default function Settings() {
     { value: 'devices', label: t('settings.tab_devices') },
     ...(s.has('reports') ? [{ value: 'reports' as Tab, label: t('settings.tab_reports') }] : []),
     { value: 'tills', label: t('settings.tab_tills') },
+    ...(s.m.role === 'owner' ? [{ value: 'loyalty' as Tab, label: t('promo.loyalty_tab') }] : []),
     { value: 'licence', label: t('settings.tab_licence') },
     { value: 'backup', label: t('settings.tab_backup') },
   ] : [{ value: 'tills', label: t('settings.tab_tills') }]
@@ -45,6 +47,7 @@ export default function Settings() {
       {tab === 'backup' && <BackupSettings />}
       {tab === 'licence' && <LicenceSettings />}
       {tab === 'tills' && <TillsSettings />}
+      {tab === 'loyalty' && <LoyaltySettings />}
     </div>
   )
 }

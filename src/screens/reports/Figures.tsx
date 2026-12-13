@@ -205,6 +205,19 @@ export default function Figures({ f, kind }: { f: F; kind: Kind }) {
         </Section>
       )}
 
+      {f.sales.promos && (Number(f.sales.promos.saving) > 0 || Number(f.sales.promos.points.used) > 0) && (
+        <Section title={t('promo.rep_title')}>
+          <div data-testid="rep-promos">
+            <KV rows={[
+              ...f.sales.promos.by_promo.map((x) => ({ label: x.name, note: t('rep.n_tickets', { n: x.tickets }), value: money(x.saving) })),
+              Number(f.sales.promos.points.used) > 0 && { label: t('promo.rep_points'), note: t('promo.rep_points_note', { n: f.sales.promos.points.used }), value: money(f.sales.promos.points.worth) },
+              { label: t('promo.rep_total'), value: money(Number(f.sales.promos.saving) + Number(f.sales.promos.points.worth)), strong: true },
+            ]} />
+            <p className="border-t border-line px-4 py-2 text-[12px] text-body">{t('promo.rep_hint')}</p>
+          </div>
+        </Section>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <Section title={t('rep.sec.control')}>
           <KV rows={[
