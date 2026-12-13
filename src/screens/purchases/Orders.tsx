@@ -363,10 +363,12 @@ function OrderModal({ id, onClose, onChanged, onEdit, onReceive }: {
       footer={o && (
         <div className="flex w-full flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" icon={<Printer className="h-4 w-4" />} onClick={() => { window.print(); markSent('print') }}>{t('reorder.print')}</Button>
-          <a href={waLink(hasPhone(phone) ? phone : '', text)} target="_blank" rel="noopener noreferrer" data-testid="order-wa" onClick={() => markSent('whatsapp')}
-            className="inline-flex items-center justify-center gap-2 rounded-btn bg-brand-tint px-3 py-1.5 text-[13px] font-bold text-brand hover:bg-brand-lav/60">
-            <MessageCircle className="h-4 w-4" />{t('reorder.whatsapp')}
-          </a>
+          {status !== 'cancelled' && (
+            <a href={waLink(hasPhone(phone) ? phone : '', text)} target="_blank" rel="noopener noreferrer" data-testid="order-wa" onClick={() => markSent('whatsapp')}
+              className="inline-flex items-center justify-center gap-2 rounded-btn bg-brand-tint px-3 py-1.5 text-[13px] font-bold text-brand hover:bg-brand-lav/60">
+              <MessageCircle className="h-4 w-4" />{t('reorder.whatsapp')}
+            </a>
+          )}
           {sendable && <Button variant="ghost" size="sm" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(o)}>{t('reorder.edit')}</Button>}
           {sendable && <Button variant="ghost" size="sm" icon={<X className="h-4 w-4" />} onClick={() => setCancel(true)}>{t('reorder.cancel_order')}</Button>}
           {status === 'partial' && <Button variant="ghost" size="sm" busy={busy} icon={<PackageCheck className="h-4 w-4" />}

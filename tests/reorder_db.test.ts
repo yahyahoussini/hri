@@ -140,6 +140,12 @@ describe('an order', () => {
     const second = await s.owner('save_supplier_order', { p_org: s.org, p_order: { client_uuid: uuid(), supplier_id: B, lines: [{ product_id: s.products.oil, qty: 6 }] } })
     expect(second.number).toBe(`BC-${year}-0002`)
     await s.owner('cancel_supplier_order', { p_org: s.org, p_order: second.id })
+    // A cancelled order is neither sent, nor changed, nor received, nor cancelled again.
+    await refused(s.owner('mark_order_sent', { p_org: s.org, p_order: second.id, p_via: 'print' }), 'order_locked')
+    await refused(s.owner('save_supplier_order', { p_org: s.org, p_order: { id: second.id, lines: [{ product_id: s.products.oil, qty: 1 }] } }), 'order_locked')
+    await refused(s.owner('receive_supplier_order', { p_org: s.org, p_order: second.id, p_purchase: { client_uuid: uuid(), warehouse_id: s.depot,
+      lines: [{ product_id: s.products.oil, qty: 6, unit_cost: 15 }] } }), 'order_locked')
+    await refused(s.owner('cancel_supplier_order', { p_org: s.org, p_order: second.id }), 'order_locked')
     // Another shop counts on its own.
     const other = await makeShop(db)
     const sup = (await other.gerant('upsert_supplier', { p_org: other.org, p_supplier: { name: 'X' } })).id
