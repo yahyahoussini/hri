@@ -249,6 +249,11 @@ export class ServerLink {
     }
   }
 
+  /** The secret this computer proves itself with, once linked (for the mailbox of the shop's other tills, tills.ts). */
+  async bearer(): Promise<string | null> {
+    return this.linked ? await this.kept() : null
+  }
+
   /** Where a sealed backup goes, when this computer is linked and the contract includes the seller's keeping. */
   async backupDoor(): Promise<{ url: string; headers: Record<string, string> } | null> {
     if (!this.linked || !this.facts.backup) return null

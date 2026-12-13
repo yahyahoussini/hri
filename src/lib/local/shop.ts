@@ -26,6 +26,7 @@ import { closeDb, EngineError, flushDb, openEngine, wipeStorage, type SqlFile } 
 import { blobBytes, folderPermission, pruneFolder, writeToFolder, type FolderHandle } from './files'
 import { onPageLeaving } from './pageLeave'
 import { ServerLink } from './serverLink'
+import { ANNEX_WRITES, forgetSelf, MeshDevice, MeshMain, readSelf, type MeshSelf } from './tills'
 import { cleanSeller, hasContact, pickCode, type Invite } from './setup'
 import { memoryVault, openVault, recall, remember, type Vault } from './vault'
 
@@ -122,6 +123,13 @@ export class LocalShop implements Driver {
 
   /** The products' pictures, kept beside the database (lib/pictures.ts). */
   readonly pictures: PictureBook
+  /** The shop's other tills and phones, when this computer is the main till (tills.ts). */
+  readonly mesh: MeshMain
+  /** Set when this computer is an annex till or a phone paired with a main till (tills.ts). */
+  device_: MeshDevice | null = null
+  get meshDevice(): MeshDevice | null { return this.device_ }
+  /** The computer a licence code must be made for: this one, or the main till's for a paired device. */
+  get licenceDevice(): string { return this.device_?.self.main_device || this.device }
   /** Set by restore(): whether the file brought its pictures back. */
   restoredPictures: RestoredPictures | null = null
 
@@ -129,6 +137,29 @@ export class LocalShop implements Driver {
     this.db = db
     this.pictures = new PictureBook(where.pictures ?? memoryPictureStore())
     this.link = config.server ? new ServerLink(this, config.server, APP_VERSION) : null
+    this.mesh = new MeshMain(this)
+  }
+
+  /** This computer is now an annex till or a phone of another shop's main till (after joinShop, or at start). */
+  becomeDevice(self: MeshSelf): void {
+    this.device_?.stop()
+    this.device_ = new MeshDevice(this, self)
+    if (this.timer) this.device_.start()
+    this.emit()
+  }
+
+  /**
+   * A device the main till removed (or one given back) starts over: its copy of the shop is erased from this
+   * computer, with what it kept for the pairing. What it had not sent is lost: the screen says how much first.
+   */
+  async forgetDevice(): Promise<void> {
+    if (!this.device_) return
+    this.device_.stop()
+    await this.reopen(null)
+    await forgetSelf(this)
+    this.device_ = null
+    this.userId = null
+    await this.adopt()
   }
 
   // ───────── Following changes ─────────
@@ -164,10 +195,18 @@ export class LocalShop implements Driver {
   // ───────── The two doors ─────────
   async rpc<T = any>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
     const hold = this.hold
+    const writes = await this.changes('public', fn)
+    // A paired device works on a copy: an annex sells and keeps its till's day, a phone only reads. Anything else
+    // is done at the main till, whose database is the shop's.
+    const dev = this.device_
+    if (dev && writes && (dev.role === 'phone' || dev.removed || !ANNEX_WRITES.has(fn))) throw new HriError('mesh_main_only')
     try {
       const r = await callFn<T>(this.db, this.userId, fn, args, { readOnly: hold !== null })
       // A sale whose ticket is printed must still be there after a power cut: the answer waits for the storage.
-      if (hold === null && await this.changes('public', fn)) await this.flush()
+      if (hold === null && writes) {
+        await this.flush()
+        if (dev) dev.changed(); else this.mesh.changed()
+      }
       if (fn === 'close_cash_session') void this.autoBackup('day_closed').catch(() => { /* reported in the backup's status line */ })
       return r
     } catch (e) {
@@ -178,7 +217,10 @@ export class LocalShop implements Driver {
 
   async local<T = any>(fn: string, args: Record<string, unknown> = {}, asUser: string | null = this.userId): Promise<T> {
     const r = await callFn<T>(this.db, asUser, fn, args, { schema: 'hri_local', role: null })
-    if (await this.changes('hri_local', fn)) await this.flush()
+    if (await this.changes('hri_local', fn)) {
+      await this.flush()
+      if (fn === 'mesh_phone_count') this.device_?.changed()
+    }
     return r
   }
 
@@ -290,7 +332,7 @@ export class LocalShop implements Driver {
   /** Reads a code and says whether this shop, on this computer, today, may use it. Changes nothing. */
   readCode(text: string): Promise<CodeResult> {
     const code = pickCode(text)
-    return checkCode(code, { keys: this.keys, device: this.device, inUse: this.licenceInUse, now: new Date(this.now()) })
+    return checkCode(code, { keys: this.keys, device: this.licenceDevice, inUse: this.licenceInUse, now: new Date(this.now()) })
   }
 
   /**
@@ -359,7 +401,7 @@ export class LocalShop implements Driver {
       const r = await readLicence(saved.code, this.keys)
       if (r.ok) {
         licence = r.licence
-        if (wrongDevice(r.licence, this.device)) this.licenceProblem = 'device'
+        if (wrongDevice(r.licence, this.licenceDevice)) this.licenceProblem = 'device'
       }
     }
     if (this.org) {
@@ -628,9 +670,13 @@ export class LocalShop implements Driver {
       const checked = Date.parse(this.summary?.stop_list?.checked_at ?? '') || 0
       const online = (globalThis.navigator as { onLine?: boolean } | undefined)?.onLine !== false
       if (online && this.now() - Math.max(checked, this.lastListTry) > DAY) { this.lastListTry = this.now(); await this.checkStopList() }
+      // A paired device has no link of its own and keeps no backups: the main till's computer does both.
+      if (this.device_) return
       if (online && this.link) await this.link.visit()
       if (await this.autoBackupDue()) await this.autoBackup('daily')
     }
+    this.device_?.start()
+    this.mesh.start()
     this.timer = setInterval(() => { void tick().catch(() => { /* tried again at the next turn */ }) }, everyMs)
     void tick().catch(() => { /* tried again at the next turn */ })
     // The page hidden (another window, the screen locked) or closed: whatever is still in memory goes to storage now.
@@ -640,6 +686,8 @@ export class LocalShop implements Driver {
   private lastListTry = 0
 
   async close(): Promise<void> {
+    this.mesh.stop()
+    this.device_?.stop()
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     this.unlisten?.()
@@ -669,6 +717,8 @@ export async function openLocalShop(config: Config, o: OpenOptions = {}): Promis
   const pictures = o.pictures ?? (dataDir?.startsWith('idb://') ? openPictureStore() : memoryPictureStore())
   const shop = new LocalShop(engine.db, config, vault, { dataDir, files: o.files, pictures })
   shop.device = await deviceCode(vault)
+  const self = await readSelf(shop)
+  if (self) shop.becomeDevice(self)
   await shop.adopt()
   return shop
 }
