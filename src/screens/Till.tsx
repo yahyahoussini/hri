@@ -7,11 +7,12 @@
 // for its address bar whatever the page asks.)
 // The till never decides a price or a right on its own; the back end does.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownLeft, Check, ChevronUp, FileText, Inbox, Lock, Maximize2, Minimize2, Minus, Package, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Star, Trash2, Undo2, UserRound, Volume2, VolumeX, Wallet, X } from 'lucide-react'
+import { ArrowDownLeft, Check, ChevronUp, FileText, Inbox, Lock, Maximize2, Minimize2, Minus, Package, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Star, Trash2, Undo2, UserRound, Volume2, VolumeX, Wallet, X, Image as ImageIcon, ImageOff } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
 import { kickDrawer, printTicket, printsDirectly } from '../lib/devices/print'
 import { useDevicePrefs } from '../lib/devices/prefs'
 import { useI18n } from '../lib/i18n'
+import { useHasPictures } from '../lib/pictures'
 import { useSession } from '../lib/session'
 import { cleanCode, useScanner } from '../lib/scanner'
 import { beep } from '../lib/sound'
@@ -20,6 +21,7 @@ import type { CatalogProduct, Level } from '../lib/types'
 import { useApproval } from '../ui/Approval'
 import { TicketView, cashReceived } from '../ui/Ticket'
 import { Badge, Button, Empty, Field, Kicker, Modal, Note, Refused, Seg, Spinner, WindowCard, cx, useAction, useLoad, useToast } from '../ui/kit'
+import { ProductPicture } from '../ui/ProductPicture'
 import { CATEGORIES, Chips, PrintCopy } from './charges/shared'
 import { TicketModal } from './Tickets'
 import { HeldList, HoldDialog, WeightDialog } from './till/Dialogs'
@@ -97,6 +99,9 @@ function Selling() {
   // The products sold most often here ("Fréquents"); a till that cannot read them simply shows no such chip.
   const top = useLoad(() => rpc<string[]>('pos_top', { p_org: s.org, p_register: reg.id }).catch(() => [] as string[]), [s.org, reg.id])
   const [frequent, setFrequent] = useState(prefs.tillFrequent)
+  // The tiles show pictures once the shop has put some on its products; each till can hide them.
+  const hasPics = useHasPictures()
+  const showPics = hasPics && prefs.tillPictures
   const held = useLoad(() => rpc('list_held_tickets', { p_org: s.org, p_register: reg.id }), [s.org, reg.id])
   const [search, setSearch] = useState('')
   const [family, setFamily] = useState<string | null>(null)
@@ -572,6 +577,13 @@ function Selling() {
             className={cx('rounded-btn p-2 hover:bg-panel', prefs.sound ? 'text-brand' : 'text-mute')}>
             {prefs.sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </button>
+          {hasPics && (
+            <button type="button" data-testid="till-pictures" aria-pressed={prefs.tillPictures} aria-label={t(prefs.tillPictures ? 'pic.till_on' : 'pic.till_off')} title={t(prefs.tillPictures ? 'pic.till_on' : 'pic.till_off')}
+              onClick={() => putPrefs({ tillPictures: !prefs.tillPictures })}
+              className={cx('rounded-btn p-2 hover:bg-panel', prefs.tillPictures ? 'text-brand' : 'text-mute')}>
+              {prefs.tillPictures ? <ImageIcon className="h-4 w-4" /> : <ImageOff className="h-4 w-4" />}
+            </button>
+          )}
           {canFull && (
             <button type="button" aria-pressed={full} aria-label={t(full ? 'ux.full_leave' : 'ux.full')} title={t(full ? 'ux.full_leave' : 'ux.full')} onClick={toggleFull}
               className="hidden rounded-btn p-2 text-body hover:bg-panel lg:block">
@@ -623,6 +635,12 @@ function Selling() {
                 return (
                   <div key={p.id} className={cx('group relative flex flex-col rounded-card border bg-white p-2.5 text-start shadow-card transition hover:border-brand', have > 0 ? 'border-brand' : 'border-line')}>
                     <button type="button" data-tile="" className="flex flex-1 flex-col justify-between text-start" onClick={(e) => { add(p); e.currentTarget.blur() }}>
+                      {/* The picture, or a quiet mark for a product that has none yet: every tile keeps the same height. */}
+                      {showPics && (
+                        <span data-tile-picture="" className={cx('mb-1.5 flex h-[76px] w-full items-center justify-center overflow-hidden rounded-[10px]', out && 'opacity-60')}>
+                          <ProductPicture id={p.id} className="h-full w-full object-contain" empty={<Package className="h-6 w-6 text-line" aria-hidden />} />
+                        </span>
+                      )}
                       <div className={cx('line-clamp-2 min-h-[36px] text-[13.5px] font-bold leading-[18px]', out ? 'text-body' : 'text-ink')}>{nm(p)}</div>
                       <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                         <span className="num text-[17px] font-extrabold tracking-tight text-brand">{money(p.prices[level], false)}

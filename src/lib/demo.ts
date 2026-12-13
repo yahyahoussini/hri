@@ -6,7 +6,9 @@ import shim from '../../db/local_auth_shim.sql?raw'
 import { HriError, type Driver } from './api'
 import { newDeviceCode, type Licence } from './licence'
 import { callAs } from './pgrpc'
+import { demoPictures } from './demoPictures'
 import { seedDemo, type DemoUser } from './demoSeed'
+import { memoryPictureStore, PictureBook } from './pictures'
 
 const migrations = import.meta.glob('../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
@@ -20,6 +22,8 @@ export interface Demo extends Driver {
   device: string
   /** The licence code applied in this demo, if any (forgotten at reload, like the rest of the demo). */
   licence: { code: string; licence: Licence } | null
+  /** The demo products' pictures: drawings, kept in memory like the rest of the demo. */
+  pictures: PictureBook
   /** Writes a licence whose code was checked into the demo shop. Only its owner may. */
   applyLicence(code: string, licence: Licence): Promise<void>
 }
@@ -35,9 +39,13 @@ export async function bootDemo(onStep?: (s: BootStep) => void): Promise<Demo> {
   for (const file of Object.keys(migrations).sort()) await db.exec(migrations[file])
   onStep?.('data')
   const info = await seedDemo(db)
+  const pictures = new PictureBook(memoryPictureStore())
+  const products = (await db.query<{ id: string; name: string }>('select id::text as id, name from hri.products where org_id = $1', [info.org])).rows
+  await pictures.replaceAll(demoPictures(products))
 
   const demo: Demo = {
     kind: 'demo',
+    pictures,
     org: info.org,
     users: info.users,
     userId: null,

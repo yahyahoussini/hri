@@ -2,6 +2,12 @@
 // with a readable label on top. The shop program writes and restores it; the seller's
 // back office can open it to help a client. With a passphrase the database part is
 // sealed (AES-GCM), and only the label stays readable.
+//
+// A file may also carry the products' pictures (lib/pictures.ts), which are kept beside the
+// database. They travel as their own part, so that a program from before the pictures still
+// reads the file: in a plain file as the field `pictures`; in a sealed file as a second sealed
+// box INSIDE `data` (`data.pictures`), because everything outside `data` is part of the label
+// that the seal is tied to.
 import { fromB64u, toB64u } from './licence'
 import { openBytes, sealBytes, type Sealed } from './strongbox'
 
@@ -17,16 +23,21 @@ export interface BackupLabel {
   device: string | null                             // the computer's code, XXXX-XXXX
   licence_id: string | null
   migrations: string[]                              // the schema files this database had applied
-  counts: Record<string, number>                    // a few sizes, to tell backups apart (sales, products, customers…)
+  counts: Record<string, number>                    // a few sizes, to tell backups apart (sales, products, customers…; pictures when the file carries them)
   sealed: boolean
 }
 
 export interface BackupFile extends BackupLabel {
-  /** base64url of the database archive (a gzip tar of the data directory), or its sealed box. */
-  data: string | Sealed
+  /** base64url of the database archive (a gzip tar of the data directory), or its sealed box (with the pictures' own box inside, if any). */
+  data: string | (Sealed & { pictures?: Sealed })
   /** 1: the label is tied to the sealed box (AES-GCM additional data). Files made before had no such tie. */
   bound?: 1
+  /** In a file that is not sealed: base64url of the pictures' pack. */
+  pictures?: string
 }
+
+/** The pictures' box is tied to the same label as the data, plus this word: one box can never be passed off as the other. */
+const PICTURES_TIE = '\npictures'
 
 /** The label's text that a sealed box is tied to: every field but the data, keys in a fixed order. */
 function labelText(file: Record<string, unknown>): string {
@@ -43,15 +54,18 @@ export class BackupError extends Error {
   constructor(problem: BackupProblem) { super(problem); this.problem = problem }
 }
 
-/** Builds the file's text from the database archive. */
-export async function packBackup(label: Omit<BackupLabel, 'format' | 'sealed'>, archive: Uint8Array<ArrayBuffer>, passphrase?: string): Promise<string> {
+/**
+ * Builds the file's text from the database archive, and from the pictures' pack when the file is to carry them
+ * (the caller then writes their number in label.counts.pictures).
+ */
+export async function packBackup(label: Omit<BackupLabel, 'format' | 'sealed'>, archive: Uint8Array<ArrayBuffer>, passphrase?: string, pictures?: Uint8Array<ArrayBuffer> | null): Promise<string> {
   const sealed = !!passphrase
-  const head: Omit<BackupFile, 'data'> = { format: BACKUP_FORMAT, ...label, sealed, ...(sealed ? { bound: 1 as const } : {}) }
-  const file: BackupFile = {
-    ...head,
-    data: sealed ? await sealBytes(archive, passphrase!, undefined, labelText(head as unknown as Record<string, unknown>)) : toB64u(archive),
-  }
-  return JSON.stringify(file)
+  const head: Omit<BackupFile, 'data' | 'pictures'> = { format: BACKUP_FORMAT, ...label, sealed, ...(sealed ? { bound: 1 as const } : {}) }
+  if (!sealed) return JSON.stringify({ ...head, data: toB64u(archive), ...(pictures?.length ? { pictures: toB64u(pictures) } : {}) } satisfies BackupFile)
+  const tie = labelText(head as unknown as Record<string, unknown>)
+  const data: Sealed & { pictures?: Sealed } = await sealBytes(archive, passphrase!, undefined, tie)
+  if (pictures?.length) data.pictures = await sealBytes(pictures, passphrase!, undefined, tie + PICTURES_TIE)
+  return JSON.stringify({ ...head, data } satisfies BackupFile)
 }
 
 /** Reads the label only: enough to show what a file is before restoring or importing it. */
@@ -61,26 +75,51 @@ export function readBackupLabel(text: string): BackupLabel {
   if (!file || file.format !== BACKUP_FORMAT || typeof file.made_at !== 'string' || !file.shop || typeof file.shop.org_id !== 'string') {
     throw new BackupError('not_a_backup')
   }
-  const { data: _data, bound: _bound, ...label } = file
+  const { data: _data, bound: _bound, pictures: _pictures, ...label } = file
   return { ...label, migrations: Array.isArray(label.migrations) ? label.migrations : [], counts: label.counts ?? {}, sealed: !!label.sealed } as BackupLabel
 }
 
-/** Gives the database archive back. A sealed file needs its passphrase. */
-export async function unpackBackup(text: string, passphrase?: string): Promise<{ label: BackupLabel; archive: Uint8Array<ArrayBuffer> }> {
+export interface Unpacked {
+  label: BackupLabel
+  archive: Uint8Array<ArrayBuffer>
+  /** The pictures' pack when the file carries one that could be read (see unpackPictures), else null. */
+  pictures: Uint8Array<ArrayBuffer> | null
+  /** The file says it carries pictures, but they are missing or cannot be opened: the data is good all the same. */
+  picturesLost: boolean
+}
+
+/** Gives the database archive back, and the pictures' pack when the file has one. A sealed file needs its passphrase. */
+export async function unpackBackup(text: string, passphrase?: string): Promise<Unpacked> {
   const label = readBackupLabel(text)
   const file = JSON.parse(text) as BackupFile
   const data = file.data
+  const announced = Number(label.counts?.pictures) > 0
   if (label.sealed) {
     if (!passphrase) throw new BackupError('needs_passphrase')
+    // A file made with the tie must open with its label exactly as written; taking the tie away breaks the seal too.
+    // (The label is everything but `data`; the plain-file field `pictures` has no place in a sealed file.)
+    const tie = file.bound === 1 ? labelText(file as unknown as Record<string, unknown>) : undefined
+    let archive: Uint8Array<ArrayBuffer>
     try {
-      // A file made with the tie must open with its label exactly as written; taking the tie away breaks the seal too.
-      return { label, archive: await openBytes(data as Sealed, passphrase, file.bound === 1 ? labelText(file as unknown as Record<string, unknown>) : undefined) }
+      archive = await openBytes(data as Sealed, passphrase, tie)
     } catch (e: any) {
       throw new BackupError(e?.message === 'wrong_passphrase' ? 'wrong_passphrase' : 'damaged')
     }
+    const box = (data as { pictures?: Sealed }).pictures
+    let pictures: Uint8Array<ArrayBuffer> | null = null
+    if (box && tie !== undefined) {
+      try { pictures = await openBytes(box, passphrase, tie + PICTURES_TIE) } catch { pictures = null }
+    }
+    return { label, archive, pictures, picturesLost: !pictures && (announced || !!box) }
   }
   if (typeof data !== 'string') throw new BackupError('damaged')
-  try { return { label, archive: fromB64u(data) } } catch { throw new BackupError('damaged') }
+  let archive: Uint8Array<ArrayBuffer>
+  try { archive = fromB64u(data) } catch { throw new BackupError('damaged') }
+  let pictures: Uint8Array<ArrayBuffer> | null = null
+  if (typeof file.pictures === 'string' && file.pictures) {
+    try { pictures = fromB64u(file.pictures) } catch { pictures = null }
+  }
+  return { label, archive, pictures, picturesLost: !pictures && (announced || file.pictures !== undefined) }
 }
 
 /** hri-al-baraka-2026-12-12-2130.hribak */

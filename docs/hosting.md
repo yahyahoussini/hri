@@ -19,7 +19,7 @@ Ready-made web-server settings for both programs are in `deploy/`:
 | `deploy/apache.htaccess` | Apache 2.4 with `mod_headers`: rename it `.htaccess` and put it next to `index.html`; each part applies on its own host name |
 | `deploy/Caddyfile` | Caddy, which gets and renews the https certificates by itself |
 
-Each one sets the security headers a page cannot set for itself (no framing, HSTS, `nosniff`, `Referrer-Policy: no-referrer`, a Permissions-Policy that gives USB and serial ports to the shop program only), the cache rules of part (a) step 4, the WebAssembly file type, `noindex` for the back office, and a commented rule that lets only one IP address reach the back office.
+Each one sets the security headers a page cannot set for itself (no framing, HSTS, `nosniff`, `Referrer-Policy: no-referrer`, a Permissions-Policy that gives USB and serial ports, and the camera for a product's photo, to the shop program only), the cache rules of part (a) step 4, the WebAssembly file type, `noindex` for the back office, and a commented rule that lets only one IP address reach the back office.
 
 ## Before you start
 

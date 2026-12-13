@@ -488,7 +488,9 @@ describe('a shop without the reports part', () => {
     expect((await c.owner('todo_today', { p_org: c.org })).map((x: any) => x.code)).toEqual(['stock_low'])
     // The part comes back with a new licence, and the reports with it.
     await apply(c, { id: 'L-R2', kind: 'lifetime' })
-    expect((await c.owner('close_due_reports', { p_org: c.org })).archived).toHaveLength(1)
+    // The day's report is kept. (On a Sunday the week's comes with it, on a month's last day the month's.)
+    const back = (await c.owner('close_due_reports', { p_org: c.org })).archived as Array<{ kind: string }>
+    expect(back.filter((r) => r.kind === 'day')).toHaveLength(1)
   })
 
   it('keeps nothing once the licence has ended, without an error on every screen', async () => {

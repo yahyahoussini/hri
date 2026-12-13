@@ -195,6 +195,10 @@ describe('a shop and the seller\'s server', () => {
 
   it('has the day\'s report mailed to the owner with nobody at the keyboard', async () => {
     await shop.rpc('update_org_settings', { p_org: shop.org, p_settings: { report_email: 'patron@hri.example' } })
+    // A closing hour before 06:00 ends the day before (a shop that closes after midnight), so "closed two minutes
+    // ago" makes today's report due only once it is past 06:00 in the shop. When these tests run in the small hours,
+    // the shop is given a time zone where the same date is in the middle of its day.
+    await sql(shop.db, `update hri.organizations set timezone = 'Asia/Tokyo' where id = $1 and extract(hour from now() at time zone timezone) < 7`, [shop.org])
     await sql(shop.db, `update hri.organizations set closing_time = date_trunc('minute', (now() at time zone timezone)::time - interval '2 minutes') where id = $1`, [shop.org])
     await link().visit()
     const day = mails.find((x) => x.to === 'patron@hri.example')

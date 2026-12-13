@@ -140,7 +140,7 @@ describe('the choices kept on this computer', () => {
     expect([...store.data.keys()].every((k) => k.startsWith('hri.device.'))).toBe(true)
     expect(store.data.get('hri.device.printer')).toBe('usb')
     expect(store.data.get('hri.device.auto_print')).toBe('1')
-    expect(loadPrefs()).toEqual({ printer: 'usb', paper: 58, copies: 2, autoPrint: true, drawer: true, drawerPin: 1, baud: 19200, usbVendor: 0x04b8, usbProduct: 0x0e15, cardRefRequired: true, profile: null, encoding: 'cp850', cutMode: 'partial', sound: true, payPad: false, navRail: false, tillFrequent: false })
+    expect(loadPrefs()).toEqual({ printer: 'usb', paper: 58, copies: 2, autoPrint: true, drawer: true, drawerPin: 1, baud: 19200, usbVendor: 0x04b8, usbProduct: 0x0e15, cardRefRequired: true, profile: null, encoding: 'cp850', cutMode: 'partial', sound: true, payPad: false, navRail: false, tillFrequent: false, tillPictures: true })
     savePrefs({ usbVendor: null, autoPrint: false })
     expect(store.data.has('hri.device.usb_vendor')).toBe(false)
     expect(loadPrefs()).toMatchObject({ usbVendor: null, autoPrint: false, paper: 58 })

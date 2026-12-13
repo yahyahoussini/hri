@@ -4,13 +4,14 @@
 // itself into a folder the owner chose (after each till day is closed and at least once a day),
 // keeping the last fourteen.
 import { useEffect, useState } from 'react'
-import { ArchiveRestore, Download, FolderOpen, HardDriveDownload, ShieldCheck, Upload } from 'lucide-react'
+import { ArchiveRestore, Download, FolderOpen, HardDriveDownload, Image as ImageIcon, ShieldCheck, Upload } from 'lucide-react'
 import { HriError } from '../../lib/api'
 import { BackupError, readBackupLabel, type BackupLabel } from '../../lib/backupFile'
 import { useI18n } from '../../lib/i18n'
 import { canPickFolder, folderPermission, pickFolder, readFileText, saveFile, type FolderHandle } from '../../lib/local/files'
 import { runtime, useRuntime } from '../../lib/local/runtime'
 import { KEEP_BACKUPS, type LocalShop } from '../../lib/local/shop'
+import { usePictureBook } from '../../lib/pictures'
 import { useSession } from '../../lib/session'
 import { Badge, Button, Card, Field, Modal, Note, errorText, useAction, useLoad, useToast } from '../../ui/kit'
 
@@ -40,6 +41,23 @@ export default function BackupSettings() {
   )
 }
 
+/** The products' pictures on this computer, and which copies carry them. Nothing is shown to a shop without pictures. */
+function PicturesLine() {
+  const { t, qty } = useI18n()
+  const book = usePictureBook()
+  const n = book.count
+  const use = useLoad(() => book.usage(), [book, n])
+  if (!n || !use.data) return null
+  const bytes = use.data.bytes
+  const size = bytes >= 1_000_000 ? t('pic.mb', { v: qty(Math.round(bytes / 100_000) / 10) }) : t('pic.kb', { v: qty(Math.max(1, Math.round(bytes / 1000))) })
+  return (
+    <div data-testid="backup-pictures" className="mt-3 flex items-start gap-2 rounded-btn bg-panel/60 px-3 py-2.5 text-[13px] text-body">
+      <ImageIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden />
+      <div><span className="font-semibold text-ink">{t('pic.backup_line', { n: use.data.count, size })}</span> {t('pic.backup_where')}</div>
+    </div>
+  )
+}
+
 function BackupNow({ shop }: { shop: LocalShop }) {
   const { t, date } = useI18n()
   const { busy, run } = useAction()
@@ -57,6 +75,7 @@ function BackupNow({ shop }: { shop: LocalShop }) {
         <span className="font-semibold text-ink">{t('local.backup_last')}</span>
         {last ? <Badge tone={old ? 'warn' : 'ok'}>{date(last.at, true)} · {t(`local.backup_kind_${last.kind}`)}</Badge> : <Badge tone="warn">{t('local.backup_never')}</Badge>}
       </div>
+      <PicturesLine />
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <Field label={t('local.passphrase')} hint={t('local.passphrase_hint')}><input className="input" type="password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} /></Field>
         <Field label={t('local.passphrase_again')}><input className="input" type="password" autoComplete="new-password" value={pass2} disabled={!pass} onChange={(e) => setPass2(e.target.value)} /></Field>
@@ -127,6 +146,10 @@ export function RestoreDialog({ file, onClose, onDone }: { file: File; onClose: 
     try {
       await shop.restore(text!, { passphrase: pass || undefined, replaceOtherShop: true })
       toast(t('local.restore_done'))
+      // What became of the products' pictures: said only when the file had some.
+      const pics = shop.restoredPictures
+      if (pics?.state === 'back') toast(t('pic.restore_back', { n: pics.n }))
+      else if (pics?.state === 'unreadable') toast(t('pic.restore_unreadable'), 'bad')
       onDone()
     } catch (e) {
       setProblem(problemText(e))
@@ -152,6 +175,7 @@ export function RestoreDialog({ file, onClose, onDone }: { file: File; onClose: 
               <Badge>{t('local.count_sales', { n: counts.sales ?? 0 })}</Badge>
               <Badge>{t('local.count_products', { n: counts.products ?? 0 })}</Badge>
               <Badge>{t('local.count_customers', { n: counts.customers ?? 0 })}</Badge>
+              {Number(counts.pictures) > 0 && <Badge>{t('local.count_pictures', { n: counts.pictures })}</Badge>}
             </div>
           </div>
         )}

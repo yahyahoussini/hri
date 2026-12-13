@@ -182,6 +182,11 @@ describe('browser safety rules', () => {
         expect(text, `${f}: ${h}`).toContain(h)
       expect(text, f).toMatch(/usb=\(self\), serial=\(self\)/)                 // the shop program's printer and drawer
       expect(text, f).toMatch(/usb=\(\), serial=\(\)/)                         // the back office: no device
+      // The camera, for a product's photo: the shop program on its own pages only, never the back office,
+      // and the microphone to nobody.
+      expect(text, f).toMatch(/usb=\(self\), serial=\(self\), camera=\(self\), microphone=\(\)/)
+      expect(text, f).toMatch(/usb=\(\), serial=\(\), camera=\(\), microphone=\(\)/)
+      expect(text, f).not.toMatch(/camera=\(\*\)|camera=\*|microphone=\(self\)/)
       for (const name of ['index\\.html', 'sw\\.js', 'hri-config\\.json', 'hri-licences\\.txt']) expect(text, f).toMatch(new RegExp(name.replace('\\.', '\\\\?\\.')))
       expect(text, f).toMatch(/no-store/)
       expect(text, f).toMatch(/max-age=31536000, immutable/)

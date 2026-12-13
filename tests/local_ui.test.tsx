@@ -219,6 +219,43 @@ describe('backups', () => {
     expect((await api('my_context')).memberships[0].licence.state).toBe('grace')
     expect(problems).toEqual([])
   }, 240_000)
+
+  it('says where the products’ pictures are kept, and a restore brings them back with the data', async () => {
+    const [tea] = await api('list_products', { p_org: shop().org, p_search: null, p_include_inactive: false })
+    const bytes = new Uint8Array(new ArrayBuffer(2000))
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    await shop().pictures.put(tea.id, { type: 'image/png', w: 320, h: 320, at: new Date().toISOString(), bytes })
+    await open('settings')
+    await openTab(tx('settings.tab_backup'))
+    const line = await screen.findByTestId('backup-pictures')
+    expect(line.textContent).toContain(tx('pic.backup_line', { n: 1, size: tx('pic.kb', { v: '2' }) }))
+    expect(line.textContent).toContain(tx('pic.backup_where'))
+    check('backup tab with pictures')
+
+    let saved = ''
+    ;(window as any).showSaveFilePicker = async () => ({ createWritable: async () => ({ write: async (d: string) => { saved = d }, close: async () => {} }) })
+    fireEvent.click(button(tx('local.backup_now')))
+    await waitFor(() => expect(saved).not.toBe(''), { timeout: 60_000 })   // the first backup's message may still be on the screen
+    const file = JSON.parse(saved)
+    expect(file.counts.pictures).toBe(1)
+    expect(typeof file.pictures).toBe('string')
+
+    await shop().pictures.remove(tea.id)                              // lost since the backup
+    await waitFor(() => expect(screen.queryByTestId('backup-pictures')).toBeNull())
+    const input = document.querySelector<HTMLInputElement>('main input[type=file]')!
+    fireEvent.change(input, { target: { files: [new File([saved], 'atlas.hribak')] } })
+    const d = await waitFor(() => { const x = topDialog(); if (!x?.textContent?.includes(SHOP)) throw new Error('label not shown yet'); return x })
+    expect(d.textContent).toContain(tx('local.count_pictures', { n: 1 }))
+    type(field(tx('local.restore_confirm', { name: SHOP }), d), SHOP)
+    fireEvent.click(button(tx('local.restore_go'), d))
+    await screen.findByText(tx('local.who_title'), {}, { timeout: 120_000 })
+    // The sign-in screen shows as soon as the data is back; the pictures follow within the same restore.
+    await waitFor(() => expect(shop().restoredPictures).toEqual({ state: 'back', n: 1 }), { timeout: 30_000 })
+    expect(shop().pictures.has(tea.id)).toBe(true)
+    await screen.findByText(tx('pic.restore_back', { n: 1 }), {}, { timeout: 30_000 })
+    await signInAs('Youssef Alaoui', '1234')
+    expect(problems).toEqual([])
+  }, 240_000)
 })
 
 describe('the frame follows the clock and the seller’s list', () => {

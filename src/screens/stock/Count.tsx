@@ -5,9 +5,11 @@ import { useRef, useState } from 'react'
 import { ClipboardCheck, ClipboardList, History, Play, ScanLine, Search, Trash2 } from 'lucide-react'
 import { HriError, newId, rpc } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
+import { useHasPictures } from '../../lib/pictures'
 import { useScanner } from '../../lib/scanner'
 import { useSession } from '../../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Note, Refused, Seg, Spinner, Stat, cx, useAction, useLoad, useToast } from '../../ui/kit'
+import { Thumb } from '../../ui/ProductPicture'
 import { num } from '../Catalog'
 
 const MAX_ROWS = 300
@@ -221,6 +223,8 @@ function CountSheet({ id, onClose }: { id: string; onClose: () => void }) {
     setTyped((x) => { const next = { ...x }; delete next[p.id]; return next })
     return true
   }
+  // A picture beside the name helps whoever counts to find the product on the shelf.
+  const pics = useHasPictures()
   const focusRow = (i: number) => requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`input[data-count-row="${i}"]`)?.focus())
 
   if (draft.error) return <Card><Refused error={draft.error} /><div className="p-4 pt-0"><Button variant="ghost" onClick={onClose}>{t('common.back')}</Button></div></Card>
@@ -282,7 +286,7 @@ function CountSheet({ id, onClose }: { id: string; onClose: () => void }) {
                   const gap = gapOf(p)
                   return (
                     <tr key={p.id} className="row">
-                      <td className="td"><div className="font-bold">{nm(p)}</div><CodeOf p={p} /></td>
+                      <td className="td"><div className={cx(pics && 'flex items-center gap-2.5')}>{pics && <Thumb id={p.id} />}<div className="min-w-0"><div className="font-bold">{nm(p)}</div><CodeOf p={p} /></div></div></td>
                       <td className="td num text-end text-body">{qty(p.expected_qty, p.unit)}</td>
                       <td className="td text-end">
                         <input className="input num ms-auto w-20 text-end font-bold sm:w-28" dir="ltr" inputMode="decimal" data-count-row={i} disabled={!isOpen}

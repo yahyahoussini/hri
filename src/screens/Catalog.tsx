@@ -5,9 +5,11 @@ import { FolderTree, Package, Plus, ScanLine, Search, Sparkles, Trash2, X, Zap }
 import { HriError, rpc } from '../lib/api'
 import { codeKind, isInternalEan } from '../lib/barcode'
 import { useI18n } from '../lib/i18n'
+import { forgetUrl, pictureUrl, usePictureBook, usePictureUrl, type Picture } from '../lib/pictures'
 import { cleanCode, useScanner } from '../lib/scanner'
 import { useSession } from '../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Note, Refused, Spinner, Toggle, cx, useAction, useLoad, useToast } from '../ui/kit'
+import { PictureField, Thumb } from '../ui/ProductPicture'
 import { Barcode } from './stock/Barcode'
 
 export const num = (v: string) => { const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return String(v).trim() === '' || Number.isNaN(n) ? null : n }
@@ -28,6 +30,9 @@ export function ProductsTab({ reloadKey = 0 }: { reloadKey?: number }) {
   const [all, setAll] = useState(false)
   const [family, setFamily] = useState('')
   const [noCode, setNoCode] = useState(false)
+  const [noPic, setNoPic] = useState(false)
+  const book = usePictureBook()
+  const pics = book.count > 0
   const list = useLoad(() => rpc('list_products', { p_org: s.org, p_search: q || null, p_include_inactive: all }), [s.org, q, all, reloadKey])
   const families = useLoad(() => rpc('list_families', { p_org: s.org }), [s.org, reloadKey])
   const [edit, setEdit] = useState<null | { product: any; chain?: boolean }>(null)
@@ -35,7 +40,9 @@ export function ProductsTab({ reloadKey = 0 }: { reloadKey?: number }) {
   const canEdit = s.can('catalog.manage')
   const seeCost = s.can('cost.view')
   const seeStock = s.has('stock') && s.can('stock.view')
-  const rows = useMemo(() => ((list.data ?? []) as any[]).filter((p) => (!family || p.family_id === family) && (!noCode || (p.barcodes ?? []).length === 0)), [list.data, family, noCode])
+  const rows = useMemo(() => ((list.data ?? []) as any[]).filter((p) => (!family || p.family_id === family) && (!noCode || (p.barcodes ?? []).length === 0) && (!noPic || !pics || !book.has(p.id))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- book.count stands for the book's content
+    [list.data, family, noCode, noPic, pics, book, book.count])
   const shown = rows.slice(0, MAX_ROWS)
   return (
     <>
@@ -50,6 +57,7 @@ export function ProductsTab({ reloadKey = 0 }: { reloadKey?: number }) {
             {((families.data ?? []) as any[]).map((f) => <option key={f.id} value={f.id}>{nm(f)}</option>)}
           </select>
           <label className="flex items-center gap-2 text-[13.5px] font-bold text-body"><Toggle on={noCode} onChange={setNoCode} label={t('catalog.only_no_code')} />{t('catalog.only_no_code')}</label>
+          {pics && canEdit && <label className="flex items-center gap-2 text-[13.5px] font-bold text-body"><Toggle on={noPic} onChange={setNoPic} label={t('pic.only_without')} />{t('pic.only_without')}</label>}
           {canEdit && <label className="flex items-center gap-2 text-[13.5px] font-bold text-body"><Toggle on={all} onChange={setAll} label={t('catalog.show_retired')} />{t('catalog.show_retired')}</label>}
           {canEdit && <Button size="sm" variant="ghost" icon={<FolderTree className="h-4 w-4" />} onClick={() => setFams(true)}>{t('catalog.families')}</Button>}
           {canEdit && <Button size="sm" variant="soft" icon={<Zap className="h-4 w-4" />} onClick={() => setEdit({ product: {}, chain: true })}>{t('catalog.chain')}</Button>}
@@ -69,11 +77,13 @@ export function ProductsTab({ reloadKey = 0 }: { reloadKey?: number }) {
               <tbody>
                 {shown.map((p) => (
                   <tr key={p.id} className={cx('row', canEdit && 'cursor-pointer hover:bg-brand-tint/40', !p.is_active && 'opacity-55')} onClick={() => canEdit && setEdit({ product: p })}>
-                    <td className="td"><div className="font-bold">{nm(p)}{!p.is_active && <Badge className="ms-2">{t('catalog.retired')}</Badge>}</div>
+                    <td className="td"><div className={cx(pics && 'flex items-center gap-2.5')}>{pics && <Thumb id={p.id} />}<div className="min-w-0">
+                      <div className="font-bold">{nm(p)}{!p.is_active && <Badge className="ms-2">{t('catalog.retired')}</Badge>}</div>
                       <div className="text-[12px] text-body">{p.family_name}{p.barcodes?.[0]
                         ? <span className="num" dir="ltr"> · {p.barcodes[0]}{p.barcodes.length > 1 ? ` +${p.barcodes.length - 1}` : ''}</span>
                         : <Badge tone="warn" className="ms-1">{t('catalog.no_code')}</Badge>}</div>
-                      <div className="num text-[12px] text-body sm:hidden">{t('level.demi_gros')} {p.price_demi_gros == null ? '—' : money(p.price_demi_gros, false)} · {t('level.gros')} {p.price_gros == null ? '—' : money(p.price_gros, false)}</div></td>
+                      <div className="num text-[12px] text-body sm:hidden">{t('level.demi_gros')} {p.price_demi_gros == null ? '—' : money(p.price_demi_gros, false)} · {t('level.gros')} {p.price_gros == null ? '—' : money(p.price_gros, false)}</div>
+                    </div></div></td>
                     <td className="td num whitespace-nowrap text-end font-bold">{money(p.price_detail, false)}</td>
                     <td className="td num hidden text-end sm:table-cell">{p.price_demi_gros == null ? '—' : money(p.price_demi_gros, false)}
                       {p.price_demi_gros != null && p.demi_gros_from != null && <span className="block text-[11px] font-normal text-body">{t('catalog.from_qty', { n: qty(Number(p.demi_gros_from)) })}</span>}</td>
@@ -148,6 +158,13 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
   const [chain, setChain] = useState(chainStart)
   const [newFamily, setNewFamily] = useState<string | null>(null)
   const [done, setDone] = useState(0)
+  // The picture: kept as it is, replaced by a new one, or removed; written beside the database once the product is saved.
+  const book = usePictureBook()
+  const savedPicture = usePictureUrl(product.id)
+  const [pic, setPic] = useState<{ op: 'keep' } | { op: 'put'; picture: Picture; url: string } | { op: 'remove' }>({ op: 'keep' })
+  const draftUrl = pic.op === 'put' ? pic.url : null
+  useEffect(() => () => forgetUrl(draftUrl), [draftUrl])
+  const pictureShown = pic.op === 'put' ? pic.url : pic.op === 'remove' ? null : savedPicture
   const codeRef = useRef<HTMLInputElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const priceRef = useRef<HTMLInputElement>(null)
@@ -202,8 +219,9 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
     const barcodes = typed && !codes.includes(typed) ? [...codes, typed] : codes
     let familyId: string | null = f.family_id || null
     if (newFamily !== null && newFamily.trim()) familyId = (await rpc('upsert_family', { p_org: s.org, p_family: { name: newFamily.trim() } })).id
+    let saved: { id?: string } | null = null
     try {
-      await rpc('upsert_product', { p_org: s.org, p_product: {
+      saved = await rpc('upsert_product', { p_org: s.org, p_product: {
         id: product.id, name: f.name, name_ar: f.name_ar, family_id: familyId, unit: f.unit, sold_by_weight: f.weight, vat_rate: num(f.vat),
         price_detail: num(f.price_detail), price_demi_gros: num(f.price_demi_gros), price_gros: num(f.price_gros),
         demi_gros_from: df, gros_from: gf,
@@ -222,12 +240,18 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
       }
       throw e
     }
-    toast(t('common.saved'))
+    // The product is in; its picture follows, under the product's id.
+    const pid = saved?.id ?? product.id
+    let kept = true
+    if (pid && pic.op !== 'keep') {
+      try { if (pic.op === 'put') await book.put(pid, pic.picture); else await book.remove(pid) } catch { kept = false }
+    }
+    if (kept) toast(t('common.saved')); else toast(t('pic.not_kept'), 'bad')
     if (chain && isNew) {
       // Next product: the family, the unit and the VAT rate usually stay the same along a shelf.
       setF({ ...start(), name: '', name_ar: '', price_detail: '', price_demi_gros: '', price_gros: '', demi_gros_from: '', gros_from: '', cost_price: '', min_stock: '',
         family_id: familyId ?? '', unit: f.unit, weight: f.weight, vat: f.vat })
-      setCodes([]); setCodeInput(''); setPacks([]); setOpening({}); setNewFamily(null); setTaken(null)
+      setCodes([]); setCodeInput(''); setPacks([]); setOpening({}); setNewFamily(null); setTaken(null); setPic({ op: 'keep' })
       setDone((n) => n + 1)
       families.reload()
       onSaved(true)
@@ -320,6 +344,8 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
           </div>
         </div>
         <label className="flex items-center gap-2 text-[13.5px] font-bold text-body"><Toggle on={f.weight} onChange={(v) => set('weight', v)} label={t('catalog.by_weight')} />{t('catalog.by_weight')}</label>
+
+        <PictureField url={pictureShown} onPicked={(picture) => setPic({ op: 'put', picture, url: pictureUrl(picture) })} onRemove={() => setPic({ op: 'remove' })} />
 
         <div>
           <div className="mb-1.5 text-[13px] font-bold text-ink">{t('catalog.prices')}</div>

@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, Boxes, History, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { useHasPictures } from '../lib/pictures'
 import { cleanCode, useScanner } from '../lib/scanner'
 import { useSession } from '../lib/session'
 import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg, Spinner, Stat, cx, useAction, useLoad, useToast } from '../ui/kit'
+import { Thumb } from '../ui/ProductPicture'
 import { ProductForm, ProductsTab, num } from './Catalog'
 import { CountTab } from './stock/Count'
 import { ExpiryTab } from './stock/Expiry'
@@ -104,6 +106,7 @@ function Levels({ reloadKey, onNew }: { reloadKey: number; onNew: () => void }) 
   const [adjust, setAdjust] = useState<any | null>(null)
   const [move, setMove] = useState<any | null>(null)
   const [detail, setDetail] = useState<any | null>(null)
+  const pics = useHasPictures()
   const d = ov.data
   const all: any[] = d?.products ?? []
   const products = filter === 'out' ? all.filter((p) => p.level === 'out') : all
@@ -151,7 +154,7 @@ function Levels({ reloadKey, onNew }: { reloadKey: number; onNew: () => void }) 
               <tbody>
                 {products.map((p) => (
                   <tr key={p.id} className="row cursor-pointer hover:bg-brand-tint/40" onClick={() => setDetail(p)}>
-                    <td className="td"><div className="font-bold">{nm(p)}</div><div className="text-[12px] text-body">{p.family_name}{Number(p.min_stock) > 0 ? ` · ${t('stock.min_short', { n: qty(p.min_stock) })}` : ''}</div>
+                    <td className="td"><div className={cx(pics && 'flex items-center gap-2.5')}>{pics && <Thumb id={p.id} />}<div className="min-w-0"><div className="font-bold">{nm(p)}</div><div className="text-[12px] text-body">{p.family_name}{Number(p.min_stock) > 0 ? ` · ${t('stock.min_short', { n: qty(p.min_stock) })}` : ''}</div></div></div>
                       {whs.length > 1 && <div className="text-[12px] text-body sm:hidden">{whs.map((w) => `${w.name} ${qty(p.stock[w.id] ?? 0)}`).join(' · ')}</div>}</td>
                     {whs.map((w) => <td key={w.id} className={cx('td num hidden text-end sm:table-cell', Number(p.stock[w.id] ?? 0) <= 0 && 'text-mute')}>{qty(p.stock[w.id] ?? 0)}</td>)}
                     <td className="td num whitespace-nowrap text-end text-[15px] font-extrabold">{qty(p.stock_total, p.unit)}</td>

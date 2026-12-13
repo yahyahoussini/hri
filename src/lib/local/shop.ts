@@ -20,6 +20,7 @@ import {
 } from '../licence'
 import { checkCode, type CodeResult } from './licenceCode'
 import { callFn, isReadOnlyRefusal } from '../pgrpc'
+import { memoryPictureStore, openPictureStore, packPictures, PictureBook, unpackPictures, type Pictures, type PictureStore } from '../pictures'
 import type { Role } from '../types'
 import { closeDb, EngineError, flushDb, openEngine, wipeStorage, type SqlFile } from './engine'
 import { blobBytes, folderPermission, pruneFolder, writeToFolder, type FolderHandle } from './files'
@@ -79,8 +80,13 @@ export interface OpenOptions {
   dataDir?: string
   files?: SqlFile[]
   vault?: Vault
+  /** Where the products' pictures are kept. Left out: the browser's storage, or memory with a database in memory. */
+  pictures?: PictureStore
   onStep?: (step: 'engine' | 'schema') => void
 }
+
+/** What the last restore did with the products' pictures. */
+export type RestoredPictures = { state: 'back'; n: number } | { state: 'kept' } | { state: 'unreadable' }
 
 const dump = async (db: PGlite) => blobBytes(await db.dumpDataDir('gzip'))
 
@@ -114,8 +120,14 @@ export class LocalShop implements Driver {
   /** The link with the seller's server, when the settings file names one (see serverLink.ts). */
   readonly link: ServerLink | null
 
-  constructor(db: PGlite, readonly config: Config, readonly vault: Vault, private readonly where: { dataDir?: string; files?: SqlFile[] }) {
+  /** The products' pictures, kept beside the database (lib/pictures.ts). */
+  readonly pictures: PictureBook
+  /** Set by restore(): whether the file brought its pictures back. */
+  restoredPictures: RestoredPictures | null = null
+
+  constructor(db: PGlite, readonly config: Config, readonly vault: Vault, private readonly where: { dataDir?: string; files?: SqlFile[]; pictures?: PictureStore }) {
     this.db = db
+    this.pictures = new PictureBook(where.pictures ?? memoryPictureStore())
     this.link = config.server ? new ServerLink(this, config.server, APP_VERSION) : null
   }
 
@@ -424,17 +436,32 @@ export class LocalShop implements Driver {
   }
 
   // ───────── Backups ─────────
-  /** The whole shop as one file's text. With a passphrase the data is sealed and only the label stays readable. */
-  async makeBackup(passphrase?: string): Promise<{ name: string; text: string; label: BackupLabel }> {
+  /** The pictures of the products this shop still has, as one pack; null when there are none. */
+  private async picturePack(): Promise<{ n: number; pack: Uint8Array<ArrayBuffer> } | null> {
+    await this.pictures.ready()
+    if (!this.org || !this.pictures.count) return null
+    const have = new Set((await this.db.query<{ id: string }>('select id::text as id from hri.products where org_id = $1', [this.org])).rows.map((r) => r.id))
+    const all = await this.pictures.all((id) => have.has(id))
+    return all.length ? { n: all.length, pack: packPictures(all) } : null
+  }
+
+  /**
+   * The whole shop as one file's text. With a passphrase the data is sealed and only the label stays readable.
+   * The file carries the products' pictures too, unless `pictures: false` (the light copy sent to the seller's server).
+   * `at` and `archive` let two files be made from one reading of the database.
+   */
+  async makeBackup(passphrase?: string, o: { pictures?: boolean; at?: Date; archive?: Uint8Array<ArrayBuffer> } = {}): Promise<{ name: string; text: string; label: BackupLabel }> {
     if (!this.org) throw new HriError('no_shop')
     await this.refresh()
     const s = this.summary!, shop = s.shop!
-    const at = new Date()
+    const at = o.at ?? new Date()
+    const pics = o.pictures === false ? null : await this.picturePack()
     const text = await packBackup({
       made_at: at.toISOString(), app_version: APP_VERSION,
       shop: { org_id: shop.id, name: shop.name, city: shop.city },
-      device: this.device, licence_id: shop.licence_id, migrations: s.migrations, counts: s.counts,
-    }, await dump(this.db), passphrase || undefined)
+      device: this.device, licence_id: shop.licence_id, migrations: s.migrations,
+      counts: pics ? { ...s.counts, pictures: pics.n } : s.counts,
+    }, o.archive ?? await dump(this.db), passphrase || undefined, pics?.pack)
     return { name: backupFileName(shop.name, at), text, label: readBackupLabel(text) }
   }
 
@@ -461,15 +488,23 @@ export class LocalShop implements Driver {
    * A file from another shop is refused while this shop has data, unless `replaceOtherShop` says the person confirmed it.
    */
   async restore(text: string, o: { passphrase?: string; replaceOtherShop?: boolean } = {}): Promise<BackupLabel> {
-    const { label, archive } = await unpackBackup(text, o.passphrase)
+    const { label, archive, pictures, picturesLost } = await unpackBackup(text, o.passphrase)
     await this.mayManage()
+    this.restoredPictures = null                                    // what an earlier restore said no longer holds
     if (this.org && label.shop.org_id !== this.org && this.hasData && !o.replaceOtherShop) {
       throw new HriError('other_shop', { name: label.shop.name })
     }
+    // The pictures the file brings, checked before anything is touched. Pictures that cannot be read never stop
+    // the data from coming back: the restore goes on without them and says so.
+    let incoming: Pictures | null = null, unreadable = picturesLost
+    if (pictures) { try { incoming = unpackPictures(pictures) } catch { unreadable = true } }
+    const otherShop = !!this.org && label.shop.org_id !== this.org
     const before = await dump(this.db)
+    // The pictures in place are kept aside with the data whenever the restore is about to replace them.
+    const oldPictures = incoming || otherShop ? await this.picturePack().catch(() => null) : null
     // The keys this installation trusts stay its own: a backup file never brings keys in.
     const keep = [...this.pinned]
-    await this.vault.set('safety:restore', { at: new Date().toISOString(), shop: this.summary?.shop?.name ?? null, archive: before })
+    await this.vault.set('safety:restore', { at: new Date().toISOString(), shop: this.summary?.shop?.name ?? null, archive: before, ...(oldPictures ? { pictures: oldPictures } : {}) })
     await closeDb(this.db)
     let problem: string | null = null
     try {
@@ -490,6 +525,13 @@ export class LocalShop implements Driver {
     }
     this.userId = null
     await this.adopt()
+    // The file's pictures take the place of those here; a file without pictures leaves them alone, unless it is
+    // another shop's, whose products these pictures do not belong to.
+    try {
+      if (incoming) await this.pictures.replaceAll(incoming)
+      else if (otherShop) await this.pictures.replaceAll([])
+      this.restoredPictures = incoming ? { state: 'back', n: incoming.length } : unreadable ? { state: 'unreadable' } : { state: 'kept' }
+    } catch { this.restoredPictures = { state: 'unreadable' } }
     await this.db.query(`select hri.audit($1, 'backup.restored', 'organization', $1, $2)`, [this.org, JSON.stringify({ made_at: label.made_at, device: label.device })])
     await this.flush()
     await this.backupDone(label.made_at, 'restored')
@@ -498,12 +540,12 @@ export class LocalShop implements Driver {
 
   /** The copy kept aside before the last upgrade or restore, as a backup file's text (for the "get my data out" button). */
   async safetyCopy(kind: 'upgrade' | 'restore'): Promise<{ name: string; text: string } | null> {
-    const kept = await this.vault.get<{ at: string; shop: string | null; archive: Uint8Array<ArrayBuffer> }>(`safety:${kind}`)
+    const kept = await this.vault.get<{ at: string; shop: string | null; archive: Uint8Array<ArrayBuffer>; pictures?: { n: number; pack: Uint8Array<ArrayBuffer> } }>(`safety:${kind}`)
     if (!kept) return null
     const text = await packBackup({
       made_at: kept.at, app_version: APP_VERSION, shop: { org_id: this.org ?? '', name: kept.shop ?? 'magasin', city: null },
-      device: this.device, licence_id: null, migrations: [], counts: {},
-    }, kept.archive)
+      device: this.device, licence_id: null, migrations: [], counts: kept.pictures ? { pictures: kept.pictures.n } : {},
+    }, kept.archive, undefined, kept.pictures?.pack)
     return { name: backupFileName(`${kept.shop ?? 'magasin'}-avant`, new Date(kept.at)), text }
   }
 
@@ -537,7 +579,10 @@ export class LocalShop implements Driver {
     const url = door?.url
     if (!folder && !url) return null
     const passphrase = await this.backupPassphrase()
-    const b = await this.makeBackup(passphrase ?? undefined)
+    // One reading of the database for both copies: the folder's file carries the products' pictures; the file
+    // sent to the server is the data alone, so that it stays light on the line and on the seller's disk.
+    const at = new Date(), archive = await dump(this.db)
+    const b = await this.makeBackup(passphrase ?? undefined, { at, archive, pictures: !!folder })
     const status: AutoStatus = { at: b.label.made_at, reason, name: b.name, folder: 'none', server: 'off' }
 
     if (folder) {
@@ -558,7 +603,8 @@ export class LocalShop implements Driver {
           const id = this.summary.shop.licence_id ?? this.org
           const to = new URL(url)
           to.pathname = `${to.pathname.replace(/\/+$/, '')}/${encodeURIComponent(id)}/${encodeURIComponent(b.name)}`
-          const res = await fetcher!(to.toString(), { method: 'PUT', body: b.text, headers: { 'content-type': 'application/octet-stream', 'x-hri-licence': id, 'x-hri-device': this.device, ...door!.headers } })
+          const lean = b.label.counts.pictures ? await this.makeBackup(passphrase, { at, archive, pictures: false }) : b
+          const res = await fetcher!(to.toString(), { method: 'PUT', body: lean.text, headers: { 'content-type': 'application/octet-stream', 'x-hri-licence': id, 'x-hri-device': this.device, ...door!.headers } })
           status.server = res.ok ? 'sent' : 'failed'
         } catch { status.server = 'failed' }
       }
@@ -620,7 +666,8 @@ export async function openLocalShop(config: Config, o: OpenOptions = {}): Promis
       await vault.set('safety:upgrade', { at: new Date().toISOString(), shop: shop?.name ?? null, archive: await dump(db) })
     },
   })
-  const shop = new LocalShop(engine.db, config, vault, { dataDir, files: o.files })
+  const pictures = o.pictures ?? (dataDir?.startsWith('idb://') ? openPictureStore() : memoryPictureStore())
+  const shop = new LocalShop(engine.db, config, vault, { dataDir, files: o.files, pictures })
   shop.device = await deviceCode(vault)
   await shop.adopt()
   return shop
