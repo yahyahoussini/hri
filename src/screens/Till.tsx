@@ -1,13 +1,14 @@
 // La caisse: pick products (tap, search or scan anywhere), choose the customer (which sets the price
 // level: détail, demi-gros or gros) or the ticket's level in one tap, take the payment (several ways on one
 // ticket), hand over the ticket. A quantity that reaches a product's own step takes the lower price by itself.
-// Function keys: F2 search, F3 put on hold, F4 customer, F7 tickets on hold, F8 goods back, F9 pay, + and −.
+// Function keys: F2 search, F3 put on hold, F4 customer, F7 tickets on hold, F8 goods back, F9 pay, F10 a debt
+// payment (versement) without touching the ticket, + and −.
 // A ticket can wait on hold while its customer fetches something. The printer and the drawer act after
 // the sale is saved, so a device never holds up the next customer. (F6 is left alone: Chrome keeps it
 // for its address bar whatever the page asks.)
 // The till never decides a price or a right on its own; the back end does.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownLeft, Check, ChevronUp, FileText, Inbox, Lock, Maximize2, Minimize2, Minus, Package, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Star, Trash2, Undo2, UserRound, Volume2, VolumeX, Wallet, X, Image as ImageIcon, ImageOff } from 'lucide-react'
+import { ArrowDownLeft, Check, ChevronUp, FileText, HandCoins, Inbox, Lock, Maximize2, Minimize2, Minus, Package, PauseCircle, Plus, Printer, RotateCcw, ScanBarcode, Search, ShoppingCart, Star, Trash2, Undo2, UserRound, Volume2, VolumeX, Wallet, X, Image as ImageIcon, ImageOff } from 'lucide-react'
 import { newId, rpc } from '../lib/api'
 import { kickDrawer, printTicket, printsDirectly } from '../lib/devices/print'
 import { useDevicePrefs } from '../lib/devices/prefs'
@@ -32,6 +33,9 @@ import { draftKey, readDraft, writeDraft, type Draft, type DraftLine } from './t
 import { MiscDialog, QuickProduct, UnknownCode, miscShown, type Misc } from './till/Misc'
 import { parseQty, parseTimes, useQtyKeys } from './till/qtyKeys'
 import { DeviceStatus } from '../lib/devices/status'
+import { VersementDialog, VersementDone, versementDevices } from './till/Versement'
+import { CountBlock, CountGrid, GapLine, countLines, countTotal, type Counts } from './till/CountDrawer'
+import { useShop } from './customers/Receipt'
 
 type Pack = CatalogProduct['packagings'][number]
 /** The till's product: `cost` (purchase cost per base unit) comes only to those allowed to see costs. */
@@ -59,10 +63,14 @@ export default function Till() {
 
 // ───────── Opening the till ─────────
 function OpenTill() {
-  const { t } = useI18n()
+  const { t, money } = useI18n()
   const s = useSession()
   const { busy, run } = useAction()
   const [float, setFloat] = useState('300')
+  // The float the last closing left in the drawer opens the new day, when it was said.
+  const left = useLoad(() => rpc<{ keep: number | null }>('till_next_float', { p_org: s.org, p_register: s.register!.id }).catch(() => ({ keep: null })), [s.org, s.register!.id])
+  const keep = left.data?.keep
+  useEffect(() => { if (keep != null) setFloat(amountText(Number(keep), 'en')) }, [keep])
   return (
     <div className="mx-auto max-w-md pt-6">
       <WindowCard title={`${s.register!.name} · ${s.m.org_name}`}>
@@ -74,7 +82,7 @@ function OpenTill() {
             await rpc('open_cash_session', { p_org: s.org, p_register: s.register!.id, p_opening_float: Number(float) || 0 })
             await s.reload()
           }, t('till.opened')) }}>
-            <Field label={t('till.float')} hint={t('till.float_hint')}>
+            <Field label={t('till.float')} hint={keep != null ? t('tillfast.float_left', { amount: money(Number(keep)) }) : t('till.float_hint')}>
               <input className="input num text-[20px] font-bold" inputMode="decimal" dir="ltr" value={float} onChange={(e) => setFloat(e.target.value.replace(',', '.'))} />
             </Field>
             <Button type="submit" size="lg" className="w-full" arrow busy={busy}>{t('till.open')}</Button>
@@ -117,7 +125,12 @@ function Selling() {
   const [noteOpen, setNoteOpen] = useState(false)
   // A long ticket is not thrown away by one stray tap: from 3 lines on, "Vider" asks once, for a few seconds.
   const [sureClear, setSureClear] = useState(false)
-  const [modal, setModal] = useState<null | 'pay' | 'customer' | 'close' | 'cash' | 'hold' | 'held' | 'return'>(null)
+  const [modal, setModal] = useState<null | 'pay' | 'customer' | 'close' | 'cash' | 'hold' | 'held' | 'return' | 'debtor' | 'versement'>(null)
+  // A debt payment taken at the till: whose (not the ticket's customer unless chosen), then its receipt.
+  const [payFor, setPayFor] = useState<any | null>(null)
+  const [paid, setPaid] = useState<any | null>(null)
+  const canCollect = s.has('credit') && s.can('payments.collect')
+  const shop = useShop()
   const [weighing, setWeighing] = useState<{ product: CatalogProduct; price: number } | null>(null)
   const [unknown, setUnknown] = useState<string | null>(null)
   const [miscFor, setMiscFor] = useState<{ code: string | null } | null>(null)
@@ -128,6 +141,7 @@ function Selling() {
   const [full, setFull] = useState(false)
   const [paper, setPaper] = useState<{ id: string; mode: 'invoice' | 'return' } | null>(null)
   const saleId = useRef(newId())
+  const debtPayId = useRef(newId())                 // the payment on old credit taken with this ticket, saved once
   const holdId = useRef(newId())
   const ticketRef = useRef<HTMLDivElement>(null)
   const linesRef = useRef<HTMLUListElement>(null)
@@ -349,7 +363,7 @@ function Selling() {
     else addQty(product, pack, 1)
   }
   const setQty = (key: string, value: number) => setLines((cur) => value <= 0 ? cur.filter((l) => l.key !== key) : cur.map((l) => l.key === key ? { ...l, qty: value } : l))
-  const clear = () => { setLines([]); setSelected(null); setCustomer(null); setPick(null); setDiscount(''); setNote(''); setNoteOpen(false); saleId.current = newId() }
+  const clear = () => { setLines([]); setSelected(null); setCustomer(null); setPick(null); setDiscount(''); setNote(''); setNoteOpen(false); saleId.current = newId(); debtPayId.current = newId() }
   const askClear = () => {
     if (lines.length < 3 || sureClear) { setSureClear(false); clear(); return }
     setSureClear(true)
@@ -394,7 +408,7 @@ function Selling() {
     beep('bad', prefs.sound)
     setUnknown(code)
   }
-  const anyDialog = modal !== null || weighing !== null || unknown !== null || paper !== null || miscFor !== null || creating !== null
+  const anyDialog = modal !== null || paid !== null || weighing !== null || unknown !== null || paper !== null || miscFor !== null || creating !== null
   useScanner(onScan, { enabled: !anyDialog })
 
   // Enter in the search box: an exact code, or the one product the search leaves.
@@ -489,6 +503,7 @@ function Selling() {
     F7: () => setModal('held'),
     F8: () => setModal('return'),
     F9: () => { if (lines.length) setModal('pay') },
+    F10: () => { if (canCollect) startVersement() },
     '+': () => bump(1),
     '-': () => bump(-1),
   }, { enabled: !receipt })
@@ -506,12 +521,17 @@ function Selling() {
     }
   }
 
-  const pay = (payments: Part[]) => run(async () => {
-    const sale = await approve((approvalId) => rpc('create_sale', { p_org: s.org, p_sale: {
-      client_uuid: saleId.current, register_id: reg.id, customer_id: customer?.id ?? null, price_level: pick ?? undefined,
-      lines: lines.map(saleLine),
-      discount: disc, payments, approval_id: approvalId, note: note.trim() || null,
-    } }))
+  const pay = (payments: Part[], onDebt?: number) => run(async () => {
+    const sale = await approve((approvalId) => {
+      const p_sale = {
+        client_uuid: saleId.current, register_id: reg.id, customer_id: customer?.id ?? null, price_level: pick ?? undefined,
+        lines: lines.map(saleLine),
+        discount: disc, payments, approval_id: approvalId, note: note.trim() || null,
+      }
+      // Part of the change on the customer's older credit: the sale and the payment are saved together.
+      return onDebt ? rpc('create_sale_with_payment', { p_org: s.org, p_sale, p_payment: { client_uuid: debtPayId.current, amount: onDebt } })
+        : rpc('create_sale', { p_org: s.org, p_sale })
+    })
     setModal(null)
     setReceipt(sale)
     setLastSale(sale)
@@ -550,6 +570,22 @@ function Selling() {
     setModal(null)
     held.reload()
     toast(missing > 0 ? t('held.missing', { n: missing }) : t('held.taken', { name: r.label }), missing > 0 ? 'bad' : 'ok')
+  }
+
+  // ── A debt payment at the till (F10): the ticket in progress stays exactly as it is ──
+  const startVersement = () => {
+    const owes = customer && Number(customer.balance) > 0
+    setPayFor(owes ? customer : null)
+    setModal(owes ? 'versement' : 'debtor')
+  }
+  const versementPaid = (r: any) => {
+    setModal(null)
+    setPayFor(null)
+    setPaid(r)
+    // The ticket's own customer, when it is the one who paid, shows the new balance.
+    setCustomer((cur: any) => (cur && cur.id === r.customer_id ? { ...cur, balance: Number(r.balance), over_limit: Number(r.balance) > Number(cur.credit_limit) } : cur))
+    beep('done', prefs.sound)
+    versementDevices(r, shop, words, prefs, deviceFault)
   }
 
   const drawerHere = prefs.drawer && printsDirectly(prefs)
@@ -592,6 +628,7 @@ function Selling() {
           )}
           <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Undo2 className="h-4 w-4" />} onClick={() => setModal('return')} title={t('till.return')}><span className="max-sm:sr-only">{t('till.return')}</span><Keycap k="F8" /></Button>
           {drawerHere && <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<Inbox className="h-4 w-4" />} busy={busy} onClick={openDrawer} title={t('till.open_drawer')}><span className="max-sm:sr-only">{t('till.open_drawer')}</span></Button>}
+          {canCollect && <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<HandCoins className="h-4 w-4" />} onClick={startVersement} title={t('tillfast.versement')}><span className="max-sm:sr-only">{t('tillfast.versement')}</span><Keycap k="F10" /></Button>}
           <Button variant="ghost" size="sm" className="whitespace-nowrap" icon={<ArrowDownLeft className="h-4 w-4" />} onClick={() => setModal('cash')} title={t('till.cash_move')}><span className="max-sm:sr-only">{t('till.cash_move')}</span></Button>
           <Button variant="secondary" size="sm" className="whitespace-nowrap" icon={<Lock className="h-4 w-4" />} onClick={() => setModal('close')}>{t('till.close')}</Button>
         </div>
@@ -851,7 +888,13 @@ function Selling() {
       )}
 
       {modal === 'customer' && <CustomerPicker onClose={() => setModal(null)} onPick={(c) => { setCustomer(c); setPick(null); setModal(null) }} />}
-      {modal === 'pay' && <PayModal total={total} customer={customer} busy={busy} refRequired={prefs.cardRefRequired} onClose={() => setModal(null)} onPay={pay} />}
+      {modal === 'pay' && <PayModal total={total} customer={customer} busy={busy} refRequired={prefs.cardRefRequired} collect={canCollect} onClose={() => setModal(null)} onPay={pay} />}
+      {modal === 'debtor' && <CustomerPicker debtors onClose={() => { setModal(null); searchRef.current?.focus() }} onPick={(c) => { if (c) { setPayFor(c); setModal('versement') } }} />}
+      {modal === 'versement' && payFor && (
+        <VersementDialog key={payFor.id} customer={payFor} registerId={reg.id} onPickOther={() => setModal('debtor')}
+          onClose={() => { setModal(null); setPayFor(null); searchRef.current?.focus() }} onPaid={versementPaid} />
+      )}
+      {paid && <VersementDone r={paid} onBack={() => { setPaid(null); searchRef.current?.focus() }} />}
       {modal === 'hold' && <HoldDialog suggestion={customer?.name ?? ''} lines={lines.length} total={total} busy={busy} onClose={() => setModal(null)} onHold={hold} />}
       {modal === 'held' && <HeldList registerId={reg.id} canTake={lines.length === 0} onClose={() => setModal(null)} onTake={take} onChanged={held.reload} />}
       {modal === 'return' && <FindTicket onClose={() => setModal(null)} onPick={(id) => {
@@ -897,8 +940,10 @@ function SoldPanel({ sale }: { sale: any }) {
   const { t, money } = useI18n()
   const change = Number(sale.change_given ?? 0)
   const credit = Number(sale.credit_amount ?? 0)
+  const v = sale.versement
   return (
     <div data-testid="sold-panel" className={cx('mb-4 rounded-card px-4 py-3', change > 0 ? 'bg-ok-tint' : credit > 0 ? 'bg-warn-tint' : 'bg-panel')}>
+      {v && <div data-testid="sold-versement" className="mb-2 text-[13.5px] font-bold text-brand">{t('tillfast.sold_versement', { amount: money(v.amount), balance: money(v.balance_after ?? v.balance) })}</div>}
       {change > 0 ? (
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
           <div className="min-w-0">
@@ -1018,7 +1063,8 @@ function PriceEdit({ value, list, onChange }: { value: number; list: number; onC
 }
 
 // ───────── Choosing the customer ─────────
-function CustomerPicker({ onClose, onPick }: { onClose: () => void; onPick: (c: any | null) => void }) {
+/** The till's customer picker (F4). With `debtors`, for a debt payment: only customers who owe, no walk-in, no new one. */
+function CustomerPicker({ onClose, onPick, debtors = false }: { onClose: () => void; onPick: (c: any | null) => void; debtors?: boolean }) {
   const { t, money } = useI18n()
   const s = useSession()
   const [q, setQ] = useState('')
@@ -1026,9 +1072,9 @@ function CustomerPicker({ onClose, onPick }: { onClose: () => void; onPick: (c: 
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const { busy, run } = useAction()
-  const list = useLoad(() => rpc('list_customers', { p_org: s.org, p_search: q || null }), [q])
+  const list = useLoad(() => rpc('list_customers', { p_org: s.org, p_search: q || null, p_only_debtors: debtors }), [q])
   return (
-    <Modal title={t('till.choose_customer')} sub={t('till.choose_customer_sub')} onClose={onClose}>
+    <Modal title={debtors ? t('tillfast.pick_debtor') : t('till.choose_customer')} sub={debtors ? t('tillfast.versement_sub') : t('till.choose_customer_sub')} onClose={onClose}>
       {adding ? (
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(async () => {
           const res = await rpc('upsert_customer', { p_org: s.org, p_customer: { name, phone } })
@@ -1049,9 +1095,12 @@ function CustomerPicker({ onClose, onPick }: { onClose: () => void; onPick: (c: 
             <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
             <input className="input ps-9" autoFocus placeholder={t('customers.search')} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <button type="button" onClick={() => onPick(null)} className="flex w-full items-center gap-3 rounded-btn border border-line px-3 py-2.5 text-start hover:border-brand">
-            <UserRound className="h-4 w-4 text-mute" /><span className="flex-1 text-[14px] font-bold text-ink">{t('till.walk_in')}</span><Badge>{t('level.detail')}</Badge>
-          </button>
+          {!debtors && (
+            <button type="button" onClick={() => onPick(null)} className="flex w-full items-center gap-3 rounded-btn border border-line px-3 py-2.5 text-start hover:border-brand">
+              <UserRound className="h-4 w-4 text-mute" /><span className="flex-1 text-[14px] font-bold text-ink">{t('till.walk_in')}</span><Badge>{t('level.detail')}</Badge>
+            </button>
+          )}
+          {debtors && list.data && list.data.length === 0 && <Empty icon={<HandCoins className="h-5 w-5" />} title={t('tillfast.no_debtor')} />}
           {list.loading && !list.data ? <Spinner /> : (list.data ?? []).map((c: any) => (
             <button key={c.id} type="button" onClick={() => onPick(c)} className="flex w-full items-center gap-3 rounded-btn border border-line px-3 py-2.5 text-start hover:border-brand">
               <span className="min-w-0 flex-1">
@@ -1062,7 +1111,7 @@ function CustomerPicker({ onClose, onPick }: { onClose: () => void; onPick: (c: 
               <Badge tone="brand">{t(`level.${c.price_level}`)}</Badge>
             </button>
           ))}
-          {s.can('customers.create') && <Button variant="soft" className="w-full" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>{t('customers.new')}</Button>}
+          {!debtors && s.can('customers.create') && <Button variant="soft" className="w-full" icon={<Plus className="h-4 w-4" />} onClick={() => setAdding(true)}>{t('customers.new')}</Button>}
         </div>
       )}
     </Modal>
@@ -1120,14 +1169,22 @@ function CashMove({ onClose }: { onClose: () => void }) {
 const TILL_CATEGORIES = CATEGORIES.filter((c) => c !== 'salary')
 
 // ───────── Closing the till: count the drawer, get the Z report ─────────
+// The drawer is counted note by note (a grid of Moroccan notes and coins, the total adding up as one counts), or
+// as one typed total on a computer set so. The expected amount and the gap show before closing only to those who
+// may see the expected cash (cash.manage); a caissier counts blind and sees the gap on the Z, as before. What
+// stays in the drawer for tomorrow is said here too, and the rest is what goes to the bank.
 function CloseTill({ onClose }: { onClose: () => void }) {
-  const { t, money } = useI18n()
+  const { t, money, lang } = useI18n()
   const s = useSession()
   const { busy, run } = useAction()
+  const [prefs, putPrefs] = useDevicePrefs()
   const sessionId = s.register!.open_session!.id
   const summary = useLoad(() => rpc('cash_session_summary', { p_org: s.org, p_session: sessionId }), [sessionId])
   const misc = useLoad(() => rpc('till_misc_summary', { p_org: s.org, p_session: sessionId }), [sessionId])
+  const grid = prefs.countGrid
+  const [counts, setCounts] = useState<Counts>({})
   const [counted, setCounted] = useState('')
+  const [keepText, setKeepText] = useState<string | null>(null)       // null: the day's own opening float, as far as it goes
   const [note, setNote] = useState('')
   const [z, setZ] = useState<any | null>(null)
   if (z) {
@@ -1138,32 +1195,64 @@ function CloseTill({ onClose }: { onClose: () => void }) {
           <Button arrow onClick={async () => { onClose(); await s.reload() }}>{t('common.done')}</Button>
         </>}>
         <ZReport z={z} misc={misc.data} />
-        <PrintCopy><ZReport z={z} misc={misc.data} /></PrintCopy>
+        <CountBlock count={z.count} />
+        <PrintCopy><ZReport z={z} misc={misc.data} /><CountBlock count={z.count} /></PrintCopy>
       </Modal>
     )
   }
   const d = summary.data
+  const touched = grid ? Object.values(counts).some((v) => v !== '') : counted.trim() !== ''
+  const total = grid ? countTotal(counts) : Math.round((Number(counted.replace(',', '.')) || 0) * 100) / 100
+  const opening = Number(d?.opening_float ?? 0)
+  const keep = keepText === null ? Math.min(opening, total) : Math.round((Number(keepText.replace(',', '.')) || 0) * 100) / 100
+  const keepBad = keep < 0 || keep > total
+  const deposit = Math.round((total - keep) * 100) / 100
+  const seeExpected = d?.expected_cash !== undefined && d?.expected_cash !== null
+  const close = () => run(async () => {
+    setZ(await rpc('close_cash_session_counted', { p_org: s.org, p_session: sessionId, p_note: note || null,
+      p_count: { detail: grid ? countLines(counts) : null, counted: total, keep } }))
+  })
   return (
-    <Modal title={t('till.close')} sub={t('till.close_sub')} onClose={onClose}
+    <Modal wide={grid} title={t('till.close')} sub={t('till.close_sub')} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button busy={busy} disabled={counted === ''} icon={<Lock className="h-4 w-4" />} onClick={() => run(async () => {
-          setZ(await rpc('close_cash_session', { p_org: s.org, p_session: sessionId, p_counted_cash: Number(counted) || 0, p_note: note || null }))
-        })}>{t('till.close_confirm')}</Button>
+        <Button busy={busy} disabled={!touched || keepBad} icon={<Lock className="h-4 w-4" />} onClick={close}>{t('till.close_confirm')}</Button>
       </>}>
       {summary.error ? <Refused error={summary.error} /> : !d ? <Spinner /> : (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2 text-[13.5px]">
+          <div className="grid grid-cols-2 gap-2 text-[13.5px] sm:grid-cols-4">
             <Mini k={t('z.tickets')} v={String(d.tickets)} />
             <Mini k={t('z.sales')} v={money(d.sales_total)} />
             <Mini k={t('z.credit_given')} v={money(d.credit_given)} />
             <Mini k={t('z.debt_payments')} v={money(d.debt_payments)} />
           </div>
           {Number(misc.data?.lines) > 0 && <MiscNote misc={misc.data} />}
-          {d.expected_cash !== undefined
-            ? <Note tone="brand">{t('z.expected_now', { amount: money(d.expected_cash) })}</Note>
-            : <Note tone="brand">{t('z.blind')}</Note>}
-          <Field label={t('z.counted')}><input className="input num text-[22px] font-extrabold" dir="ltr" inputMode="decimal" autoFocus value={counted} onChange={(e) => setCounted(e.target.value.replace(',', '.'))} /></Field>
+          <Seg value={grid ? 'grid' : 'total'} onChange={(v) => putPrefs({ countGrid: v === 'grid' })}
+            options={[{ value: 'grid', label: t('tillfast.mode_grid') }, { value: 'total', label: t('tillfast.mode_total') }]} />
+          {grid
+            ? <CountGrid counts={counts} onChange={setCounts} />
+            : <Field label={t('z.counted')}><input className="input num text-[22px] font-extrabold" dir="ltr" inputMode="decimal" autoFocus aria-label={t('z.counted')} value={counted} onChange={(e) => setCounted(e.target.value.replace(',', '.'))} /></Field>}
+          <div className="space-y-2">
+            <div className="flex items-end justify-between gap-3 rounded-card border-2 border-brand px-4 py-3">
+              <span className="text-[14px] font-extrabold text-ink">{t('tillfast.total_counted')}</span>
+              <span data-testid="count-total" className="num text-[30px] font-extrabold leading-none tracking-tight text-ink">{money(total)}</span>
+            </div>
+            {seeExpected ? <>
+              <div data-testid="count-expected" className="px-1 text-[14px] font-bold text-body">{t('z.expected_now', { amount: money(d.expected_cash) })}</div>
+              {touched && <GapLine counted={total} expected={Number(d.expected_cash)} />}
+            </> : <Note tone="brand">{t('z.blind')}</Note>}
+          </div>
+          <div className="grid items-end gap-3 sm:grid-cols-2">
+            <Field label={t('tillfast.keep')} hint={t('tillfast.keep_hint')}>
+              <input className="input num text-[18px] font-bold" dir="ltr" inputMode="decimal" aria-label={t('tillfast.keep')}
+                value={keepText ?? amountText(keep, lang)} onFocus={(e) => e.target.select()} onChange={(e) => setKeepText(e.target.value)} />
+            </Field>
+            <div className="flex items-end justify-between gap-3 rounded-btn border border-line px-3 py-2.5">
+              <span className="text-[14px] font-bold text-body">{t('tillfast.deposit')}</span>
+              <span data-testid="count-deposit" className="num text-[20px] font-extrabold text-ink">{money(keepBad ? 0 : deposit)}</span>
+            </div>
+          </div>
+          {keepBad && touched && <Note tone="warn">{t('err.keep_over_counted')}</Note>}
           <Field label={t('common.note')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         </div>
       )}

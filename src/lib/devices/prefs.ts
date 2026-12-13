@@ -44,12 +44,14 @@ export interface DevicePrefs {
   tillFrequent: boolean
   /** The till's tiles show the products' pictures, when the shop has put some. */
   tillPictures: boolean
+  /** Closing the till counts the drawer note by note (a grid of notes and coins), or as one typed total. */
+  countGrid: boolean
 }
 
 export const DEFAULT_PREFS: DevicePrefs = {
   printer: 'system', paper: 80, copies: 1, autoPrint: false, drawer: false, drawerPin: 0, baud: 9600,
   usbVendor: null, usbProduct: null, cardRefRequired: false, profile: null, encoding: 'cp850', cutMode: 'partial',
-  sound: true, payPad: false, navRail: false, tillFrequent: false, tillPictures: true,
+  sound: true, payPad: false, navRail: false, tillFrequent: false, tillPictures: true, countGrid: true,
 }
 
 const KEYS: Record<keyof DevicePrefs, string> = {
@@ -58,7 +60,7 @@ const KEYS: Record<keyof DevicePrefs, string> = {
   usbVendor: 'hri.device.usb_vendor', usbProduct: 'hri.device.usb_product', cardRefRequired: 'hri.device.card_ref',
   profile: 'hri.device.profile', encoding: 'hri.device.encoding', cutMode: 'hri.device.cut',
   sound: 'hri.device.sound', payPad: 'hri.device.pay_pad', navRail: 'hri.device.nav_rail', tillFrequent: 'hri.device.till_frequent',
-  tillPictures: 'hri.device.till_pictures',
+  tillPictures: 'hri.device.till_pictures', countGrid: 'hri.device.count_grid',
 }
 const CHANGED = 'hri-device-prefs'
 
@@ -101,6 +103,7 @@ export function loadPrefs(): DevicePrefs {
     navRail: flag('navRail', DEFAULT_PREFS.navRail),
     tillFrequent: flag('tillFrequent', DEFAULT_PREFS.tillFrequent),
     tillPictures: flag('tillPictures', DEFAULT_PREFS.tillPictures),
+    countGrid: flag('countGrid', DEFAULT_PREFS.countGrid),
   }
 }
 

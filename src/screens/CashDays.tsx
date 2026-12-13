@@ -9,6 +9,7 @@ import { Badge, Button, Card, Empty, Modal, Note, PageHead, Refused, Seg, Spinne
 import { ExpenseForm } from './charges/ExpenseForm'
 import { PrintCopy, localToday } from './charges/shared'
 import { ZReport } from './Till'
+import { CountBlock } from './till/CountDrawer'
 
 type Tab = 'days' | 'cheques'
 
@@ -79,13 +80,25 @@ function Days() {
       {open && (
         <Modal title={open.status === 'open' ? t('cash.live_title') : t('z.title', { n: open.z_no })} sub={open.status === 'open' ? t('cash.live_sub') : open.note ?? undefined} onClose={() => setOpen(null)}
           footer={<Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>{t('common.print')}</Button>}>
-          <ZReport z={open} />
-          <MoneyOut z={open} />
-          <PrintCopy><ZReport z={open} /><MoneyOut z={open} /></PrintCopy>
+          <DayPapers z={open} />
         </Modal>
       )}
     </>
   )
+}
+
+/** How the drawer was counted that day (note by note, or one total), the float left for the next day and the deposit. */
+function DayPapers({ z }: { z: any }) {
+  const s = useSession()
+  const closed = z.status === 'closed'
+  const c = useLoad(() => (closed ? rpc('cash_session_count', { p_org: s.org, p_session: z.session_id }) : Promise.resolve(null)), [s.org, z.session_id, closed])
+  const count = c.data?.count ?? null
+  return <>
+    <ZReport z={z} />
+    <MoneyOut z={z} />
+    <CountBlock count={count} />
+    <PrintCopy><ZReport z={z} /><MoneyOut z={z} /><CountBlock count={count} /></PrintCopy>
+  </>
 }
 
 /** What left the drawer for charges that day: each category, and the advances and salaries on their own line. */

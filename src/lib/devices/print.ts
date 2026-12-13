@@ -79,6 +79,16 @@ export async function printTicket(sale: unknown, words: PaperWords, prefs: Devic
   }
 }
 
+/**
+ * Prints another paper than a sale's ticket (a payment receipt) the way this computer is set up. With a printer
+ * driven directly, `drawer` also opens the cash drawer in the same job. With the system's dialog, what the page
+ * marks for printing is printed.
+ */
+export async function printPaper(rows: PaperRow[], words: PaperWords, prefs: DevicePrefs, opts: { drawer?: boolean } = {}): Promise<void> {
+  if (prefs.printer === 'system') return systemPrint()
+  await printRows(rows, prefs, words, !!opts.drawer, 1)
+}
+
 /** Opens the cash drawer plugged into the receipt printer. Only a printer driven directly can do it. */
 export async function kickDrawer(prefs: DevicePrefs): Promise<void> {
   if (prefs.printer === 'system') throw new DeviceError('no_direct')
