@@ -7,6 +7,7 @@ import { CREDITX } from './dict/creditx'
 import { DEVX } from './dict/devx'
 import { GUARDX } from './dict/guardx'
 import { LINK } from './dict/link'
+import { LIVE } from './dict/live'
 import { LOCAL } from './dict/local'
 import { MONEY } from './dict/money'
 import { OFFERS } from './dict/offers'
@@ -21,4 +22,4 @@ import { TILLFAST } from './dict/tillfast'
 import { UX } from './dict/ux'
 
 export type { Row }
-export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES, ...SHELL, ...BUY, ...MONEY, ...STEER, ...STOCKX, ...TILLX, ...LOCAL, ...CREDITX, ...DEVX, ...GUARDX, ...UX, ...LINK, ...PIC, ...TILLFAST, ...OFFERS, ...TILLS }
+export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES, ...SHELL, ...BUY, ...MONEY, ...STEER, ...STOCKX, ...TILLX, ...LOCAL, ...CREDITX, ...DEVX, ...GUARDX, ...UX, ...LINK, ...PIC, ...TILLFAST, ...OFFERS, ...TILLS, ...LIVE }

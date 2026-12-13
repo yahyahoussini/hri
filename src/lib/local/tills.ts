@@ -19,6 +19,7 @@ import {
   exportKey, finishExchange, importKey, newSecret, newToken, readCode, seal, showCode, startExchange, unseal, type Half,
 } from '../pairing'
 import type { Session } from '../session'
+import { ASK_AGAIN, asUuid, isLiveAsk, isLiveLetter, liveDue, type LiveAsk, type LiveLetter } from './live'
 import { runtime } from './runtime'
 import type { LocalShop } from './shop'
 
@@ -241,6 +242,7 @@ export class MeshMain {
     await this.shop.vault.del(keyOf(id))
     this.keys.delete(id)
     this.lastSent.delete(id)
+    this.liveAt.delete(id)
     try { await this.call('mesh/remove', { id }) } catch { /* removed here; the server is told at the next round */ }
     this.shop.touch()
   }
@@ -271,6 +273,7 @@ export class MeshMain {
 
   /** Something changed here: the devices get a fresh copy in a few seconds (one copy for several changes). */
   changed(delayMs = 15_000): void {
+    this.liveDirty = true
     if (!this.started || this.soon) return
     this.soon = setTimeout(() => { this.soon = null; void this.round().catch(() => { /* next round */ }) }, delayMs)
   }
@@ -313,6 +316,11 @@ export class MeshMain {
           if (!key) continue                                // a removed device's letter: dropped
           let opened: { letters?: unknown; version?: unknown }
           try { opened = await unseal(key, String(l.body), from, 'up') } catch { continue }
+          if (isLiveAsk(opened)) {
+            // Who is signed in on that phone now: the figures of "Ma boutique" go to them (or stop).
+            await shop.local('live_ask', { p_device: from, p_user: asUuid(opened.by), p_refresh: opened.refresh === true }, null).catch(() => null)
+            continue
+          }
           await shop.local('mesh_receive', { p_org: shop.org, p_device: from, p_letters: Array.isArray(opened.letters) ? opened.letters : [],
             p_version: typeof opened.version === 'string' ? opened.version : null }, null)
         }
@@ -322,7 +330,9 @@ export class MeshMain {
       }
       const r = await shop.local<{ done: number; failed: number }>('mesh_process', { p_org: shop.org }, null)
       if (r.done || r.failed) { await shop.refresh(); this.changedHere = true }
+      if (r.done) this.liveDirty = true
       for (const id of ids) await this.sendSnapshot(id).catch(() => { ok = false })
+      await this.sendLive(ids).catch(() => { ok = false })
       this.lastError = null
     } catch (e) {
       ok = false
@@ -334,6 +344,40 @@ export class MeshMain {
   }
   /** Set when a round recorded letters, so the screens read their figures again. */
   changedHere = false
+
+  // ───── "Ma boutique": today's figures for the owner's phone (lib/local/live.ts) ─────
+  /** Something was sold, closed or changed since the figures last went. */
+  liveDirty = false
+  /** When each phone last got its figures (this computer's clock). */
+  private liveAt = new Map<string, number>()
+
+  /**
+   * Sends each phone whose signed-in person wants them today's figures: at once when "Actualiser" was pressed there,
+   * at most once a minute after a change here, and every few minutes anyway. Worked out as that person (their rights),
+   * sealed with the phone's key; the server keeps only the newest. Someone who may not see them gets a refusal, once.
+   */
+  private async sendLive(ids: string[]): Promise<void> {
+    const shop = this.shop
+    const targets = await shop.local<Array<{ device_id: string; refresh: boolean }>>('live_targets', {}, null)
+    let left = false
+    for (const tg of targets) {
+      if (!ids.includes(tg.device_id)) continue
+      const now = shop.now()
+      if (!liveDue({ refresh: tg.refresh, dirty: this.liveDirty, last: this.liveAt.get(tg.device_id) ?? 0, now })) {
+        if (this.liveDirty) left = true
+        continue
+      }
+      const key = await this.keyFor(tg.device_id)
+      if (!key) continue
+      const made = await shop.local<{ data?: LiveLetter['data']; refused?: string; for?: string }>('live_for', { p_org: shop.org, p_device: tg.device_id }, null)
+      const letter: LiveLetter = { t: 'live', v: 1, to: tg.device_id, for: made.for ?? null, ...(made.data ? { data: made.data } : { refused: made.refused ?? 'error' }) }
+      const a = await this.call('mail/send', { to: tg.device_id, body: await seal(key, letter, tg.device_id, 'down'), replace: 'live' })
+      if (a.status !== 200) throw new HriError(codeOf(a))
+      await shop.local('live_sent', { p_device: tg.device_id, p_refused: !made.data }, null)
+      this.liveAt.set(tg.device_id, now)
+    }
+    this.liveDirty = left
+  }
 
   /** What the status line shows (names and counts only), read again after each round. */
   status: MeshStatus | null = null
@@ -360,6 +404,13 @@ export class MeshDevice {
   lastError: string | null = null
   /** What waits to go to the main till, as the last round counted it. */
   waiting = { n: 0, sales: 0, since: null as string | null }
+  /** A phone: "Actualiser" was pressed, the main till is asked at the next round. */
+  liveRefresh = false
+  /** A phone: who the main till was last told is signed in here (undefined: not told yet since this start), and when. */
+  private liveTold: string | null | undefined = undefined
+  private liveToldAt = 0
+  /** A phone: when "Actualiser" was last sent, to say "asked at…" until the figures come. */
+  liveAskedAt: number | null = null
 
   constructor(private readonly shop: LocalShop, public self: MeshSelf) {}
 
@@ -396,6 +447,42 @@ export class MeshDevice {
     return this.running
   }
 
+  /** A phone's "Actualiser": the main till is asked for fresh figures now, and answers at its next round. */
+  async askLive(): Promise<void> {
+    this.liveRefresh = true
+    await this.round()
+    if (this.liveRefresh) await this.round()           // a round already under way had passed the asking
+  }
+
+  /** A phone tells the main till who is signed in here, when that changed, when asked to refresh, and now and then. */
+  private async tellLive(): Promise<boolean> {
+    const shop = this.shop
+    if (this.role !== 'phone' || !shop.org) return true
+    const me = await shop.local<{ user: string } | null>('live_viewer', {}).catch(() => null)
+    const by = asUuid(me?.user)
+    const now = shop.now()
+    if (!this.liveRefresh && by === this.liveTold && !(by && now - this.liveToldAt > ASK_AGAIN)) return true
+    const refresh = this.liveRefresh && !!by
+    const ask: LiveAsk = { t: 'live_ask', v: 1, by, refresh, at: new Date(now).toISOString() }
+    const a = await this.call('mail/send', { to: 'main', body: await seal(await this.key(), ask, this.self.id, 'up'), replace: 'ask' })
+    if (a.status === 403 && a.json?.error?.code === 'srv_mesh_removed') { await this.markRemoved(); return false }
+    if (a.status !== 200) throw new HriError(codeOf(a))
+    // Someone new signed in, or "Actualiser": the main till answers at its next round; the screen says it asked.
+    if (refresh || (by && by !== this.liveTold)) this.liveAskedAt = now
+    this.liveTold = by
+    this.liveToldAt = now
+    this.liveRefresh = false
+    return true
+  }
+
+  /** The main till's figures for this phone: kept (only the newest), or forgotten when the person may not see them. */
+  private async keepLive(l: LiveLetter): Promise<void> {
+    if (l.to !== this.self.id) return
+    if (l.data && asUuid(l.for)) await this.shop.local('live_keep', { p_live: { for: l.for, data: l.data } }, null)
+    else await this.shop.local('live_forget', { p_user: asUuid(l.for) }, null)
+    this.liveAskedAt = null
+  }
+
   private async markRemoved(): Promise<void> {
     this.self = { ...this.self, removed: true }
     await this.shop.vault.set(SELF_KEY, this.self)
@@ -419,17 +506,23 @@ export class MeshDevice {
         if (a.status !== 200) throw new HriError(codeOf(a))
         await shop.local('mesh_sent', { p_seqs: p.letters.map((l) => l.seq) }, null)
       }
+      if (!(await this.tellLive())) return
       // The main till's copy: only the newest counts.
       const a = await this.call('mail/take', {})
       if (a.status === 403 && a.json?.error?.code === 'srv_mesh_removed') { await this.markRemoved(); return }
       if (a.status !== 200 || !Array.isArray(a.json?.letters)) throw new HriError(codeOf(a))
       const letters: Array<{ id: unknown; from: unknown; body: unknown }> = a.json.letters
       let newest: Record<string, any> | null = null
+      let live: LiveLetter | null = null
       for (const l of letters) {
         if (l.from !== 'main') continue
-        try { newest = await unseal(await this.key(), String(l.body), this.self.id, 'down') } catch { /* not for this key: dropped */ }
+        try {
+          const v = await unseal<Record<string, any>>(await this.key(), String(l.body), this.self.id, 'down')
+          if (isLiveLetter(v)) live = v; else newest = v
+        } catch { /* not for this key: dropped */ }
       }
       if (newest) await this.apply(newest)
+      if (live && this.role === 'phone' && shop.org) await this.keepLive(live)
       if (letters.length) await this.call('mail/ack', { ids: letters.map((l) => l.id) })
       const q = await shop.local<{ waiting: number; waiting_sales: number; waiting_since: string | null }>('mesh_pending', {}, null)
       this.waiting = { n: Number(q.waiting) || 0, sales: Number(q.waiting_sales) || 0, since: q.waiting_since }

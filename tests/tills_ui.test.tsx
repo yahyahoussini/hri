@@ -35,6 +35,8 @@ describe('in the demo', () => {
     await open('settings')
     await openTab(tx('settings.tab_tills'))
     fireEvent.click(screen.getByRole('button', { name: tx('tills.phone_demo') }))
+    // the owner lands on "Ma boutique" (tests/live_ui.test.tsx); prices and stock are the second tab
+    fireEvent.click(await screen.findByRole('tab', { name: tx('live.tab_prices') }))
     const page = await screen.findByTestId('phone-page')
     fireEvent.change(within(page).getByRole('textbox', { name: tx('tills.phone_search') }), { target: { value: 'Riz' } })
     fireEvent.click(within(page).getByRole('button', { name: tx('tills.phone_find') }))

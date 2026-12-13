@@ -143,6 +143,8 @@ A shop with a main till can add annex tills and phones (Réglages › Caisses et
 
 **Routes.** `pair/*` above; `mesh/devices` and `mesh/remove` (the main till lists its devices and cuts one off; a removed device is refused at once); `mail/send`, `mail/take`, `mail/ack`. All take the same `Authorization: Bearer` secret as the other `/shop/v1/` routes: the shop's link secret for the main till, the device's own secret for a device.
 
+**"Ma boutique" on the owner's phone.** The owner's live view of the day (sales, tills, credit, stock, cancelled tickets and price changes) travels the same way: the main till works the figures out as the person signed in on the phone and leaves them in that phone's mailbox, sealed with the phone's key; the phone, in a sealed letter of its own, says who is signed in there and when "Actualiser" is pressed. Both letters carry a `replace` mark (`live`, `ask`), so the server keeps only the newest of each and a box never fills with old figures. The server sees only sealed bytes, a few kilobytes every few minutes, and the mark: it knows such a letter passed, never what it says nor who is signed in. Nothing changed on the server for it. A removed phone is refused at once and gets nothing more.
+
 **Limits.** A letter is at most 8 MB, a mailbox at most 64 MB (`maxLetterBytes`, `maxBoxBytes` in the settings); past it the server answers 413 or 507. Per address: 20 code openings, 10 code tries and 300 mailbox calls a minute (429 past that).
 
 ## 7. What the server holds, and what it does not
