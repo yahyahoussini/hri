@@ -31,6 +31,10 @@ export interface ServerSettings {
   signingPassphrase: string | null
   maxBackupBytes: number
   sessionIdleMinutes: number
+  /** The largest sealed letter between a shop's devices (a copy of the shop's data for a big shop). */
+  maxLetterBytes: number
+  /** What may wait in one device's mailbox at most. */
+  maxBoxBytes: number
 }
 
 export interface StaticFile { body: Uint8Array<ArrayBuffer>; type: string }
@@ -111,7 +115,7 @@ export function createApp(deps: Deps): App {
   const { pg } = deps
   const s: ServerSettings = {
     publicUrl: 'http://localhost:8787', setupCode: null, adminIps: [], trustProxy: false, signingPassphrase: null,
-    maxBackupBytes: 25 * 1024 * 1024, sessionIdleMinutes: 30, ...deps.settings,
+    maxBackupBytes: 25 * 1024 * 1024, sessionIdleMinutes: 30, maxLetterBytes: 8 * 1024 * 1024, maxBoxBytes: 64 * 1024 * 1024, ...deps.settings,
   }
   const now = deps.now ?? (() => Date.now())
   const log = deps.log ?? (() => undefined)
@@ -282,6 +286,7 @@ export function createApp(deps: Deps): App {
     }
     out.signed = await signPending()
     out.list = await publishList()
+    await srvCall(pg, 'srv_mesh_clean', { p_now: new Date(now()).toISOString() }).catch((e) => log(`mailbox not cleaned: ${e?.message ?? e}`))
     return out
   }
 
@@ -426,7 +431,8 @@ export function createApp(deps: Deps): App {
   const shopJson = (status: number, body: unknown) => json(status, body, CORS)
   const shopRefusal = (e: unknown): Response => {
     if (e instanceof HriError) {
-      const status = e.code === 'srv_not_linked' ? 401 : e.code === 'srv_not_included' ? 403 : 400
+      const status = e.code === 'srv_not_linked' ? 401 : e.code === 'srv_not_included' || e.code === 'srv_mesh_removed' ? 403
+        : e.code === 'srv_pair_unknown' ? 404 : e.code === 'srv_box_full' ? 507 : e.code === 'srv_too_many' ? 429 : 400
       return shopJson(status, { error: { code: e.code, detail: e.detail } })
     }
     log(`shop call failed: ${(e as any)?.message ?? e}`)
@@ -455,8 +461,11 @@ export function createApp(deps: Deps): App {
         return shopJson(r.again ? 200 : 201, { ok: true, again: r.again })
       }
       if (req.method !== 'POST') return shopJson(405, { error: { code: 'srv_bad_request' } })
+      // A letter between a shop's devices may carry a copy of the whole shop's data; everything else is small.
+      const limit = path === '/shop/v1/mail/send' ? s.maxLetterBytes + 4096 : 64_000
+      if (Number(req.headers.get('content-length') ?? '0') > limit) return shopJson(413, { error: { code: 'srv_too_big' } })
       const raw = await req.text()
-      if (raw.length > 64_000) return shopJson(413, { error: { code: 'srv_too_big' } })
+      if (raw.length > limit) return shopJson(413, { error: { code: 'srv_too_big' } })
       let body: any
       try { body = JSON.parse(raw) } catch { return shopJson(400, { error: { code: 'srv_bad_request' } }) }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return shopJson(400, { error: { code: 'srv_bad_request' } })
@@ -466,6 +475,7 @@ export function createApp(deps: Deps): App {
         return shopJson(200, await srvCall(pg, 'srv_hello', { p_ref: String(body.ref ?? ''), p_device: String(body.device ?? ''), p_token_hash: hash,
           p_info: { app_version: String(body.app_version ?? '') } }))
       }
+      if (path.startsWith('/shop/v1/pair/') || path.startsWith('/shop/v1/mail/') || path.startsWith('/shop/v1/mesh/')) return await mesh(path, body, hash, ip)
       if (path === '/shop/v1/checkin') return shopJson(200, await srvCall(pg, 'srv_checkin', { p_token_hash: hash, p_info: body }))
       if (path === '/shop/v1/report') {
         const r = await srvCall<ReportOut & { channel: string; mail: boolean; already: boolean; wa: boolean; wa_already: boolean }>(pg, 'srv_report', { p_token_hash: hash, p_report: body })
@@ -490,6 +500,62 @@ export function createApp(deps: Deps): App {
       return shopJson(404, { error: { code: 'srv_bad_request' } })
     } catch (e) {
       return shopRefusal(e)
+    }
+  }
+
+  // ── the mailbox between a shop's devices (see platform/migrations/20261213000100_mailbox.sql) ──
+  //
+  // The server relays sealed letters and holds no key: it reads none of them. A main till calls with its link's
+  // secret and its computer's code (body.device); a device with its own secret, made when it joined.
+
+  async function mesh(path: string, body: any, hash: string, ip: string): Promise<Response> {
+    const at = new Date(now()).toISOString()
+    const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
+    const device = text(body.device, 20)
+    const slot = text(body.slot, 8)
+    switch (path) {
+      case '/shop/v1/pair/open':
+        if (!under(`pair:${ip}`, 20, 60_000)) return shopJson(429, { error: { code: 'srv_too_many' } })
+        return shopJson(200, await srvCall(pg, 'srv_pair_open', { p_token_hash: hash, p_device: device, p_msg: text(body.msg, 600), p_now: at }))
+      case '/shop/v1/pair/join':
+        // The one call a stranger can make with a made-up secret: few tries an address, and each code is used once.
+        if (!under(`join:${ip}`, 10, 60_000)) return shopJson(429, { error: { code: 'srv_too_many' } })
+        return shopJson(200, await srvCall(pg, 'srv_pair_join', { p_token_hash: hash, p_slot: slot, p_msg: text(body.msg, 600), p_now: at }))
+      case '/shop/v1/pair/hello':
+        return shopJson(200, await srvCall(pg, 'srv_pair_hello', { p_token_hash: hash, p_slot: slot, p_hello: text(body.hello, 5000), p_now: at }))
+      case '/shop/v1/pair/state':
+        return shopJson(200, await srvCall(pg, 'srv_pair_state', { p_token_hash: hash, p_device: device, p_slot: slot, p_now: at }))
+      case '/shop/v1/pair/answer': {
+        const id = text(body.device_id, 40)
+        if (body.accept === true && !/^[0-9a-f-]{36}$/i.test(id)) return shopJson(400, { error: { code: 'srv_bad_request' } })
+        return shopJson(200, await srvCall(pg, 'srv_pair_answer', { p_token_hash: hash, p_device: device, p_slot: slot, p_accept: body.accept === true,
+          p_device_id: body.accept === true ? id : null, p_answer: text(body.answer, 9000), p_now: at }))
+      }
+      case '/shop/v1/pair/result':
+        return shopJson(200, await srvCall(pg, 'srv_pair_result', { p_token_hash: hash, p_slot: slot, p_now: at }))
+      case '/shop/v1/mesh/devices':
+        return shopJson(200, { devices: await srvCall(pg, 'srv_mesh_list', { p_token_hash: hash, p_device: device, p_now: at }) })
+      case '/shop/v1/mesh/remove': {
+        const id = text(body.id, 40)
+        if (!/^[0-9a-f-]{36}$/i.test(id)) return shopJson(400, { error: { code: 'srv_bad_request' } })
+        return shopJson(200, await srvCall(pg, 'srv_mesh_remove', { p_token_hash: hash, p_device: device, p_id: id, p_now: at }))
+      }
+      case '/shop/v1/mail/send':
+      case '/shop/v1/mail/take':
+      case '/shop/v1/mail/ack':
+        if (!under(`mail:${ip}`, 300, 60_000)) return shopJson(429, { error: { code: 'srv_too_many' } })
+        if (path === '/shop/v1/mail/send') {
+          const letter = text(body.body, s.maxLetterBytes + 1)
+          if (letter.length > s.maxLetterBytes) return shopJson(413, { error: { code: 'srv_too_big' } })
+          return shopJson(200, await srvCall(pg, 'srv_mail_send', { p_token_hash: hash, p_device: device, p_to: text(body.to, 40),
+            p_body: letter, p_replace: typeof body.replace === 'string' ? text(body.replace, 30) : null, p_now: at, p_box_bytes: s.maxBoxBytes }))
+        }
+        if (path === '/shop/v1/mail/take') {
+          return shopJson(200, await srvCall(pg, 'srv_mail_take', { p_token_hash: hash, p_device: device, p_now: at, p_max_bytes: s.maxLetterBytes }))
+        }
+        return shopJson(200, await srvCall(pg, 'srv_mail_ack', { p_token_hash: hash, p_device: device, p_ids: Array.isArray(body.ids) ? body.ids.slice(0, 500) : null, p_now: at }))
+      default:
+        return shopJson(404, { error: { code: 'srv_bad_request' } })
     }
   }
 
