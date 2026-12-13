@@ -11,6 +11,7 @@ import Figures from './reports/Figures'
 import KeptReports from './reports/Kept'
 import SendBar from './reports/Send'
 import { addDays, periodTitle, type Figures as F, type Kind } from './reports/text'
+import { HelpButton } from '../ui/Help'
 
 type Tab = Kind | 'kept'
 type Report = F & { kind: string; today: string; can_see_profit: boolean }
@@ -57,7 +58,7 @@ export default function Reports() {
 
   return (
     <div>
-      <PageHead kicker={t('nav.group.steer')} title={t('nav.reports')} sub={t('rep.sub')} actions={<Seg className="max-w-full overflow-x-auto" value={tab} onChange={(v) => { setTab(v); setDay(null) }} options={tabs} />} />
+      <PageHead kicker={t('nav.group.steer')} title={t('nav.reports')} sub={t('rep.sub')} help={<HelpButton id="reports" />} actions={<Seg className="max-w-full overflow-x-auto" value={tab} onChange={(v) => { setTab(v); setDay(null) }} options={tabs} />} />
 
       {tab === 'kept' ? <KeptReports /> : (
         <>

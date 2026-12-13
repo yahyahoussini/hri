@@ -12,6 +12,7 @@ import { Badge, Button, Card, Empty, Field, Modal, Note, Refused, Spinner, Toggl
 import { PictureField, Thumb } from '../ui/ProductPicture'
 import { useUsualSupplier } from './purchases/UsualSupplier'
 import { Barcode } from './stock/Barcode'
+import { HelpButton } from '../ui/Help'
 
 export const num = (v: string) => { const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return String(v).trim() === '' || Number.isNaN(n) ? null : n }
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
@@ -271,7 +272,7 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
 
   return (
     <Modal wide title={isNew ? t('stock.new_product') : t('catalog.edit')}
-      sub={isNew && chain ? t('catalog.chain_sub', { n: done }) : isNew ? t('catalog.scan_first') : nm(product)} onClose={onClose}
+      sub={isNew && chain ? t('catalog.chain_sub', { n: done }) : isNew ? t('catalog.scan_first') : nm(product)} onClose={onClose} help={<HelpButton id="stock.product" />}
       footer={<>
         {isNew && <label className="me-auto flex items-center gap-2 text-[13px] font-bold text-body"><Toggle on={chain} onChange={setChain} label={t('catalog.chain')} />{t('catalog.chain')}</label>}
         <Button variant="ghost" onClick={onClose}>{chain && done > 0 ? t('common.done') : t('common.cancel')}</Button>

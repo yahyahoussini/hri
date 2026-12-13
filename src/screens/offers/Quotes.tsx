@@ -14,6 +14,7 @@ import { waLink } from '../reports/text'
 import { handToTill } from './handover'
 import { LEVELS, addDays, linePrice, localDay, priceFor, quoteText, type QuoteLine } from './model'
 import { OfferPrint, QuoteSheet, usePaperPrint } from './paper'
+import { HelpButton } from '../../ui/Help'
 
 type State = 'draft' | 'sent' | 'accepted' | 'refused' | 'expired' | 'sold'
 const TONES: Record<State, 'neutral' | 'brand' | 'ok' | 'bad' | 'warn'> = { draft: 'neutral', sent: 'brand', accepted: 'ok', refused: 'bad', expired: 'warn', sold: 'ok' }
@@ -44,7 +45,7 @@ export function QuotesTab({ tabs }: { tabs: ReactNode }) {
   const rows: any[] = list.data ?? []
   return (
     <div>
-      <PageHead kicker={t('tickets.kicker')} title={t('offer.quotes_title')} sub={manage ? t('offer.quotes_sub') : t('offer.quotes_sub_till')} actions={tabs} />
+      <PageHead kicker={t('tickets.kicker')} title={t('offer.quotes_title')} sub={manage ? t('offer.quotes_sub') : t('offer.quotes_sub_till')} help={<HelpButton id="tickets.quotes" />} actions={tabs} />
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />

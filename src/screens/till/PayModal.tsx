@@ -7,6 +7,7 @@ import { useDevicePrefs } from '../../lib/devices/prefs'
 import { useI18n } from '../../lib/i18n'
 import { Button, Field, Modal, Note, NumPad, cx } from '../../ui/kit'
 import { useKeys } from './keys'
+import { HelpButton } from '../../ui/Help'
 
 export type Method = 'cash' | 'card' | 'cheque' | 'transfer'
 interface Cheque { bank: string; number: string; due_date: string }
@@ -113,7 +114,7 @@ export function PayModal({ total: fullTotal, customer, busy, refRequired, collec
   useKeys({ Enter: confirm, F1: () => pick('cash'), F2: () => pick('card'), F3: () => pick('cheque'), F4: () => pick('transfer') }, { inside: root })
 
   return (
-    <Modal wide={prefs.payPad} title={t('pay.title')} sub={customer ? customer.name : t('till.walk_in')} onClose={onClose}
+    <Modal wide={prefs.payPad} title={t('pay.title')} sub={customer ? customer.name : t('till.walk_in')} onClose={onClose} help={<HelpButton id="till.pay" />}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button size="lg" arrow busy={busy} disabled={blocked} onClick={confirm}>

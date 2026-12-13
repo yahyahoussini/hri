@@ -3,7 +3,7 @@
 // it, the barcode scanner and the bank's card terminal. The choices stay in this browser: another
 // computer of the shop keeps its own. Anything that touches a device fails with one clear sentence.
 import { useState, type ReactNode } from 'react'
-import { Barcode, CreditCard, Inbox, Printer } from 'lucide-react'
+import { Barcode, CreditCard, Inbox, PlayCircle, Printer } from 'lucide-react'
 import { rpc } from '../../lib/api'
 import { kickDrawer, printTestPage, printsDirectly } from '../../lib/devices/print'
 import { useDevicePrefs, type DevicePrefs, type PrinterKind } from '../../lib/devices/prefs'
@@ -32,6 +32,7 @@ export default function DevicesSettings() {
       <DrawerCard prefs={prefs} put={put} />
       <ScannerCard />
       <CardTerminal prefs={prefs} put={put} />
+      <HelpVideos prefs={prefs} put={put} />
     </div>
   )
 }
@@ -214,6 +215,18 @@ function CardTerminal({ prefs, put }: { prefs: DevicePrefs; put: Put }) {
       </ol>
       <Row label={t('devices.ref_required')} hint={t('devices.ref_required_hint')}>
         <Toggle on={prefs.cardRefRequired} label={t('devices.ref_required')} onChange={(v) => put({ cardRefRequired: v })} />
+      </Row>
+    </Section>
+  )
+}
+
+/** The "Vidéo" help buttons of every screen (ui/Help.tsx): shown by default, hidden on a computer where nobody needs them. */
+function HelpVideos({ prefs, put }: { prefs: DevicePrefs; put: Put }) {
+  const { t } = useI18n()
+  return (
+    <Section icon={<PlayCircle className="h-4 w-4" />} title={t('help.pref_title')} sub={t('help.pref_sub')}>
+      <Row label={t('help.pref_show')} hint={t('help.pref_show_hint')}>
+        <Toggle on={prefs.helpVideos} label={t('help.pref_show')} onChange={(v) => put({ helpVideos: v })} />
       </Row>
     </Section>
   )

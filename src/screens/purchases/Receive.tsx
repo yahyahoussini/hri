@@ -8,6 +8,7 @@ import { useI18n } from '../../lib/i18n'
 import { cleanCode, useScanner } from '../../lib/scanner'
 import { useSession } from '../../lib/session'
 import { Button, Field, Modal, Note, Seg, Spinner, useAction, useLoad } from '../../ui/kit'
+import { HelpButton } from '../../ui/Help'
 import {
   CashLimitNote, DEFAULT_MARGIN, MARGIN_KEY, PRICE_LEVELS, PayMethodFields, addDays, cents, emptyCheque, isoDay, num, paperTotals,
   pctText, payMethodReady, paymentPayload, priceAdvice, type ChequeInput, type PayMethod, type PriceLevel,
@@ -225,7 +226,7 @@ export function ReceiveForm({ suppliers, draft, orderId, title, onClose, onDone 
   const priceLabel = (level: PriceLevel) => t(`level.${level}`)
 
   return (
-    <Modal wide title={title ?? t('purchases.receive')} sub={t('purchases.receive_sub')} onClose={onClose}
+    <Modal wide title={title ?? t('purchases.receive')} sub={t('purchases.receive_sub')} onClose={onClose} help={<HelpButton id="purchases.receive" />}
       footer={<>
         <div className="me-auto text-[14px] text-body">{t('purchases.total_ttc')} <b className="num text-[17px] text-ink">{money(total)}</b></div>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>

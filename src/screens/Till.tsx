@@ -40,6 +40,7 @@ import { CountBlock, CountGrid, GapLine, countLines, countTotal, type Counts } f
 import { useShop } from './customers/Receipt'
 import { TillsStatus } from './Tills'
 import { LoyaltyCardDialog, PromoTag } from './till/Promo'
+import { HelpButton, TillHelpHint } from '../ui/Help'
 
 type Pack = CatalogProduct['packagings'][number]
 /** The till's product: `cost` (purchase cost per base unit) comes only to those allowed to see costs. */
@@ -77,10 +78,14 @@ function OpenTill() {
   useEffect(() => { if (keep != null) setFloat(amountText(Number(keep), 'en')) }, [keep])
   return (
     <div className="mx-auto max-w-md pt-6">
+      <TillHelpHint />
       <WindowCard title={`${s.register!.name} · ${s.m.org_name}`}>
         <div className="p-6">
           <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-card border-2 border-brand text-brand"><Lock className="h-5 w-5" /></div>
-          <h1 className="mt-3 text-[24px] font-extrabold tracking-tight text-ink">{t('till.closed_title')}</h1>
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h1 className="text-[24px] font-extrabold tracking-tight text-ink">{t('till.closed_title')}</h1>
+            <HelpButton id="till.open" />
+          </div>
           <p className="mt-1 text-[14px] text-body">{t('till.closed_sub')}</p>
           <form className="mt-5 space-y-4" onSubmit={(e) => { e.preventDefault(); run(async () => {
             await rpc('open_cash_session', { p_org: s.org, p_register: s.register!.id, p_opening_float: Number(float) || 0 })
@@ -660,6 +665,7 @@ function Selling() {
       {/* One row: the selling area below keeps the height. */}
       <div data-testid="till-head" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="text-[24px] font-extrabold leading-none tracking-tight text-ink">{t('nav.till')}</h1>
+        <HelpButton id="till" />
         <Kicker>{`${reg.name} · ${t('till.open_since', { time: time(sess.opened_at) })}`}</Kicker>
         <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
           <TillsStatus />
@@ -689,6 +695,7 @@ function Selling() {
           <Button variant="secondary" size="sm" className="whitespace-nowrap" icon={<Lock className="h-4 w-4" />} onClick={() => setModal('close')}>{t('till.close')}</Button>
         </div>
       </div>
+      <TillHelpHint />
       <div className={cx('grid grid-cols-[minmax(0,1fr)] gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_420px]', lines.length > 0 && 'pb-36 lg:pb-0')}>
         {/* Products */}
         <div className="min-w-0 lg:flex lg:min-h-0 lg:flex-col">
@@ -1098,7 +1105,7 @@ function FindTicket({ onClose, onPick }: { onClose: () => void; onPick: (id: str
   const list = useLoad(() => rpc('list_sales', { p_org: s.org, p_filter: { q: q.trim() || null, status: 'completed', limit: 8 } }), [s.org, q])
   const rows: any[] = list.data ?? []
   return (
-    <Modal title={t('till.return_title')} sub={t('till.return_sub')} onClose={onClose}>
+    <Modal title={t('till.return_title')} sub={t('till.return_sub')} onClose={onClose} help={<HelpButton id="till.return" />}>
       <div className="space-y-3">
         <div className="relative">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
@@ -1221,7 +1228,7 @@ function CashMove({ onClose }: { onClose: () => void }) {
   const expense = kind === 'expense'
   const minNote = expense ? 3 : 2
   return (
-    <Modal title={t('till.cash_move')} sub={expense ? t('till.expense_sub') : t('till.cash_move_sub')} onClose={onClose}
+    <Modal title={t('till.cash_move')} sub={expense ? t('till.expense_sub') : t('till.cash_move_sub')} onClose={onClose} help={<HelpButton id="till.cash" />}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button busy={busy} disabled={!(Number(amount) > 0) || note.trim().length < minNote} onClick={() => run(async () => {
@@ -1300,7 +1307,7 @@ function CloseTill({ onClose }: { onClose: () => void }) {
       p_count: { detail: grid ? countLines(counts) : null, counted: total, keep } }))
   })
   return (
-    <Modal wide={grid} title={t('till.close')} sub={t('till.close_sub')} onClose={onClose}
+    <Modal wide={grid} title={t('till.close')} sub={t('till.close_sub')} onClose={onClose} help={<HelpButton id="till.close" />}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button busy={busy} disabled={!touched || keepBad} icon={<Lock className="h-4 w-4" />} onClick={close}>{t('till.close_confirm')}</Button>

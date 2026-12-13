@@ -16,6 +16,7 @@ import { Badge, Button, Card, Empty, Field, Modal, Note, PageHead, Refused, Seg,
 import { QuotesTab } from './offers/Quotes'
 import { DeliveryNote, InvoiceSheet } from './till/Invoice'
 import { deviceSentence, usePaperWords } from './till/deviceText'
+import { HelpButton } from '../ui/Help'
 
 /** Which tab opens first: the dashboard's "Devis en attente" opens the quotes. */
 function firstTab(): 'sales' | 'quotes' {
@@ -43,7 +44,7 @@ function SalesTab({ tabs }: { tabs: ReactNode }) {
   const rows: any[] = list.data ?? []
   return (
     <div>
-      <PageHead kicker={t('tickets.kicker')} title={t('nav.tickets')} sub={s.can('sales.view_all') ? t('tickets.sub_all') : t('tickets.sub_mine')} actions={tabs} />
+      <PageHead kicker={t('tickets.kicker')} title={t('nav.tickets')} sub={s.can('sales.view_all') ? t('tickets.sub_all') : t('tickets.sub_mine')} help={<HelpButton id="tickets" />} actions={tabs} />
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />

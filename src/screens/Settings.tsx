@@ -12,8 +12,15 @@ import BackupSettings from './settings/Backup'
 import LicenceSettings from './settings/Licence'
 import TillsSettings from './Tills'
 import LoyaltySettings from './settings/Loyalty'
+import { HelpButton } from '../ui/Help'
+import type { HelpId } from '../lib/help/topics'
 
 type Tab = 'shop' | 'devices' | 'reports' | 'backup' | 'licence' | 'tills' | 'loyalty'
+/** The help video of each tab (ui/Help.tsx). */
+const HELP_OF: Record<Tab, HelpId> = {
+  shop: 'settings', devices: 'settings.devices', reports: 'settings.reports', backup: 'settings.backup', licence: 'settings.licence', tills: 'settings.tills',
+  loyalty: 'settings.loyalty',
+}
 
 /** Other screens can send the owner straight to a tab: location.hash = 'settings' after settingsTab.next = 'licence'. */
 export const settingsTab: { next: Tab | null } = { next: null }
@@ -35,7 +42,7 @@ export default function Settings() {
   ] : [{ value: 'tills', label: t('settings.tab_tills') }]
   return (
     <div>
-      <PageHead kicker={t('settings.kicker')} title={t('nav.settings')} sub={t('settings.sub')} />
+      <PageHead kicker={t('settings.kicker')} title={t('nav.settings')} sub={t('settings.sub')} help={<HelpButton id={HELP_OF[tab]} />} />
       {/* The tabs sit on their own row, from the start edge like every tab's content (some tabs are narrower than
           the page), and scroll inside themselves when the window is too narrow for all of them. */}
       <div className="-mt-2 mb-4 max-w-full" data-settings-tabs="">

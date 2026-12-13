@@ -8,6 +8,7 @@ import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import { NAV } from '../ui/Shell'
 import { Badge, Card, PageHead, Refused, Spinner, Stat, WindowCard, cx, useLoad } from '../ui/kit'
+import { HelpButton } from '../ui/Help'
 
 interface Todo { code: string; count: number; amount: number | null; screen: string }
 
@@ -50,7 +51,7 @@ export default function Dashboard() {
   const pct = yesterday > 0 ? Math.round((Number(d.today.sales_total) / yesterday) * 100) : null
   return (
     <div>
-      <PageHead kicker={today} title={t('dash.hello', { name: s.name.split(' ')[0] })} sub={t('dash.sub', { shop: s.m.org_name })} />
+      <PageHead kicker={today} title={t('dash.hello', { name: s.name.split(' ')[0] })} sub={t('dash.sub', { shop: s.m.org_name })} help={<HelpButton id="dashboard" />} />
 
       {quick.length > 1 && (
         <div data-testid="dash-quick" aria-label={t('ux.quick')} className="no-scrollbar -mt-1 mb-4 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain pb-1">

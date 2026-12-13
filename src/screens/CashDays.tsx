@@ -10,6 +10,7 @@ import { ExpenseForm } from './charges/ExpenseForm'
 import { PrintCopy, localToday } from './charges/shared'
 import { ZReport } from './Till'
 import { CountBlock } from './till/CountDrawer'
+import { HelpButton } from '../ui/Help'
 
 type Tab = 'days' | 'cheques'
 
@@ -21,7 +22,7 @@ export default function CashDays() {
   const [tick, setTick] = useState(0)
   return (
     <div>
-      <PageHead kicker={t('cash.kicker')} title={t('nav.cash')} sub={t('cash.sub')}
+      <PageHead kicker={t('cash.kicker')} title={t('nav.cash')} sub={t('cash.sub')} help={<HelpButton id="cash" />}
         actions={<>
           <Seg value={tab} onChange={setTab} options={[{ value: 'days', label: t('cash.tab_days') }, { value: 'cheques', label: t('cash.tab_cheques') }]} />
           {s.can('expenses.manage') && <Button variant="secondary" icon={<ReceiptText className="h-4 w-4" />} onClick={() => setExpense(true)}>{t('cash.expense')}</Button>}

@@ -6,6 +6,7 @@ import { Button, PageHead, Seg } from '../ui/kit'
 import { Bills } from './charges/Bills'
 import { ExpenseForm } from './charges/ExpenseForm'
 import { Expenses } from './charges/Expenses'
+import { HelpButton } from '../ui/Help'
 
 type Tab = 'bills' | 'expenses'
 
@@ -16,7 +17,7 @@ export default function Charges() {
   const [tick, setTick] = useState(0)
   return (
     <div>
-      <PageHead kicker={t('nav.group.money')} title={t('nav.charges')} sub={t('charges.sub')}
+      <PageHead kicker={t('nav.group.money')} title={t('nav.charges')} sub={t('charges.sub')} help={<HelpButton id="charges" />}
         actions={<>
           <Seg value={tab} onChange={setTab} options={[{ value: 'bills', label: t('charges.tab_bills') }, { value: 'expenses', label: t('charges.tab_expenses') }]} />
           <Button icon={<Plus className="h-4 w-4" />} onClick={() => setAdd(true)}>{t('charges.add_expense')}</Button>

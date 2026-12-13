@@ -17,8 +17,15 @@ import { LabelsTab } from './stock/Labels'
 import { PriceListTab } from './offers/PriceList'
 import { PromosTab } from './stock/Promos'
 import { ToolsTab } from './stock/Tools'
+import { HelpButton } from '../ui/Help'
+import type { HelpId } from '../lib/help/topics'
 
 type Tab = 'levels' | 'products' | 'count' | 'moves' | 'labels' | 'pricelist' | 'promos' | 'tools' | 'expiry'
+/** The help video of each tab (ui/Help.tsx). */
+const HELP_OF: Record<Tab, HelpId> = {
+  levels: 'stock', products: 'stock.products', count: 'stock.count', moves: 'stock.moves', labels: 'stock.labels',
+  pricelist: 'stock.pricelist', promos: 'stock.promos', tools: 'stock.tools', expiry: 'stock.expiry',
+}
 
 export default function Stock() {
   const { t, money, nm } = useI18n()
@@ -72,7 +79,7 @@ export default function Stock() {
   return (
     // min-w-0: nothing wide inside pushes the page sideways; wide tables scroll in their own box.
     <div className="min-w-0 max-w-full">
-      <PageHead kicker={t('stock.kicker')} title={t('nav.stock')} sub={stockOn ? t('stock.sub') : t('stock.sub_products')}
+      <PageHead kicker={t('stock.kicker')} title={t('nav.stock')} sub={stockOn ? t('stock.sub') : t('stock.sub_products')} help={<HelpButton id={HELP_OF[tab]} />}
         actions={tabs.length > 1 ? <div className="max-w-full overflow-x-auto"><Seg value={tab} onChange={setTab} options={tabs} /></div> : undefined} />
       {tab === 'levels' && <Levels reloadKey={reloadKey} onNew={() => setForm({ product: {} })} />}
       {tab === 'products' && <ProductsTab reloadKey={reloadKey} />}

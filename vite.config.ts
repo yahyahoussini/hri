@@ -19,7 +19,8 @@ function serviceWorkerFiles(): Plugin {
     apply: 'build',
     configResolved(c) { outDir = resolve(c.root, c.build.outDir) },
     generateBundle(_options, bundle) {
-      files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && f !== 'index.html' && !/(^|\/)(hri-config\.json|hri-licences\.txt|sw\.js)$/.test(f)).sort()
+      // The help videos are never part of the install: the service worker keeps one only once it was played.
+      files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && f !== 'index.html' && !f.startsWith('videos/') && !/(^|\/)(hri-config\.json|hri-licences\.txt|sw\.js)$/.test(f)).sort()
     },
     closeBundle() {
       const sw = join(outDir, 'sw.js')

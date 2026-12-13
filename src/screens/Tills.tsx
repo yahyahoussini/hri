@@ -18,6 +18,7 @@ import { useSession } from '../lib/session'
 import { Badge, Button, Card, cx, Empty, Field, Modal, Note, Seg, Spinner, Toggle, useAction, useToast } from '../ui/kit'
 import { LiveView } from './Live'
 import { settingsTab } from './Settings'
+import { HelpButton } from '../ui/Help'
 
 const MIN = 60_000
 
@@ -455,6 +456,7 @@ export function PhoneHome({ shop }: { shop: LocalShop }) {
       <header className="mx-auto mb-3 flex max-w-xl items-center gap-2">
         <Smartphone className="h-5 w-5 text-brand" />
         <h1 className="flex-1 text-[19px] font-extrabold tracking-tight text-ink">{t('tills.phone_title')}</h1>
+        <HelpButton id="phone" />
         <TillsStatus />
         <Button size="sm" variant="ghost" onClick={s.signOut}>{t('tills.phone_leave')}</Button>
       </header>

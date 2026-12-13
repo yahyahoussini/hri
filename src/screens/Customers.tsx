@@ -14,6 +14,7 @@ import RemindModal, { RemindedLine } from './customers/Remind'
 import Round from './customers/Round'
 import { CustomerPoints } from './customers/Points'
 import { ReceiptActions, ReceiptModal, ReceiptView, useShop } from './customers/Receipt'
+import { HelpButton } from '../ui/Help'
 
 export default function Customers() {
   const { t, money, date, lang } = useI18n()
@@ -29,7 +30,7 @@ export default function Customers() {
 
   return (
     <div>
-      <PageHead kicker={t('customers.kicker')} title={t('nav.customers')} sub={t('customers.sub')}
+      <PageHead kicker={t('customers.kicker')} title={t('nav.customers')} sub={t('customers.sub')} help={<HelpButton id={tab === 'round' ? 'customers.round' : 'customers'} />}
         actions={<>
           <Seg value={tab} onChange={setTab} options={[{ value: 'list', label: t('acct.tab_list') }, { value: 'round', label: t('acct.tab_round') }]} />
           {s.can('customers.create') && <Button icon={<Plus className="h-4 w-4" />} onClick={() => setEdit({})}>{t('customers.new')}</Button>}
@@ -188,7 +189,7 @@ function PaymentModal({ customer, onClose, onDone }: { customer: any; onClose: (
   const paper = method === 'cheque' || method === 'effet'   // a cheque or an effet: its number, bank and due date
   if (result) return <PaidModal r={result} onDone={onDone} />
   return (
-    <Modal title={t('customers.collect')} sub={`${customer.name} · ${t('customers.owes')} ${money(customer.balance)}`} onClose={onClose}
+    <Modal title={t('customers.collect')} sub={`${customer.name} · ${t('customers.owes')} ${money(customer.balance)}`} onClose={onClose} help={<HelpButton id="customers.pay" />}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button busy={busy} icon={<Banknote className="h-4 w-4" />} disabled={value <= 0 || tillClosed || (paper && (!cheque.number.trim() || !cheque.due_date))}

@@ -11,6 +11,7 @@ import type { LocalShop } from '../lib/local/shop'
 import { useSession } from '../lib/session'
 import type { Role } from '../lib/types'
 import { Badge, Button, Card, Empty, Field, Modal, Note, NumPad, PageHead, Refused, Seg, Spinner, TableBox, Toggle, cx, useAction, useLoad } from '../ui/kit'
+import { HelpButton } from '../ui/Help'
 
 type Tab = 'members' | 'rights' | 'journal'
 const ROLE_TONE = { owner: 'brand', gerant: 'ok', caissier: 'neutral' } as const
@@ -26,7 +27,7 @@ export default function Team() {
   ]
   return (
     <div>
-      <PageHead kicker={t('team.kicker')} title={t('nav.team')} sub={t('team.sub')} actions={<Seg value={tab} onChange={setTab} options={tabs} />} />
+      <PageHead kicker={t('team.kicker')} title={t('nav.team')} sub={t('team.sub')} help={<HelpButton id="team" />} actions={<Seg value={tab} onChange={setTab} options={tabs} />} />
       {tab === 'members' && <Members />}
       {tab === 'rights' && <Rights />}
       {tab === 'journal' && <Journal />}

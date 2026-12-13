@@ -15,6 +15,7 @@ import { PrintCopy } from '../charges/shared'
 import { ReceiptActions, ReceiptView, receiptRows, useShop, type Shop } from '../customers/Receipt'
 import { useKeys } from './keys'
 import { amountText } from './PayModal'
+import { HelpButton } from '../../ui/Help'
 
 type Method = 'cash' | 'cheque' | 'card'
 const METHODS: Method[] = ['cash', 'cheque', 'card']
@@ -49,7 +50,7 @@ export function VersementDialog({ customer, registerId, onPickOther, onClose, on
   }
   useKeys({ Enter: confirm }, { inside: root })
   return (
-    <Modal title={t('tillfast.versement_title')} sub={t('tillfast.versement_sub')} onClose={onClose}
+    <Modal title={t('tillfast.versement_title')} sub={t('tillfast.versement_sub')} onClose={onClose} help={<HelpButton id="till.versement" />}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button size="lg" busy={busy} disabled={blocked} icon={<HandCoins className="h-4 w-4" />} onClick={confirm}>{t('customers.collect_confirm')}</Button>

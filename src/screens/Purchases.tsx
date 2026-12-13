@@ -13,6 +13,8 @@ import { DuesTab } from './purchases/Dues'
 import { OrdersTab } from './purchases/Orders'
 import { ReceiveForm, takeDraft } from './purchases/Receive'
 import { SuppliersTab } from './purchases/Suppliers'
+import { HelpButton } from '../ui/Help'
+import type { HelpId } from '../lib/help/topics'
 
 type Tab = 'deliveries' | 'orders' | 'dues' | 'suppliers' | 'cheques' | 'deposits'
 const TABS: Tab[] = ['deliveries', 'orders', 'dues', 'suppliers', 'cheques', 'deposits']
@@ -25,6 +27,8 @@ const takeTab = (): Tab => {
     return TABS.includes(v as Tab) ? (v as Tab) : 'deliveries'
   } catch { return 'deliveries' }
 }
+/** The help video of each tab (ui/Help.tsx). */
+const HELP_OF: Record<Tab, HelpId> = { deliveries: 'purchases', orders: 'purchases.orders', dues: 'purchases', suppliers: 'purchases.suppliers', cheques: 'purchases.cheques', deposits: 'purchases.deposits' }
 
 export default function Purchases() {
   const { t } = useI18n()
@@ -41,7 +45,7 @@ export default function Purchases() {
   const sups: any[] = suppliers.data ?? []
   return (
     <div>
-      <PageHead kicker={t('purchases.kicker')} title={t('nav.purchases')} sub={t('purchases.sub')}
+      <PageHead kicker={t('purchases.kicker')} title={t('nav.purchases')} sub={t('purchases.sub')} help={<HelpButton id={HELP_OF[tab]} />}
         actions={<Button icon={<Truck className="h-4 w-4" />} disabled={!suppliers.data} onClick={() => setReceive(true)}>{t('purchases.receive')}</Button>} />
       <div className="mb-4 max-w-full overflow-x-auto">
         <Seg value={tab} onChange={setTab} options={TABS.map((x) => ({ value: x, label: t(`purchases.tab_${x}`) }))} />

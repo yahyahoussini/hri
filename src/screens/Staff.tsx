@@ -10,6 +10,7 @@ import { monthName, shiftMonth } from './charges/shared'
 import { EmployeeCard, MonthBadge, payableMonth, type Action } from './staff/Employee'
 import { EmployeeForm, EntryForm, PayForm, UndoForm } from './staff/Forms'
 import { Receipt } from './staff/Receipt'
+import { HelpButton } from '../ui/Help'
 
 export default function Staff() {
   const { t, money, date, lang } = useI18n()
@@ -28,7 +29,7 @@ export default function Staff() {
   const done = () => { setAction(null); list.reload() }
   return (
     <div>
-      <PageHead kicker={t('nav.group.people')} title={t('nav.staff')} sub={t('staff.sub')}
+      <PageHead kicker={t('nav.group.people')} title={t('nav.staff')} sub={t('staff.sub')} help={<HelpButton id="staff" />}
         actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setAction({ kind: 'new' })}>{t('staff.new_employee')}</Button>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Stat tone="brand" label={t('staff.rest_total')} value={money(totals.rest ?? 0)} sub={shown ? monthName(lang, shown) : undefined} />

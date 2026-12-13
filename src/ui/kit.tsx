@@ -77,12 +77,16 @@ export function Badge({ tone = 'neutral', children, className }: { tone?: Tone; 
   return <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-semibold', TONE[tone], className)}>{children}</span>
 }
 
-export function PageHead({ kicker, title, sub, actions }: { kicker?: ReactNode; title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
+/** A screen's title. `help` is the screen's help button (ui/Help.tsx), shown beside the title. */
+export function PageHead({ kicker, title, sub, actions, help }: { kicker?: ReactNode; title: ReactNode; sub?: ReactNode; actions?: ReactNode; help?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0 max-w-full">
         {kicker && <div className="mb-2"><Kicker>{kicker}</Kicker></div>}
-        <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-ink sm:text-[30px]">{title}</h1>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-ink sm:text-[30px]">{title}</h1>
+          {help}
+        </div>
         {sub && <p className="mt-1 max-w-2xl text-[14px] text-body">{sub}</p>}
       </div>
       {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
@@ -171,7 +175,8 @@ export function Toggle({ on, onChange, disabled, label }: { on: boolean; onChang
 }
 
 // ───────── Modal ─────────
-export function Modal({ title, sub, onClose, children, footer, wide }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+/** A dialog. `help` is its help button (ui/Help.tsx), shown before the close button. */
+export function Modal({ title, sub, onClose, children, footer, wide, help }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; help?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -186,6 +191,7 @@ export function Modal({ title, sub, onClose, children, footer, wide }: { title: 
             <div className="text-[18px] font-extrabold tracking-tight text-ink">{title}</div>
             {sub && <div className="mt-0.5 text-[13px] text-body">{sub}</div>}
           </div>
+          {help}
           <button type="button" onClick={onClose} className="rounded-btn p-1.5 text-body hover:bg-panel" aria-label="×"><X className="h-5 w-5" /></button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
