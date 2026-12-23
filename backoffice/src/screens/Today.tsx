@@ -197,7 +197,7 @@ function Batch({ items, onClose, onChange }: { items: Item[]; onClose: () => voi
                   <span className="text-[12px] text-mute">{t(`bo.due.k.${r.item.kind}`)}</span>
                   {sent.has(r.key) && <CheckCircle2 className="h-4 w-4 text-ok" />}
                 </div>
-                <p className="mb-2 line-clamp-3 whitespace-pre-wrap text-[12.5px] text-body" dir={r.p.lang === 'ar' ? 'rtl' : 'ltr'}>{r.p.text}</p>
+                <p className="mb-2 line-clamp-3 whitespace-pre-wrap break-words text-[12.5px] text-body" dir={r.p.lang === 'ar' ? 'rtl' : 'ltr'}>{r.p.text}</p>
                 <SendButtons size="sm" text={r.p.text} phone={r.p.phone} email={r.p.email} subject={r.p.subject} onSent={(how) => onSent(r, how)} />
               </li>
             ))}

@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { BadgeCheck, Copy, FileUp, KeyRound, Mail, MessageCircle, Phone, Send } from 'lucide-react'
 import { useI18n } from '../../lib/i18n'
-import { daysLeft, PARTS, type Licence } from '../../lib/licence'
+import { daysLeft, lastDay, PARTS, type Licence } from '../../lib/licence'
 import { DEMO_PUBLIC_KEY } from '../../lib/licenceDemoKey'
 import { readFileText } from '../../lib/local/files'
 import { checkCode, type CodeProblem, type CodeResult } from '../../lib/local/licenceCode'
@@ -39,8 +39,8 @@ export default function LicenceSettings() {
 
   const left = L.state === 'trial' || L.state === 'trial_ended' ? daysLeft(s.m.trial_ends_at, now) : daysLeft(L.until, now)
   const sentence = L.state === 'trial' ? t('local.lic_trial_left', { n: Math.max(0, left ?? 0), date: date(s.m.trial_ends_at) })
-    : L.state === 'ok' ? (L.until ? t('local.lic_until', { date: date(L.until), n: Math.max(0, left ?? 0) }) : t('local.lic_lifetime'))
-    : L.state === 'grace' ? t('local.lic_grace', { n: Math.max(0, (left ?? 0) + L.grace_days), date: date(L.until) })
+    : L.state === 'ok' ? (L.until ? t('local.lic_until', { date: date(lastDay(L.until)), n: Math.max(0, left ?? 0) }) : t('local.lic_lifetime'))
+    : L.state === 'grace' ? t('local.lic_grace', { n: Math.max(0, (left ?? 0) + L.grace_days), date: date(lastDay(L.until)) })
     : L.state === 'suspended' ? t('local.lic_suspended_sub')
     : t('local.lic_ended_sub')
   const stoppedReason = L.state === 'suspended' ? shop?.summary?.stopped?.reason ?? null : null
@@ -70,8 +70,8 @@ export default function LicenceSettings() {
     [t('local.lic_client'), L.client ?? '—'],
     [t('local.lic_number'), L.id ?? '—'],
     [t('local.lic_tills'), String(L.max_registers)],
-    ...(L.until ? [[t('local.lic_paid_until'), date(L.until)] as [string, string]] : []),
-    ...(L.service_until ? [[t('local.lic_service_until'), date(L.service_until)] as [string, string]] : []),
+    ...(L.until ? [[t('local.lic_paid_until'), date(lastDay(L.until))] as [string, string]] : []),
+    ...(L.service_until ? [[t('local.lic_service_until'), date(lastDay(L.service_until))] as [string, string]] : []),
   ]
 
   return (
@@ -220,7 +220,7 @@ export function ActivateCode({ shop, code, onDone }: { shop: LocalShop; code: st
         <div className="space-y-3">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[14px]">
             <dt className="text-body">{t('local.lic_kind')}</dt><dd className="font-bold text-ink">{t(`local.kind_${L.kind}`)}</dd>
-            <dt className="text-body">{t('local.lic_paid_until')}</dt><dd className="font-bold text-ink">{L.until ? date(L.until) : t('local.kind_lifetime')}</dd>
+            <dt className="text-body">{t('local.lic_paid_until')}</dt><dd className="font-bold text-ink">{L.until ? date(lastDay(L.until)) : t('local.kind_lifetime')}</dd>
             <dt className="text-body">{t('local.lic_tills')}</dt><dd className="font-bold text-ink">{L.tills}</dd>
             {L.client && <><dt className="text-body">{t('local.lic_client')}</dt><dd className="font-bold text-ink">{L.client}</dd></>}
           </dl>

@@ -164,7 +164,7 @@ export function NewClient({ onClose, onOpen }: { onClose: () => void; onOpen: (i
             ? <div className="rounded-btn border border-line p-3"><Note tone="warn">{t('bo.setup.shop_url_missing')}</Note><div className="mt-2"><ShopUrlForm api={s.api} value={null} compact onSaved={(u) => { setUrl(u); void s.refresh() }} /></div></div>
             : <Note tone="warn">{t('bo.setup.shop_url_missing')}</Note>)}
           <SectionTitle>{t('bo.new.invite_title')}</SectionTitle>
-          <p className="whitespace-pre-wrap rounded-btn bg-panel p-3 text-[13.5px] text-ink" dir={prepared.lang === 'ar' ? 'rtl' : 'ltr'} data-testid="invite-text">{prepared.text}</p>
+          <p className="whitespace-pre-wrap break-words rounded-btn bg-panel p-3 text-[13.5px] text-ink" dir={prepared.lang === 'ar' ? 'rtl' : 'ltr'} data-testid="invite-text">{prepared.text}</p>
           <SendButtons text={prepared.text} phone={prepared.phone} email={prepared.email} subject={prepared.subject} onSent={(how) => mark(made.id, 'invite', how)} />
         </div>
       )}

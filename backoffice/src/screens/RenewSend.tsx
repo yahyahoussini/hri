@@ -62,7 +62,7 @@ export function RenewSend({ client: c, renew, onClose, onDone }: { client: Row; 
       ) : (
         <div className="space-y-3">
           {!prepared.link && <Note tone="warn">{t('bo.setup.shop_url_missing')}</Note>}
-          <p className="whitespace-pre-wrap rounded-btn bg-panel p-3 text-[13px] text-ink" dir={prepared.lang === 'ar' ? 'rtl' : 'ltr'} data-testid="code-message">{prepared.text}</p>
+          <p className="whitespace-pre-wrap break-words rounded-btn bg-panel p-3 text-[13px] text-ink" dir={prepared.lang === 'ar' ? 'rtl' : 'ltr'} data-testid="code-message">{prepared.text}</p>
           <SendButtons text={prepared.text} phone={prepared.phone} email={prepared.email} subject={prepared.subject} onSent={sent} />
           <Note tone="brand">{t('bo.msg.you_send')}</Note>
         </div>

@@ -82,7 +82,7 @@ export function ActivateBox({ client, onClose, onDone }: { client?: Row; onClose
         <div className="space-y-3">
           {made.demo_key && <Note tone="warn">{t('bo.code.demo_signed')}</Note>}
           {!prepared.link && <Note tone="warn">{t('bo.setup.shop_url_missing')}</Note>}
-          <p className="whitespace-pre-wrap rounded-btn bg-panel p-3 text-[13px] text-ink" dir={prepared.lang === 'ar' ? 'rtl' : 'ltr'} data-testid="code-message">{prepared.text}</p>
+          <p className="whitespace-pre-wrap break-words rounded-btn bg-panel p-3 text-[13px] text-ink" dir={prepared.lang === 'ar' ? 'rtl' : 'ltr'} data-testid="code-message">{prepared.text}</p>
           <textarea readOnly dir="ltr" aria-label={t('bo.code.code')} className="input h-20 font-mono text-[12px]" value={made.code} onFocus={(e) => e.currentTarget.select()} />
           <SendButtons text={prepared.text} phone={prepared.phone} email={prepared.email} subject={prepared.subject} onSent={sent} />
           <Note tone="brand">{t('bo.msg.you_send')}</Note>

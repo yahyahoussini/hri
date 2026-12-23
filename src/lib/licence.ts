@@ -239,6 +239,16 @@ export function wrongDevice(licence: Licence, device: string): boolean {
 export type LicenceState = 'trial' | 'trial_ended' | 'ok' | 'grace' | 'ended' | 'suspended'
 
 /**
+ * The last day a licence covers, to show it. The shop keeps a paid period as the midnight that closes it, which
+ * belongs to the day before: shown as it is, the shop would read one day more than the seller's back office.
+ */
+export const lastDay = (until: string | null): string | null => {
+  if (!until || until.length <= 10) return until
+  const end = Date.parse(until)
+  return Number.isNaN(end) ? null : new Date(end - 1).toISOString()
+}
+
+/**
  * Whole days still paid after today: 0 = it ends tonight, negative = it is over.
  * Takes a day (YYYY-MM-DD, the last paid day) or the exact instant the period ends. An instant counts by
  * calendar days: a trial that ends in 14 days at this hour has 14 days left, not 13 and a bit.
