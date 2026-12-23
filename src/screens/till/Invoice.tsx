@@ -22,6 +22,8 @@ export function InvoiceSheet({ inv }: { inv: any }) {
   const { t, money, qty, date, dir } = useI18n()
   const seller = inv.seller ?? {}
   const ids = IDS.filter(([k]) => seller[k])
+  // A ticket sold by a shop outside VAT: plain prices, no VAT table, and the shop's own sentence instead.
+  const vat = seller.vat_subject !== false
   return (
     <div dir={dir} className="print-sheet sheet-a4 mx-auto w-full max-w-[760px] rounded-btn border border-line bg-white p-5 text-[13px] text-ink">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -47,9 +49,9 @@ export function InvoiceSheet({ inv }: { inv: any }) {
           <tr className="border-y-2 border-ink text-[11.5px] uppercase tracking-wide">
             <th className="py-1.5 pe-2 text-start">{t('invoice.designation')}</th>
             <th className="px-2 py-1.5 text-end">{t('stock.qty')}</th>
-            <th className="px-2 py-1.5 text-end">{t('invoice.unit_ht')}</th>
-            <th className="px-2 py-1.5 text-end">{t('invoice.vat_pct')}</th>
-            <th className="py-1.5 ps-2 text-end">{t('invoice.total_ht')}</th>
+            <th className="px-2 py-1.5 text-end">{t(vat ? 'invoice.unit_ht' : 'invoice.unit_plain')}</th>
+            {vat && <th className="px-2 py-1.5 text-end">{t('invoice.vat_pct')}</th>}
+            <th className="py-1.5 ps-2 text-end">{t(vat ? 'invoice.total_ht' : 'invoice.total_plain')}</th>
           </tr>
         </thead>
         <tbody>
@@ -58,13 +60,14 @@ export function InvoiceSheet({ inv }: { inv: any }) {
               <td className="py-1.5 pe-2 font-semibold">{l.label}</td>
               <td className="num px-2 py-1.5 text-end">{qty(l.qty)}</td>
               <td className="num px-2 py-1.5 text-end">{money(l.unit_ht, false)}</td>
-              <td className="num px-2 py-1.5 text-end">{qty(l.vat_rate)} %</td>
+              {vat && <td className="num px-2 py-1.5 text-end">{qty(l.vat_rate)} %</td>}
               <td className="num py-1.5 ps-2 text-end font-semibold">{money(l.total_ht, false)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        {!vat ? <div className="self-start text-[13px] font-bold text-ink" data-no-vat="">{seller.vat_mention || t('invoice.no_vat')}</div> : (
         <table className="w-full self-start border-collapse text-[12.5px]">
           <thead>
             <tr className="border-b border-ink/40 text-[11px] uppercase tracking-wide text-body">
@@ -79,10 +82,11 @@ export function InvoiceSheet({ inv }: { inv: any }) {
             ))}
           </tbody>
         </table>
+        )}
         <dl className="space-y-1">
-          <Line k={t('invoice.total_ht')} v={money(inv.total_ht)} />
-          <Line k={t('invoice.total_vat')} v={money(inv.total_vat)} />
-          <Line k={t('invoice.total_ttc')} v={money(inv.total_ttc)} big />
+          {vat && <Line k={t('invoice.total_ht')} v={money(inv.total_ht)} />}
+          {vat && <Line k={t('invoice.total_vat')} v={money(inv.total_vat)} />}
+          <Line k={t(vat ? 'invoice.total_ttc' : 'invoice.total_plain')} v={money(inv.total_ttc)} big />
         </dl>
       </div>
       {/* The sum in words is a French legal formula, whatever the language of the screen. */}

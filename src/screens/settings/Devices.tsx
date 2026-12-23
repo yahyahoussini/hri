@@ -2,18 +2,21 @@
 // dialog, or an ESC/POS printer driven directly over USB or a serial port), the cash drawer behind
 // it, the barcode scanner and the bank's card terminal. The choices stay in this browser: another
 // computer of the shop keeps its own. Anything that touches a device fails with one clear sentence.
-import { useState, type ReactNode } from 'react'
-import { Barcode, CreditCard, Inbox, PlayCircle, Printer } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Barcode, CreditCard, Inbox, MonitorDown, PlayCircle, Printer } from 'lucide-react'
 import { rpc } from '../../lib/api'
 import { kickDrawer, printTestPage, printsDirectly } from '../../lib/devices/print'
 import { useDevicePrefs, type DevicePrefs, type PrinterKind } from '../../lib/devices/prefs'
+import { desktop, type DesktopInfo } from '../../lib/desktop'
 import { chooseSerialPrinter, chooseUsbPrinter, deviceSupport } from '../../lib/devices/transport'
 import { useI18n } from '../../lib/i18n'
 import { cleanCode, useScanner, validEan } from '../../lib/scanner'
 import { useSession } from '../../lib/session'
+import { CameraButton } from '../../ui/CameraScan'
 import { Badge, Button, Card, Field, Note, Seg, Toggle, cx, useToast } from '../../ui/kit'
 import { deviceSentence, usePaperWords } from '../till/deviceText'
 import DevicesWizard from './devices/Wizard'
+import { WindowsPrinters } from './devices/WindowsPrinters'
 
 const BAUDS = [9600, 19200, 38400, 57600, 115200]
 const hex = (n: number) => n.toString(16).padStart(4, '0')
@@ -26,11 +29,12 @@ export default function DevicesSettings() {
   return (
     <div className="space-y-4">
       <Note tone="brand">{t('devices.this_computer')}</Note>
+      <DesktopCard />
       <DevicesWizard />
       <h2 className="pt-2 text-[15px] font-extrabold text-ink">{t('devx.details')}</h2>
       <PrinterCard prefs={prefs} put={put} />
       <DrawerCard prefs={prefs} put={put} />
-      <ScannerCard />
+      <ScannerCard prefs={prefs} put={put} />
       <CardTerminal prefs={prefs} put={put} />
       <HelpVideos prefs={prefs} put={put} />
     </div>
@@ -66,6 +70,34 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 
 type Put = (patch: Partial<DevicePrefs>) => void
 
+/** Shown only in the desktop program: its version, starting with Windows, the full screen, where the data is. */
+function DesktopCard() {
+  const { t } = useI18n()
+  const toast = useToast()
+  const [info, setInfo] = useState<DesktopInfo | null>(null)
+  useEffect(() => { let live = true; desktop()?.info().then((i) => { if (live) setInfo(i) }).catch(() => undefined); return () => { live = false } }, [])
+  if (!info) return null
+  const set = async (patch: { autoStart?: boolean; fullScreen?: boolean }) => {
+    try {
+      const next = await desktop()!.set(patch)
+      setInfo(next)
+      if (Object.entries(patch).some(([k, v]) => next[k as 'autoStart'] !== v)) toast(t('desk.failed'), 'bad')
+    } catch { toast(t('desk.failed'), 'bad') }
+  }
+  return (
+    <div data-desktop="">
+      <Section icon={<MonitorDown className="h-4 w-4" />} title={t('desk.title')} sub={t('desk.sub')}>
+        <Row label={t('desk.version')}><span className="num font-bold text-ink" dir="ltr">{info.version}</span></Row>
+        {info.canAutoStart && (
+          <Row label={t('desk.auto_start')} hint={t('desk.auto_start_hint')}><Toggle on={info.autoStart} label={t('desk.auto_start')} onChange={(v) => set({ autoStart: v })} /></Row>
+        )}
+        <Row label={t('desk.full_screen')} hint={t('desk.full_screen_hint')}><Toggle on={info.fullScreen} label={t('desk.full_screen')} onChange={(v) => set({ fullScreen: v })} /></Row>
+        <Row label={t('desk.data')} hint={t('desk.data_hint')}><span className="break-all text-[12.5px] text-body" dir="ltr">{info.dataFolder}</span></Row>
+      </Section>
+    </div>
+  )
+}
+
 function PrinterCard({ prefs, put }: { prefs: DevicePrefs; put: Put }) {
   const { t } = useI18n()
   const s = useSession()
@@ -81,15 +113,16 @@ function PrinterCard({ prefs, put }: { prefs: DevicePrefs; put: Put }) {
     const d = await chooseUsbPrinter()
     put({ usbVendor: d.vendorId, usbProduct: d.productId })
   }, t('devices.chosen'))
-  const missing = prefs.printer === 'usb' && !support.usb ? 'no_usb' : prefs.printer === 'serial' && !support.serial ? 'no_serial' : null
+  const missing = prefs.printer === 'usb' && !support.usb ? 'no_usb' : prefs.printer === 'serial' && !support.serial ? 'no_serial' : prefs.printer === 'spool' && !support.spool ? 'no_spool' : null
   return (
     <Section icon={<Printer className="h-4 w-4" />} title={t('devices.printer')} sub={t('devices.printer_sub')}>
       <div className="space-y-3 pb-1">
         <Seg<PrinterKind> value={prefs.printer} onChange={(v) => put({ printer: v })}
-          options={[{ value: 'system', label: t('devices.via_system') }, { value: 'usb', label: t('devices.via_usb') }, { value: 'serial', label: t('devices.via_serial') }]} />
-        <p className="text-[13px] text-body">{prefs.printer === 'system' ? t('devices.system_hint') : t('devices.direct_hint')}</p>
+          options={[...(support.spool || prefs.printer === 'spool' ? [{ value: 'spool' as const, label: t('desk.via_spool') }] : []), { value: 'system', label: t('devices.via_system') }, { value: 'usb', label: t('devices.via_usb') }, { value: 'serial', label: t('devices.via_serial') }]} />
+        <p className="text-[13px] text-body">{prefs.printer === 'system' ? t('devices.system_hint') : prefs.printer === 'spool' ? t('desk.spool_hint') : t('devices.direct_hint')}</p>
         {missing && <Note tone="warn">{t(`device.err.${missing}`)}</Note>}
       </div>
+      {prefs.printer === 'spool' && support.spool && <div className="border-t border-line py-3"><WindowsPrinters chosen={prefs.spoolName} onPick={(name) => put({ spoolName: name })} /></div>}
       {prefs.printer === 'usb' && (
         <Row label={t('devices.usb_printer')} hint={prefs.usbVendor !== null && prefs.usbProduct !== null ? `USB ${hex(prefs.usbVendor)}:${hex(prefs.usbProduct)}` : t('devices.none_chosen')}>
           <Button size="sm" variant="soft" busy={busy} disabled={!support.usb} onClick={chooseUsb}>{t('devices.choose')}</Button>
@@ -161,7 +194,7 @@ function DrawerCard({ prefs, put }: { prefs: DevicePrefs; put: Put }) {
   )
 }
 
-function ScannerCard() {
+function ScannerCard({ prefs, put }: { prefs: DevicePrefs; put: Put }) {
   const { t, nm } = useI18n()
   const s = useSession()
   const [typed, setTyped] = useState('')
@@ -185,6 +218,12 @@ function ScannerCard() {
   const ean = read ? (/^(\d{8}|\d{12}|\d{13})$/.test(read.code) ? (validEan(read.code) ? 'ok' : 'bad') : 'other') : null
   return (
     <Section icon={<Barcode className="h-4 w-4" />} title={t('devices.scanner')} sub={t('devices.scanner_sub')}>
+      <div className="mb-3 space-y-2">
+        <Row label={t('cam.pref')} hint={t('cam.pref_hint')}>
+          <CameraButton />
+          <Toggle on={prefs.cameraScan} label={t('cam.pref')} onChange={(v) => put({ cameraScan: v })} />
+        </Row>
+      </div>
       <Field label={t('devices.scan_here')} hint={t('devices.scan_hint')}>
         <input className="input num" dir="ltr" data-scan="own" value={typed} onChange={(e) => setTyped(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); look(typed); setTyped('') } }} />
@@ -220,7 +259,7 @@ function CardTerminal({ prefs, put }: { prefs: DevicePrefs; put: Put }) {
   )
 }
 
-/** The "Vidéo" help buttons of every screen (ui/Help.tsx): shown by default, hidden on a computer where nobody needs them. */
+/** The help buttons of every screen (ui/Help.tsx): shown by default, hidden on a computer where nobody needs them. */
 function HelpVideos({ prefs, put }: { prefs: DevicePrefs; put: Put }) {
   const { t } = useI18n()
   return (

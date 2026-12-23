@@ -40,6 +40,8 @@ export interface Membership {
   permissions: string[]
   settings: {
     allow_negative_stock: boolean; cashier_max_discount_pct: number; default_vat_rate: number; currency: string; default_lang: Lang
+    /** False for a shop outside VAT: nothing is sold with VAT and no paper shows any. */
+    vat_subject?: boolean; vat_mention?: string | null
     phone: string | null; ice: string | null; address: string | null; ticket_footer: string | null
     /** HH:MM on the shop's clock: the day's report is due after this hour. */
     closing_time: string

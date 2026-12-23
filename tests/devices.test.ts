@@ -140,7 +140,7 @@ describe('the choices kept on this computer', () => {
     expect([...store.data.keys()].every((k) => k.startsWith('hri.device.'))).toBe(true)
     expect(store.data.get('hri.device.printer')).toBe('usb')
     expect(store.data.get('hri.device.auto_print')).toBe('1')
-    expect(loadPrefs()).toEqual({ printer: 'usb', paper: 58, copies: 2, autoPrint: true, drawer: true, drawerPin: 1, baud: 19200, usbVendor: 0x04b8, usbProduct: 0x0e15, cardRefRequired: true, profile: null, encoding: 'cp850', cutMode: 'partial', sound: true, payPad: false, navRail: false, tillFrequent: false, tillPictures: true, countGrid: true, helpVideos: true })
+    expect(loadPrefs()).toEqual({ printer: 'usb', paper: 58, copies: 2, autoPrint: true, drawer: true, drawerPin: 1, baud: 19200, usbVendor: 0x04b8, usbProduct: 0x0e15, cardRefRequired: true, profile: null, encoding: 'cp850', cutMode: 'partial', sound: true, payPad: false, navRail: false, tillFrequent: false, tillPictures: true, countGrid: true, helpVideos: true, cameraScan: true, spoolName: null })
     savePrefs({ usbVendor: null, autoPrint: false })
     expect(store.data.has('hri.device.usb_vendor')).toBe(false)
     expect(loadPrefs()).toMatchObject({ usbVendor: null, autoPrint: false, paper: 58 })
@@ -169,7 +169,7 @@ describe('a device that is not there', () => {
 
   it('says so when the browser has neither WebUSB nor Web Serial', async () => {
     vi.stubGlobal('navigator', {})
-    expect(deviceSupport()).toEqual({ usb: false, serial: false })
+    expect(deviceSupport()).toEqual({ usb: false, serial: false, spool: false })
     expect(await fault(chooseUsbPrinter())).toBe('no_usb')
     expect(await fault(sendUsb(bytes, { vendorId: 1, productId: 2 }))).toBe('no_usb')
     expect(await fault(chooseSerialPrinter())).toBe('no_serial')

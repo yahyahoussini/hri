@@ -40,6 +40,7 @@ import { CountBlock, CountGrid, GapLine, countLines, countTotal, type Counts } f
 import { useShop } from './customers/Receipt'
 import { TillsStatus } from './Tills'
 import { LoyaltyCardDialog, PromoTag } from './till/Promo'
+import { CameraButton } from '../ui/CameraScan'
 import { HelpButton, TillHelpHint } from '../ui/Help'
 
 type Pack = CatalogProduct['packagings'][number]
@@ -668,6 +669,7 @@ function Selling() {
         <HelpButton id="till" />
         <Kicker>{`${reg.name} · ${t('till.open_since', { time: time(sess.opened_at) })}`}</Kicker>
         <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+          <CameraButton />
           <TillsStatus />
           <DeviceStatus />
           <button type="button" data-testid="till-sound" aria-pressed={prefs.sound} aria-label={t(prefs.sound ? 'ux.sound_on' : 'ux.sound_off')} title={t(prefs.sound ? 'ux.sound_on' : 'ux.sound_off')}

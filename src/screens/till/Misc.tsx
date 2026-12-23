@@ -46,14 +46,15 @@ export function MiscDialog({ code, onClose, onOk }: { code?: string | null; onCl
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [qty, setQty] = useState('1')
-  const vat = Number(s.m.settings.default_vat_rate ?? 20)
+  const subject = s.m.settings.vat_subject !== false
+  const vat = subject ? Number(s.m.settings.default_vat_rate ?? 20) : 0
   const p = Math.round(num(price) * 100) / 100
   const q = Math.round(num(qty) * 1000) / 1000
   const ok = p > 0 && p < 1e7 && q > 0 && q < 1e5
   const confirm = () => { if (ok) onOk({ name: miscLabel(name, divers), price: p, vat, code: code ?? null }, q) }
   useKeys({ Enter: confirm }, { inside: root })
   return (
-    <Modal title={t('till.misc_title')} sub={t('till.misc_sub', { vat })} onClose={onClose}
+    <Modal title={t('till.misc_title')} sub={subject ? t('till.misc_sub', { vat }) : t('till.misc_sub_novat')} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button arrow disabled={!ok} onClick={confirm}>{t('till.weight_add')}<Keycap k="↵" /></Button>

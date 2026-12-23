@@ -75,6 +75,7 @@ export function QuoteSheet({ q }: { q: any }) {
   const { t, money, qty, date, dir, lang } = useI18n()
   const seller = q.seller ?? {}
   const ids = IDS.filter(([k]) => seller[k])
+  const novat = q.vat_subject === false          // written by a shop outside VAT
   const name = (l: any) => (lang === 'ar' ? l.label_ar || l.label : l.label)
   return (
     <div dir={dir} data-sheet="quote" className="offer-sheet mx-auto w-full max-w-[794px] rounded-btn border border-line bg-white p-5 text-[13px] text-ink">
@@ -104,8 +105,8 @@ export function QuoteSheet({ q }: { q: any }) {
             <th className="py-1.5 pe-2 text-start">{t('invoice.designation')}</th>
             <th className="px-2 py-1.5 text-start">{t('offer.level_col')}</th>
             <th className="px-2 py-1.5 text-end">{t('stock.qty')}</th>
-            <th className="px-2 py-1.5 text-end">{t('offer.unit_price')}</th>
-            <th className="py-1.5 ps-2 text-end">{t('offer.line_amount')}</th>
+            <th className="px-2 py-1.5 text-end">{t(novat ? 'invoice.unit_plain' : 'offer.unit_price')}</th>
+            <th className="py-1.5 ps-2 text-end">{t(novat ? 'invoice.total_plain' : 'offer.line_amount')}</th>
           </tr>
         </thead>
         <tbody>
@@ -136,13 +137,13 @@ export function QuoteSheet({ q }: { q: any }) {
               ))}
             </tbody>
           </table>
-        ) : <div />}
+        ) : <div className="self-start text-[13px] font-bold text-ink">{novat && <span data-no-vat="">{seller.vat_mention || t('invoice.no_vat')}</span>}</div>}
         <dl className="space-y-1" data-totals>
           {Number(q.discount) > 0 && <Line k={t('ticket.subtotal')} v={money(q.subtotal)} />}
           {Number(q.discount) > 0 && <Line k={t('ticket.discount')} v={`‎− ${money(q.discount)}`} />}
           {q.has_vat && <Line k={t('invoice.total_ht')} v={money(q.total_ht)} />}
           {q.has_vat && <Line k={t('invoice.total_vat')} v={money(q.vat_total)} />}
-          <Line k={t('offer.total_ttc')} v={money(q.total)} big />
+          <Line k={t(novat ? 'invoice.total_plain' : 'offer.total_ttc')} v={money(q.total)} big />
         </dl>
       </div>
       {q.note && <div className="mt-3 whitespace-pre-line rounded-btn bg-panel px-3 py-2 text-[12.5px]" data-note>{q.note}</div>}

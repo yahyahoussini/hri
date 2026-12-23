@@ -290,7 +290,7 @@ function QuoteEditor({ id, onClose, onSaved }: { id: string | null; onClose: () 
   return (
     <Modal wide title={id ? t('offer.edit_title', { number: existing.data?.number ?? '' }) : t('offer.new')} onClose={onClose}
       footer={<>
-        <span className="me-auto text-[14px] font-extrabold text-ink" data-testid="quote-editor-total">{t('offer.total_ttc')} : <span className="num">{money(total)}</span></span>
+        <span className="me-auto text-[14px] font-extrabold text-ink" data-testid="quote-editor-total">{t(s.m.settings.vat_subject === false ? 'invoice.total_plain' : 'offer.total_ttc')} : <span className="num">{money(total)}</span></span>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button busy={busy} disabled={!ready || lines.length === 0} onClick={save}>{t('offer.save')}</Button>
       </>}>

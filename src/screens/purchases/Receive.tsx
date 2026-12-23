@@ -8,6 +8,7 @@ import { useI18n } from '../../lib/i18n'
 import { cleanCode, useScanner } from '../../lib/scanner'
 import { useSession } from '../../lib/session'
 import { Button, Field, Modal, Note, Seg, Spinner, useAction, useLoad } from '../../ui/kit'
+import { CameraButton } from '../../ui/CameraScan'
 import { HelpButton } from '../../ui/Help'
 import {
   CashLimitNote, DEFAULT_MARGIN, MARGIN_KEY, PRICE_LEVELS, PayMethodFields, addDays, cents, emptyCheque, isoDay, num, paperTotals,
@@ -277,7 +278,10 @@ export function ReceiveForm({ suppliers, draft, orderId, title, onClose, onDone 
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
               <input className="input ps-9" placeholder={t('purchases.find_product')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onSearchKey} />
             </div>
-            <p className="flex items-center gap-1.5 text-[12px] text-mute"><ScanLine className="h-3.5 w-3.5" />{t('purchases.scan_hint')}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-[12px] text-mute"><ScanLine className="h-3.5 w-3.5" />{t('purchases.scan_hint')}</p>
+              <CameraButton label />
+            </div>
             {matches.length > 0 && (
               <div className="flex flex-col divide-y divide-line overflow-hidden rounded-btn border border-line">
                 {matches.map((p) => (

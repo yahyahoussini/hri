@@ -187,7 +187,8 @@ begin
     'stop_list', hri_local.get('stop_list')->>'text',
     'org', (select jsonb_build_object('id', o.id, 'name', o.name, 'city', o.city, 'phone', o.phone, 'ice', o.ice, 'currency', o.currency,
               'timezone', o.timezone, 'default_lang', o.default_lang, 'allow_negative_stock', o.allow_negative_stock,
-              'cashier_max_discount_pct', o.cashier_max_discount_pct, 'default_vat_rate', o.default_vat_rate, 'address', o.address,
+              'cashier_max_discount_pct', o.cashier_max_discount_pct, 'default_vat_rate', o.default_vat_rate,
+              'vat_subject', o.vat_subject, 'vat_mention', o.vat_mention, 'address', o.address,
               'ticket_footer', o.ticket_footer, 'closing_time', o.closing_time, 'created_at', o.created_at, 'trial_ends_at', o.trial_ends_at)
             from hri.organizations o where o.id = p_org),
     'stores', coalesce((select jsonb_agg(to_jsonb(s)) from hri.stores s where s.org_id = p_org), '[]'::jsonb),
@@ -514,7 +515,8 @@ begin
          timezone = coalesce(o->>'timezone', 'Africa/Casablanca'), default_lang = coalesce(o->>'default_lang', 'fr'),
          allow_negative_stock = coalesce((o->>'allow_negative_stock')::boolean, true),
          cashier_max_discount_pct = coalesce((o->>'cashier_max_discount_pct')::numeric, 5),
-         default_vat_rate = coalesce((o->>'default_vat_rate')::numeric, 20), address = o->>'address', ticket_footer = o->>'ticket_footer',
+         default_vat_rate = coalesce((o->>'default_vat_rate')::numeric, 20),
+         vat_subject = coalesce((o->>'vat_subject')::boolean, true), vat_mention = o->>'vat_mention', address = o->>'address', ticket_footer = o->>'ticket_footer',
          closing_time = coalesce((o->>'closing_time')::time, '21:00')
    where id = v_org;
   -- With no licence code at the main till, its trial is this device's trial too.

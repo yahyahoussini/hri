@@ -2,7 +2,7 @@
 // keyboard: it types the digits of the code printed on the product, then presses Enter.
 // This hook tells that burst from a person typing, wherever the cursor is, so a screen
 // can react to a scan without the cashier clicking into a field first.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 export interface ScannerOptions {
   /** Switch the listening off (a dialog is open, another screen owns the scanner…). Default: on. */
@@ -180,6 +180,33 @@ export function scanProbe(opts: { minLength?: number; maxGap?: number; hardGap?:
   }
 }
 
+// ───────── Who takes a scan now ─────────
+// Every useScanner on the page is listed here, so that a code read another way (the camera, ui/CameraScan.tsx) goes
+// to the very screen a hand scanner would reach: those switched on, in the order they were opened.
+interface Listener { on: boolean; take: (code: string) => void }
+const listeners = new Set<Listener>()
+const watchers = new Set<() => void>()
+let snapshot = { mounted: false, enabled: false }
+function changed() {
+  const next = { mounted: listeners.size > 0, enabled: [...listeners].some((l) => l.on) }
+  if (next.mounted === snapshot.mounted && next.enabled === snapshot.enabled) return
+  snapshot = next
+  for (const w of [...watchers]) w()
+}
+/** Whether a screen that takes scans is open, and whether it takes them at this moment. */
+export const scanListeners = () => snapshot
+const watch = (w: () => void) => { watchers.add(w); return () => { watchers.delete(w) } }
+export const useScanListeners = () => useSyncExternalStore(watch, scanListeners, scanListeners)
+
+/** Hands a code to whoever takes scans now. False when nobody does, or when it is no code. */
+export function sendScan(raw: string): boolean {
+  const code = cleanCode(raw)
+  const now = [...listeners].filter((l) => l.on)
+  if (code.length < 4 || !now.length) return false
+  for (const l of now) l.take(code)
+  return true
+}
+
 /**
  * Calls onScan(code) when a scanner types a code and Enter (or Tab) anywhere on the page.
  * When the burst landed in a text field, the field's own Enter handling still runs first;
@@ -189,6 +216,12 @@ export function useScanner(onScan: (code: string) => void, options: ScannerOptio
   const { enabled = true, minLength, maxGap, hardGap } = options
   const handler = useRef(onScan)
   handler.current = onScan
+  useEffect(() => {
+    const me: Listener = { on: enabled, take: (code) => handler.current(code) }
+    listeners.add(me)
+    changed()
+    return () => { listeners.delete(me); queueMicrotask(changed) }
+  }, [enabled])
   useEffect(() => {
     if (!enabled) return
     const reader = scanReader({ minLength, maxGap, hardGap })

@@ -2,6 +2,8 @@
 // One file per part of the program, so each part keeps its own words.
 import { BASE, type Row } from './dict/base'
 import { BUY } from './dict/buy'
+import { CAM } from './dict/cam'
+import { DESK } from './dict/desk'
 import { CODES } from './dict/codes'
 import { CREDITX } from './dict/creditx'
 import { DEVX } from './dict/devx'
@@ -25,4 +27,4 @@ import { TILLFAST } from './dict/tillfast'
 import { UX } from './dict/ux'
 
 export type { Row }
-export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES, ...SHELL, ...BUY, ...MONEY, ...STEER, ...STOCKX, ...TILLX, ...LOCAL, ...CREDITX, ...DEVX, ...GUARDX, ...UX, ...LINK, ...PIC, ...TILLFAST, ...OFFERS, ...TILLS, ...LIVE, ...REORDER, ...PROMO, ...HELP }
+export const DICT: Record<string, Row> = { ...BASE, ...SCREENS, ...CODES, ...SHELL, ...BUY, ...MONEY, ...STEER, ...STOCKX, ...TILLX, ...LOCAL, ...CREDITX, ...DEVX, ...GUARDX, ...UX, ...LINK, ...PIC, ...CAM, ...DESK, ...TILLFAST, ...OFFERS, ...TILLS, ...LIVE, ...REORDER, ...PROMO, ...HELP }

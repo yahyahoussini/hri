@@ -7,7 +7,7 @@ import { rpc } from '../../lib/api'
 import { buildJob } from '../../lib/devices/escpos'
 import { useDevicePrefs, type DevicePrefs } from '../../lib/devices/prefs'
 import { drawRows, type PaperRow, type PaperWords } from '../../lib/devices/ticketPaper'
-import { DeviceError, deviceSupport, sendSerial, sendUsb } from '../../lib/devices/transport'
+import { DeviceError, deviceSupport, sendSerial, sendSpool, sendUsb } from '../../lib/devices/transport'
 import { systemPrint } from '../../lib/devices/print'
 import { waLink } from '../reports/text'
 import { linkButton } from '../reports/Send'
@@ -64,8 +64,10 @@ export async function printReceipt(r: any, shop: Shop, w: PaperWords, prefs: Dev
   const can = deviceSupport()
   if (prefs.printer === 'usb' && !can.usb) throw new DeviceError('no_usb')
   if (prefs.printer === 'serial' && !can.serial) throw new DeviceError('no_serial')
+  if (prefs.printer === 'spool' && !can.spool) throw new DeviceError('no_spool')
   const bytes = buildJob({ raster: drawRows(receiptRows(r, shop, w), prefs.paper, w.dir), copies: 1, cut: true })
   if (prefs.printer === 'usb') return sendUsb(bytes, { vendorId: prefs.usbVendor, productId: prefs.usbProduct })
+  if (prefs.printer === 'spool') return sendSpool(bytes, prefs.spoolName)
   return sendSerial(bytes, prefs.baud)
 }
 

@@ -51,7 +51,7 @@ export function TicketView({ sale, paper = 80, printable = true }: { sale: any; 
         {sale.points_used > 0 && <Row k={t('promo.ticket_points_row', { n: sale.points_used })} v={`‎− ${money(sale.points_value)}`} />}
         <Row k={t('ticket.total')} v={money(sale.total)} big />
         {sale.promo_saving > 0 && <Row k={t('promo.ticket_saving')} v={money(sale.promo_saving)} strong />}
-        <Row k={t('ticket.vat_included')} v={money(sale.vat_total)} muted />
+        {sale.vat_subject !== false && <Row k={t('ticket.vat_included')} v={money(sale.vat_total)} muted />}
         {sale.payments.map((p: any, i: number) => (
           <div key={i}>
             <Row k={t(`method.${p.method}`) + (p.cheque ? ` n° ${p.cheque.number}` : '')} v={money(p.amount)} />

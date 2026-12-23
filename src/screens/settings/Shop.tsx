@@ -35,7 +35,7 @@ function ShopForm({ identity, onSaved }: { identity: any; onSaved: () => void })
     name: s.m.org_name ?? '', city: s.m.city ?? '', address: st.address ?? '', phone: st.phone ?? '', ice: st.ice ?? '',
     legal_name: identity.legal_name ?? '', tax_id: identity.tax_id ?? '', rc: identity.rc ?? '', patente: identity.patente ?? '', cnss: identity.cnss ?? '',
     invoice_note: identity.invoice_note ?? '', ticket_footer: st.ticket_footer ?? '',
-    default_vat_rate: String(st.default_vat_rate ?? 20),
+    default_vat_rate: String(st.default_vat_rate ?? 20), vat_subject: st.vat_subject !== false, vat_mention: st.vat_mention ?? '',
     allow_negative_stock: !!st.allow_negative_stock, cashier_max_discount_pct: String(st.cashier_max_discount_pct ?? 0),
   })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
@@ -49,7 +49,7 @@ function ShopForm({ identity, onSaved }: { identity: any; onSaved: () => void })
   const save = () => run(async () => {
     await rpc('update_org_settings', { p_org: s.org, p_settings: {
       name: f.name.trim(), city: f.city, address: f.address, phone: f.phone, ice: f.ice, ticket_footer: f.ticket_footer,
-      default_vat_rate: Number(f.default_vat_rate),
+      default_vat_rate: Number(f.default_vat_rate), vat_subject: f.vat_subject, vat_mention: f.vat_mention,
       allow_negative_stock: f.allow_negative_stock, cashier_max_discount_pct: pct,
     } })
     await rpc('set_shop_identity', { p_org: s.org, p_identity: {
@@ -91,12 +91,25 @@ function ShopForm({ identity, onSaved }: { identity: any; onSaved: () => void })
 
       <Card className="p-4 sm:p-5">
         <h2 className="mb-3 text-[16px] font-extrabold text-ink">{t('shop.rules')}</h2>
+        <div className="mb-4 flex items-start gap-3" data-vat-switch="">
+          <Toggle on={f.vat_subject} label={t('shop.vat_subject')} onChange={(v) => setF({ ...f, vat_subject: v })} />
+          <div>
+            <div className="text-[14px] font-bold text-ink">{t('shop.vat_subject')}</div>
+            <div className="text-[12.5px] text-body">{t('shop.vat_subject_hint')}</div>
+          </div>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={t('shop.vat')} hint={t('shop.vat_hint')}>
-            <select className="input" value={f.default_vat_rate} onChange={set('default_vat_rate')}>
-              {VATS.map((v) => <option key={v} value={String(v)}>{v} %</option>)}
-            </select>
-          </Field>
+          {f.vat_subject ? (
+            <Field label={t('shop.vat')} hint={t('shop.vat_hint')}>
+              <select className="input" value={f.default_vat_rate} onChange={set('default_vat_rate')}>
+                {VATS.map((v) => <option key={v} value={String(v)}>{v} %</option>)}
+              </select>
+            </Field>
+          ) : (
+            <Field label={t('shop.vat_mention')} hint={t('shop.vat_mention_hint', { text: t('invoice.no_vat') })}>
+              <input className="input" maxLength={160} placeholder={t('invoice.no_vat')} value={f.vat_mention} onChange={set('vat_mention')} />
+            </Field>
+          )}
           <Field label={t('shop.max_discount')} hint={t('shop.max_discount_hint')}><input className="input num" dir="ltr" inputMode="decimal" value={f.cashier_max_discount_pct} onChange={set('cashier_max_discount_pct')} /></Field>
         </div>
         <div className="mt-4 flex items-start gap-3">
