@@ -189,7 +189,7 @@ The back office is for the seller alone, on one computer. Its data is in that co
 - **PINs against someone holding the data** (section 2). Slower to find than before, still found.
 - **A return approved by a manager** is tied to its ticket, not to the refund amount (section 3).
 - **Licences against a determined copier** (section 5).
-- **No code signing and no desktop installer.** The program is a web page installed from the browser. Nothing proves to the shop which build it runs, beyond HTTPS and your hosting.
+- **No code signing.** The program is a web page installed from the browser, or the Windows version ([desktop.md](desktop.md)), which carries no signature. Nothing proves to the shop which build it runs, beyond HTTPS and your hosting.
 - **The back office's computer** (section 9). Losing that browser's data without an export and a sealed key copy loses all clients and the ability to make codes for existing shops. The IP rule at the web server keeps strangers from the page; it does nothing for someone at that computer.
 - **Known faults.** No test in `tests/` is marked as a known fault (`it.fails`) today.
 

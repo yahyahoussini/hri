@@ -1,0 +1,60 @@
+# The Windows version on a real Windows: builds the shop program and its installer, installs it with no window, opens
+# it, creates a shop, closes it, opens it again, uninstalls it and checks that the shop's data stayed.
+# Runs on a change to the desktop program, or by hand (Actions › Windows installer › Run workflow). It publishes
+# nothing. The setup file it makes waits 14 days on the run's page.
+#
+# To build with your own licence key: Settings › Secrets and variables › Actions › Variables, HRI_LICENCE_KEYS = your
+# PUBLIC key (your back office › Sécurité). Never put the private key or its passphrase there.
+name: Windows installer
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      HRI_LICENCE_KEYS: ${{ vars.HRI_LICENCE_KEYS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: '**/package-lock.json' }
+      - run: npm ci
+      - run: npm run build
+      - run: npm ci
+        working-directory: desktop
+      - name: NSIS
+        shell: pwsh
+        run: if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis -y --no-progress }
+      - run: node build.mjs
+        working-directory: desktop
+      - name: Install, try, uninstall
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:LOCALAPPDATA\Programs\HRI"
+          $setup = (Get-ChildItem out\HRI-Setup-*.exe).FullName
+          '{"mode":"local","licencePublicKeys":[],"trialDays":9,"seller":{"name":"Essai"}}' | Set-Content out\hri-config.json -Encoding utf8NoBOM
+          $p = Start-Process $setup '/S' -Wait -PassThru; if ($p.ExitCode) { throw "setup: $($p.ExitCode)" }
+          foreach ($f in 'HRI.exe', 'hri-config.json', 'Uninstall HRI.exe') { if (-not (Test-Path "$dir\$f")) { throw "missing: $f" } }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\HRI.lnk")) { throw 'no Start menu entry' }
+          New-Item pictures -ItemType Directory | Out-Null
+          node try.mjs "$dir\HRI.exe" pictures; if ($LASTEXITCODE) { throw 'the program failed its trial' }
+          node try-print.mjs; if ($LASTEXITCODE) { throw 'printing through Windows failed' }
+          # A second run over the first, as a new version: still there, and the seller's settings kept.
+          Remove-Item out\hri-config.json
+          $p = Start-Process $setup '/S' -Wait -PassThru; if ($p.ExitCode) { throw "update: $($p.ExitCode)" }
+          if (-not (Select-String -Path "$dir\hri-config.json" -Pattern 'Essai' -Quiet)) { throw 'the update lost the settings file' }
+          New-Item "$env:APPDATA\HRI" -ItemType Directory -Force | Out-Null; 'kept' | Set-Content "$env:APPDATA\HRI\witness.txt"
+          # The uninstaller goes on for a moment after it returns (it copies itself elsewhere to delete its own file).
+          Start-Process "$dir\Uninstall HRI.exe" '/S' -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path "$dir\HRI.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir\HRI.exe") { throw 'the program is still there' }
+          if (-not (Test-Path "$env:APPDATA\HRI\witness.txt")) { throw 'uninstalling erased the data' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: HRI-Setup, path: "desktop/out/HRI-Setup-*.exe\ndesktop/pictures/*.png", retention-days: 14 }
