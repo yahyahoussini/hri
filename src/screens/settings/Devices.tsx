@@ -167,6 +167,7 @@ function DrawerCard({ prefs, put }: { prefs: DevicePrefs; put: Put }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const direct = printsDirectly(prefs)
+  const viaWindows = deviceSupport().spool
   const test = async () => {
     setBusy(true)
     try {
@@ -178,7 +179,7 @@ function DrawerCard({ prefs, put }: { prefs: DevicePrefs; put: Put }) {
   }
   return (
     <Section icon={<Inbox className="h-4 w-4" />} title={t('devices.drawer')} sub={t('devices.drawer_sub')}>
-      {!direct && <Note tone="warn">{t('devices.drawer_needs_direct')}</Note>}
+      {!direct && <Note tone="warn">{t(viaWindows ? 'desk.drawer_needs' : 'devices.drawer_needs_direct')}</Note>}
       <Row label={t('devices.drawer_here')} hint={t('devices.drawer_here_hint')}>
         <Toggle on={prefs.drawer} disabled={!direct} label={t('devices.drawer_here')} onChange={(v) => put({ drawer: v })} />
       </Row>

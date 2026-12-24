@@ -213,7 +213,7 @@ function PrinterStep({ prefs, put, preset, done }: { prefs: DevicePrefs; put: Pu
             <li>{t('devx.hint_nothing')}</li>
             <li>{t('devx.hint_accents')}</li>
             <li>{t('devx.hint_width')}</li>
-            <li>{t('devx.hint_windows')}</li>
+            <li>{t(support.spool ? 'desk.hint_queue' : 'devx.hint_windows')}</li>
           </ul>
         </div>
       )}
@@ -230,6 +230,7 @@ function DrawerStep({ prefs, put, mark }: { prefs: DevicePrefs; put: Put; mark: 
   const [asked, setAsked] = useState(false)
   const [misses, setMisses] = useState(0)
   const direct = prefs.printer !== 'system'
+  const viaWindows = deviceSupport().spool
   const kick = async (pin: 0 | 1) => {
     setBusy(true); setProblem(null); setAsked(false)
     const next = { ...prefs, drawer: true, drawerPin: pin }
@@ -245,7 +246,7 @@ function DrawerStep({ prefs, put, mark }: { prefs: DevicePrefs; put: Put; mark: 
   return (
     <>
       <p className="text-[13.5px] text-body">{t('devx.drawer_how')}</p>
-      {!direct ? <Note tone="warn">{t('devices.drawer_needs_direct')}</Note> : (
+      {!direct ? <Note tone="warn">{t(viaWindows ? 'desk.drawer_needs' : 'devices.drawer_needs_direct')}</Note> : (
         <Big icon={<Inbox className="h-5 w-5" />} busy={busy} onClick={() => kick(prefs.drawerPin)}>{t('devices.open_drawer')}</Big>
       )}
       {problem && <Note tone="warn">{problem}</Note>}

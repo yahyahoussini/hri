@@ -224,7 +224,7 @@ export const TILLX: Record<string, Row> = {
   'device.err.no_endpoint': ['L’appareil choisi n’est pas une imprimante : choisissez-en un autre.', 'الجهاز المختار ليس طابعة: اختر جهازا آخر.', 'The device chosen is not a printer: choose another one.'],
   'device.err.failed': ['L’impression s’est arrêtée en route : vérifiez le papier et le câble, puis réessayez.', 'توقفت الطباعة: تحقق من الورق والكابل ثم أعد المحاولة.', 'Printing stopped half-way: check the paper and the cable, then try again.'],
   'device.err.no_canvas': ['Ce navigateur n’a pas pu dessiner le ticket. Utilisez la fenêtre d’impression.', 'لم يتمكن المتصفح من رسم التذكرة. استعمل نافذة الطباعة.', 'This browser could not draw the ticket. Use the print dialog.'],
-  'device.err.no_direct': ['Le tiroir ne s’ouvre qu’avec une imprimante en USB direct ou port série.', 'الدرج لا يُفتح إلا مع طابعة USB مباشر أو منفذ تسلسلي.', 'The drawer only opens with a printer on direct USB or serial port.'],
+  'device.err.no_direct': ['La fenêtre d’impression ne peut pas ouvrir le tiroir : choisissez une autre façon d’imprimer.', 'نافذة الطباعة لا تستطيع فتح الدرج: اختر طريقة أخرى للطباعة.', 'The print window cannot open the drawer: choose another way to print.'],
   'device.err.no_drawer': ['Aucun tiroir n’est déclaré sur cet ordinateur : activez-le dans Réglages › Appareils.', 'لا يوجد درج مصرح به في هذا الحاسوب: فعّله في الإعدادات › الأجهزة.', 'No drawer is declared on this computer: switch it on in Settings › Devices.'],
 
   // ── Refusals and journal lines from the database ──

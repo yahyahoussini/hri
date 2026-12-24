@@ -4,6 +4,7 @@
 // Appareils, and a ticket printed through a printer installed in Windows with no window to answer.
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { DesktopInfo } from '../src/lib/desktop'
+import { printerState, reconnect } from '../src/lib/devices/live'
 import { loadPrefs, loadSetup } from '../src/lib/devices/prefs'
 import { fakeCanvas, holds } from './devices_fakes'
 import { check, enterAs, fireEvent, mountApp, open, openTab, screen, tx, waitFor, watchPage, within } from './ui_helpers'
@@ -39,6 +40,9 @@ describe('inside the desktop program', () => {
 
   it('finds the printers of Windows and prints the test ticket straight to the one picked', async () => {
     const wizard = screen.getByTestId('devices-wizard')
+    // Before a printer is picked, the drawer's card points at the list of Windows, not at a cable.
+    expect(document.body.textContent).toContain(tx('desk.drawer_needs'))
+    expect(document.body.textContent).not.toContain(tx('devices.drawer_needs_direct'))
     await within(wizard).findByText(tx('desk.spool_none'))
     printers = [{ name: 'Microsoft Print to PDF', label: 'Microsoft Print to PDF' }, { name: 'POS-80', label: 'POS-80 Caisse' }]
     fireEvent.click(within(wizard).getByRole('button', { name: tx('desk.spool_again') }))
@@ -49,12 +53,21 @@ describe('inside the desktop program', () => {
     await within(wizard).findByText(tx('devx.test_came_out'))
     expect(sent.at(-1)![0]).toBe('POS-80')
     expect(holds(sent.at(-1)![1], [0x1d, 0x56, 0x42])).toBe(true)      // the cut
-    fireEvent.click(within(wizard).getByRole('button', { name: tx('devx.yes_good') }))
+    // Nothing came out: Windows says nothing of a printer switched off, so the advice does.
+    fireEvent.click(within(wizard).getByRole('button', { name: tx('devx.no') }))
+    await within(wizard).findByText(tx('desk.hint_queue'))
+    fireEvent.click(within(wizard).getByRole('button', { name: tx('devx.print_test') }))
+    fireEvent.click(await within(wizard).findByRole('button', { name: tx('devx.yes_good') }))
     await waitFor(() => expect(loadSetup().printer).toBe('done'))
     // The drawer opens through the same printer.
     fireEvent.click(await within(wizard).findByRole('button', { name: tx('devices.open_drawer') }))
     await within(wizard).findByText(tx('devx.drawer_opened_q'))
     expect(holds(sent.at(-1)![1], [0x1b, 0x70, 0])).toBe(true)
+    // The till never calls it "ready": it cannot know.
+    expect(printerState()).toBe('spool')
+    expect(await reconnect()).toBe('spool')
+    printers = []
+    expect(await reconnect()).toBe('off')
     check('devices › a printer of Windows')
   })
 })

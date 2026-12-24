@@ -25,7 +25,7 @@ async function send(bytes: Uint8Array, prefs: DevicePrefs, wait = PRINT_WAIT): P
   const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new DeviceError('failed', 'no answer')), wait) })
   try {
     await Promise.race([go, late])
-    setPrinterState('ready')
+    setPrinterState(prefs.printer === 'spool' ? 'spool' : 'ready')
   } catch (e) {
     if (e instanceof DeviceError && ['not_found', 'failed', 'busy'].includes(e.fault)) setPrinterState('off')
     throw e

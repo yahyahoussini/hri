@@ -10,7 +10,7 @@ import { cx, useToast } from '../../ui/kit'
 import { usePrinterState } from './live'
 import { PrintTroubleDialog } from './trouble'
 
-const DOT = { checking: 'bg-line', ready: 'bg-ok', off: 'bg-warn', windows: 'bg-mute' } as const
+const DOT = { checking: 'bg-line', ready: 'bg-ok', spool: 'bg-mute', off: 'bg-warn', windows: 'bg-mute' } as const
 
 export function DeviceStatus() {
   const { t } = useI18n()
