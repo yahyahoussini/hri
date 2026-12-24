@@ -17,6 +17,7 @@ import { LabelsTab } from './stock/Labels'
 import { PriceListTab } from './offers/PriceList'
 import { PromosTab } from './stock/Promos'
 import { ToolsTab } from './stock/Tools'
+import { CameraButton } from '../ui/CameraScan'
 import { HelpButton } from '../ui/Help'
 import type { HelpId } from '../lib/help/topics'
 
@@ -79,7 +80,7 @@ export default function Stock() {
   return (
     // min-w-0: nothing wide inside pushes the page sideways; wide tables scroll in their own box.
     <div className="min-w-0 max-w-full">
-      <PageHead kicker={t('stock.kicker')} title={t('nav.stock')} sub={stockOn ? t('stock.sub') : t('stock.sub_products')} help={<HelpButton id={HELP_OF[tab]} />}
+      <PageHead kicker={t('stock.kicker')} title={t('nav.stock')} sub={stockOn ? t('stock.sub') : t('stock.sub_products')} help={<><HelpButton id={HELP_OF[tab]} /><CameraButton /></>}
         actions={tabs.length > 1 ? <div className="max-w-full overflow-x-auto"><Seg value={tab} onChange={setTab} options={tabs} /></div> : undefined} />
       {tab === 'levels' && <Levels reloadKey={reloadKey} onNew={() => setForm({ product: {} })} />}
       {tab === 'products' && <ProductsTab reloadKey={reloadKey} />}

@@ -101,6 +101,7 @@ export const DEVX: Record<string, Row> = {
   // ── The printer's state in the till's header ──
   'devx.status_checking': ['Imprimante…', 'الطابعة…', 'Printer…'],
   'devx.status_ready': ['Imprimante prête', 'الطابعة جاهزة', 'Printer ready'],
+  'devx.status_spool': ['Imprimante choisie', 'الطابعة المختارة', 'Printer chosen'],
   'devx.status_off': ['Imprimante non connectée', 'الطابعة غير موصولة', 'Printer not connected'],
   'devx.status_windows': ['Impression par Windows', 'الطبع عبر ويندوز', 'Printing through Windows'],
   'devx.status_open': ['Régler les appareils', 'ضبط الأجهزة', 'Set up the devices'],

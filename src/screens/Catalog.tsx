@@ -12,6 +12,7 @@ import { Badge, Button, Card, Empty, Field, Modal, Note, Refused, Spinner, Toggl
 import { PictureField, Thumb } from '../ui/ProductPicture'
 import { useUsualSupplier } from './purchases/UsualSupplier'
 import { Barcode } from './stock/Barcode'
+import { CameraButton } from '../ui/CameraScan'
 import { HelpButton } from '../ui/Help'
 
 export const num = (v: string) => { const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return String(v).trim() === '' || Number.isNaN(n) ? null : n }
@@ -291,6 +292,7 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addCode(codeInput) } }} />
               </div>
             </Field>
+            <CameraButton label />
             <Button type="button" variant="soft" size="sm" icon={<Sparkles className="h-4 w-4" />} onClick={makeCode}>{t('catalog.make_code')}</Button>
           </div>
           {codes.length > 0 && (
@@ -340,11 +342,14 @@ export function ProductForm({ product, startCode, chain: chainStart = false, onC
                 {UNITS.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}
               </select>
             </Field>
-            <Field label={t('catalog.vat')}>
-              <select className="input num" value={String(Number(f.vat))} onChange={(e) => set('vat', e.target.value)}>
-                {[...new Set([...VAT_RATES, Number(f.vat) || 0])].sort((a, b) => a - b).map((r) => <option key={r} value={String(r)}>{r} %</option>)}
-              </select>
-            </Field>
+            {/* A shop outside VAT is not asked for a rate; the product keeps the one it has. */}
+            {s.m.settings.vat_subject !== false && (
+              <Field label={t('catalog.vat')}>
+                <select className="input num" value={String(Number(f.vat))} onChange={(e) => set('vat', e.target.value)}>
+                  {[...new Set([...VAT_RATES, Number(f.vat) || 0])].sort((a, b) => a - b).map((r) => <option key={r} value={String(r)}>{r} %</option>)}
+                </select>
+              </Field>
+            )}
           </div>
         </div>
         <label className="flex items-center gap-2 text-[13.5px] font-bold text-body"><Toggle on={f.weight} onChange={(v) => set('weight', v)} label={t('catalog.by_weight')} />{t('catalog.by_weight')}</label>

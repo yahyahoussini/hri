@@ -49,7 +49,7 @@ export function ticketRows(sale: any, w: PaperWords): PaperRow[] {
   if (sale.points_used > 0) pair(w.t('promo.ticket_points_row', { n: sale.points_used }), `− ${w.money(sale.points_value)}`)
   pair(w.t('ticket.total'), w.money(sale.total), 'l', true)
   if (sale.promo_saving > 0) pair(w.t('promo.ticket_saving'), w.money(sale.promo_saving), 'm', true)
-  pair(w.t('ticket.vat_included'), w.money(sale.vat_total), 's')
+  if (sale.vat_subject !== false) pair(w.t('ticket.vat_included'), w.money(sale.vat_total), 's')
   for (const p of sale.payments ?? []) {
     pair(w.t(`method.${p.method}`) + (p.cheque ? ` n° ${p.cheque.number}` : ''), w.money(p.amount))
     if (p.reference) text(`${w.t('pay.reference')}${colon}${p.reference}`, 's', false, 'start')

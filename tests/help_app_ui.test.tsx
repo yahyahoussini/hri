@@ -35,27 +35,27 @@ async function openPanel(id: string) {
   const b = document.querySelector<HTMLButtonElement>(`[data-help="${id}"]`)
   expect(b, `the button ${id}`).not.toBeNull()
   fireEvent.click(b!)
-  await waitFor(() => expect(panel()?.querySelector('[data-help-soon]')).toBeTruthy())
+  await waitFor(() => expect(panel()?.querySelector('[data-help-steps]')).toBeTruthy())
   return panel()!
 }
 
 describe('the help videos in the demo shop', () => {
   beforeAll(async () => { mountApp(); await enterAs('caissier') }, 180_000)
 
-  it('greets the cashier at the till once, beside the Vidéo button', async () => {
+  it('greets the cashier at the till once, beside the help button', async () => {
     await open('till')
     const hint = document.querySelector('[data-help-hint]')
-    expect(hint?.textContent).toContain(tx('help.hint'))
+    expect(hint?.textContent).toContain(tx('help.hint_guide'))
     expect(document.querySelector('[data-testid=till-head] [data-help="till"]')).not.toBeNull()
-    expect(document.querySelector('[data-help="till"]')!.textContent).toBe(tx('help.video'))
+    expect(document.querySelector('[data-help="till"]')!.textContent).toBe(tx('help.guide'))
     check('till with the hint')
     fireEvent.click(screen.getByRole('button', { name: tx('help.hint_close') }))
     expect(document.querySelector('[data-help-hint]')).toBeNull()
   })
 
-  it('opens the till’s panel: the steps, and the video coming soon', async () => {
+  it('opens the till’s panel: the written steps, no video promised', async () => {
     const p = await openPanel('till')
-    expect(p.textContent).toContain(tx('help.soon'))
+    expect(p.textContent).not.toMatch(/vidéo/i)
     expect(p.querySelectorAll('[data-help-steps] li')).toHaveLength(5)
     expect(p.querySelector('video, iframe')).toBeNull()
     fireEvent.click(within(p).getAllByRole('button', { name: tx('help.close') })[1])

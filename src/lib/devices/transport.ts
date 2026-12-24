@@ -4,9 +4,12 @@
 // held by another program — so nothing here throws a raw error: every failure is a
 // DeviceError with a code the screens turn into one clear sentence.
 
+import { desktop } from '../desktop'
+
 export type DeviceFault =
   | 'no_usb'        // this browser has no WebUSB
   | 'no_serial'     // this browser has no Web Serial
+  | 'no_spool'      // printing through a printer of Windows needs the desktop program
   | 'not_chosen'    // no printer was chosen on this computer yet (or the choice was cancelled)
   | 'not_found'     // the chosen printer is not plugged in or not switched on
   | 'busy'          // another program (the system's printer driver, another tab) holds the device
@@ -60,8 +63,8 @@ export function onPlug(fn: () => void): () => void {
 }
 
 /** What this browser can do, to show the right choices and the right explanation. */
-export function deviceSupport(): { usb: boolean; serial: boolean } {
-  return { usb: !!usbOf(), serial: !!serialOf() }
+export function deviceSupport(): { usb: boolean; serial: boolean; spool: boolean } {
+  return { usb: !!usbOf(), serial: !!serialOf(), spool: !!desktop() }
 }
 
 const nameOf = (e: unknown) => (e as { name?: string } | null)?.name ?? ''
@@ -160,4 +163,21 @@ export async function sendSerial(bytes: Uint8Array, baud: number): Promise<void>
   } finally {
     try { if (opened) await port.close() } catch { /* already gone */ }
   }
+}
+
+// ───────── A printer installed in Windows (the desktop program only) ─────────
+/** The printers Windows knows, or an empty list outside the desktop program. */
+export async function windowsPrinters(): Promise<Array<{ name: string; label: string }>> {
+  try { return await desktop()?.printers() ?? [] } catch { return [] }
+}
+
+const SPOOL_FAULTS: readonly DeviceFault[] = ['not_found', 'busy', 'failed']
+/** Hands the ticket to Windows as it is, for that printer: it cuts, prints and opens the drawer by itself. */
+export async function sendSpool(bytes: Uint8Array, name: string | null): Promise<void> {
+  const d = desktop()
+  if (!d) throw new DeviceError('no_spool')
+  if (!name) throw new DeviceError('not_chosen')
+  let wrong: string | null
+  try { wrong = await d.printRaw(name, bytes) } catch (e) { throw new DeviceError('failed', String((e as Error | null)?.message ?? e)) }
+  if (wrong) throw new DeviceError(SPOOL_FAULTS.find((f) => f === wrong) ?? 'failed', wrong)
 }

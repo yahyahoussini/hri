@@ -248,8 +248,10 @@ export function ClockScreen({ shop }: { shop: LocalShop }) {
 type WelcomeChoice = 'create' | 'restore' | 'demo'
 
 /** First start on this computer: create the shop, bring back a backup, or look at the demonstration first. */
-export function Welcome({ trialDays, onCreate, onRestore, onDemo, invite, inviteBroken, onJoin }: {
+export function Welcome({ trialDays, onCreate, onRestore, onDemo, invite, inviteBroken, onJoin, onLink }: {
   trialDays: number
+  /** In the desktop program, the seller's link is pasted (a click on it opens the browser). False when it is not one. */
+  onLink?: (text: string) => boolean
   /** Offered when the settings name the seller's server: this computer becomes an annex till or a phone of a shop. */
   onJoin?: () => void
   onCreate: (shop: NewShop) => Promise<void>
@@ -263,6 +265,8 @@ export function Welcome({ trialDays, onCreate, onRestore, onDemo, invite, invite
   const { t } = useI18n()
   const { busy, run } = useAction()
   const [step, setStep] = useState<'choose' | 'create'>(invite ? 'create' : 'choose')
+  const [link, setLink] = useState('')
+  const [linkBad, setLinkBad] = useState(false)
   const choices: Array<{ id: WelcomeChoice; icon: typeof Store; title: string; sub: string }> = [
     { id: 'create', icon: Store, title: t('local.welcome_create'), sub: t('local.welcome_create_sub', { n: trialDays }) },
     { id: 'restore', icon: ArchiveRestore, title: t('local.welcome_restore'), sub: t('local.welcome_restore_sub') },
@@ -308,6 +312,17 @@ export function Welcome({ trialDays, onCreate, onRestore, onDemo, invite, invite
           </Card>
         )}
       </section>
+      {onLink && (
+        <Card className="mx-auto mt-6 w-full max-w-2xl p-5" data-testid="welcome-link">
+          <form onSubmit={(e) => { e.preventDefault(); if (onLink(link)) { setLinkBad(false); setStep('create') } else setLinkBad(true) }}>
+            <Field label={t('desk.paste')} hint={t('desk.paste_sub')}>
+              <input className="input" dir="ltr" value={link} onChange={(e) => { setLink(e.target.value); setLinkBad(false) }} />
+            </Field>
+            {linkBad && <div className="mt-2"><Note tone="warn">{t('desk.paste_bad')}</Note></div>}
+            <Button type="submit" className="mt-3" variant="secondary" disabled={!link.trim() || busy}>{t('desk.paste_go')}</Button>
+          </form>
+        </Card>
+      )}
     </div>
   )
 }

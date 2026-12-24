@@ -1,10 +1,9 @@
 # Help videos: how the seller adds them
 
 Each screen of the shop program, and each important dialog (paying, closing the day, the versement,
-the product form…), has a small **▶ Vidéo** button beside its title. It opens a panel with the video
-of that screen, in **Darija** when there is one, and under it 3 to 6 short steps written out. With no
-video yet, the panel shows the steps alone and "La vidéo arrive bientôt". Nothing breaks when a
-video is missing.
+the product form…), has a small button beside its title: **▶ Vidéo** once that screen has a video, **Aide** until then. It
+opens a panel with the video, in **Darija** when there is one, and under it 3 to 6 short steps written
+out. With no video, the panel is a written guide: the steps alone, and nothing about a missing video.
 
 The recordings are yours. You put them on the shop's site, next to the program, in the folder
 `videos/` (in this repository: `public/videos/`), and list them in `videos/videos.json`.
@@ -162,11 +161,11 @@ play.
 
 Réglages › Appareils › **Vidéos d’aide** › "Afficher les boutons vidéo" (on by default). The choice
 belongs to that computer only, like the printer. The first time a cashier opens the till on a
-computer, one small line says "Touchez ▶ Vidéo pour voir comment faire". It stays on the till screens
+computer, one small line points at the button ("Touchez ▶ Vidéo…", or "Aide" with no video yet). It stays on the till screens
 until the cashier taps "Compris" or opens a video, and does not come back after the program is
 started again.
 
 ## 7. The demo
 
-The public demo shows the buttons and the panels with their steps and "La vidéo arrive bientôt". No
+The public demo shows the **Aide** buttons and the panels with their steps. No
 video file is shipped in this repository: `public/videos/` holds only the empty `videos.json`.

@@ -6,10 +6,13 @@ import { useEffect, useState } from 'react'
 import type { Encoding } from './codepage'
 import type { CutMode } from './escpos'
 
-export type PrinterKind = 'system' | 'usb' | 'serial'
+export type PrinterKind = 'system' | 'usb' | 'serial' | 'spool'
 
 export interface DevicePrefs {
-  /** How tickets reach paper: the system's print dialog, or straight to an ESC/POS printer over USB or a serial port. */
+  /**
+   * How tickets reach paper: the system's print dialog, or straight to an ESC/POS printer over USB or a serial port,
+   * or ('spool', in the desktop program only) through a printer installed in Windows, with its usual driver.
+   */
   printer: PrinterKind
   /** Width of the roll, in mm. */
   paper: 80 | 58
@@ -26,6 +29,8 @@ export interface DevicePrefs {
   /** The USB printer chosen last time, to find it again without asking. */
   usbVendor: number | null
   usbProduct: number | null
+  /** The name, in Windows, of the printer that takes the tickets ('spool'). */
+  spoolName: string | null
   /** A card payment cannot be saved without the authorisation number printed on the terminal's slip. */
   cardRefRequired: boolean
   /** The printer's usual settings chosen from the list (profiles.ts), or null. */
@@ -46,23 +51,26 @@ export interface DevicePrefs {
   tillPictures: boolean
   /** Closing the till counts the drawer note by note (a grid of notes and coins), or as one typed total. */
   countGrid: boolean
-  /** The "Vidéo" help buttons on the screens (lib/help): hidden on a computer where nobody needs them. */
+  /** The "Aide" / "Vidéo" help buttons on the screens (lib/help): hidden on a computer where nobody needs them. */
   helpVideos: boolean
+  /** The camera button on the screens that take a scan (shown only where there is a camera). */
+  cameraScan: boolean
 }
 
 export const DEFAULT_PREFS: DevicePrefs = {
   printer: 'system', paper: 80, copies: 1, autoPrint: false, drawer: false, drawerPin: 0, baud: 9600,
-  usbVendor: null, usbProduct: null, cardRefRequired: false, profile: null, encoding: 'cp850', cutMode: 'partial',
-  sound: true, payPad: false, navRail: false, tillFrequent: false, tillPictures: true, countGrid: true, helpVideos: true,
+  usbVendor: null, usbProduct: null, spoolName: null, cardRefRequired: false, profile: null, encoding: 'cp850', cutMode: 'partial',
+  sound: true, payPad: false, navRail: false, tillFrequent: false, tillPictures: true, countGrid: true, helpVideos: true, cameraScan: true,
 }
 
 const KEYS: Record<keyof DevicePrefs, string> = {
   printer: 'hri.device.printer', paper: 'hri.device.paper', copies: 'hri.device.copies', autoPrint: 'hri.device.auto_print',
   drawer: 'hri.device.drawer', drawerPin: 'hri.device.drawer_pin', baud: 'hri.device.baud',
-  usbVendor: 'hri.device.usb_vendor', usbProduct: 'hri.device.usb_product', cardRefRequired: 'hri.device.card_ref',
+  usbVendor: 'hri.device.usb_vendor', usbProduct: 'hri.device.usb_product', spoolName: 'hri.device.spool', cardRefRequired: 'hri.device.card_ref',
   profile: 'hri.device.profile', encoding: 'hri.device.encoding', cutMode: 'hri.device.cut',
   sound: 'hri.device.sound', payPad: 'hri.device.pay_pad', navRail: 'hri.device.nav_rail', tillFrequent: 'hri.device.till_frequent',
   tillPictures: 'hri.device.till_pictures', countGrid: 'hri.device.count_grid', helpVideos: 'hri.device.help_videos',
+  cameraScan: 'hri.device.camera_scan',
 }
 const CHANGED = 'hri-device-prefs'
 
@@ -87,7 +95,7 @@ export function loadPrefs(): DevicePrefs {
   const flag = (k: keyof DevicePrefs, fallback: boolean) => { const v = raw(k); return v === '1' ? true : v === '0' ? false : fallback }
   const printer = raw('printer')
   return {
-    printer: printer === 'usb' || printer === 'serial' ? printer : 'system',
+    printer: printer === 'usb' || printer === 'serial' || printer === 'spool' ? printer : 'system',
     paper: int('paper', (n) => n === 58 || n === 80, 80) as 80 | 58,
     copies: int('copies', (n) => n >= 1 && n <= 3, 1) as number,
     autoPrint: flag('autoPrint', DEFAULT_PREFS.autoPrint),
@@ -96,6 +104,7 @@ export function loadPrefs(): DevicePrefs {
     baud: int('baud', (n) => [9600, 19200, 38400, 57600, 115200].includes(n), 9600) as number,
     usbVendor: int('usbVendor', (n) => n >= 0 && n <= 0xffff, null),
     usbProduct: int('usbProduct', (n) => n >= 0 && n <= 0xffff, null),
+    spoolName: raw('spoolName') || null,
     cardRefRequired: flag('cardRefRequired', DEFAULT_PREFS.cardRefRequired),
     profile: /^[a-z0-9_]{1,24}$/.test(raw('profile') ?? '') ? raw('profile') : null,
     encoding: (['cp850', 'cp858', 'cp1252'] as const).find((e) => e === raw('encoding')) ?? 'cp850',
@@ -107,6 +116,7 @@ export function loadPrefs(): DevicePrefs {
     tillPictures: flag('tillPictures', DEFAULT_PREFS.tillPictures),
     countGrid: flag('countGrid', DEFAULT_PREFS.countGrid),
     helpVideos: flag('helpVideos', DEFAULT_PREFS.helpVideos),
+    cameraScan: flag('cameraScan', DEFAULT_PREFS.cameraScan),
   }
 }
 

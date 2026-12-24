@@ -93,6 +93,12 @@ export function takeFromAddress(): FromAddress {
   return m[1] === 'invite' ? { invite: value, code: null } : { invite: null, code: value }
 }
 
+/** Finds the invitation in what was pasted (the seller's link, or their whole message): its part after "#invite=", or null. */
+export function pickInvite(text: string): string | null {
+  const m = /#invite=([A-Za-z0-9_-]+)/.exec(text)
+  return m && readInvite(m[1]) ? m[1] : null
+}
+
 let atStart: FromAddress | null = null
 /**
  * takeFromAddress for the program's start. React may run a state's first value twice in a row (strict mode):

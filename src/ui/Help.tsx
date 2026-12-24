@@ -1,11 +1,12 @@
-// The help videos on the screens: a small "▶ Vidéo" button in each screen's header and in the
-// important dialogs, and the panel it opens: the video of that screen in Darija when there is one
-// (then the person's language, then French), a big play button, and under it the few steps of the
-// screen written out. With no video yet, the steps alone and "La vidéo arrive bientôt".
+// The help on the screens: a small button in each screen's header and in the important dialogs, and the
+// panel it opens. Where the seller put a video for that screen the button says "▶ Vidéo" and the panel shows
+// it, in Darija when there is one (then the person's language, then French), with the few steps of the
+// screen written out under it. Where there is no video the button says "Aide" and the panel is the steps
+// alone: no promise of a video that is not there.
 // The owner hides the buttons on a computer in Réglages › Appareils (device preference helpVideos).
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Clock3, ExternalLink, Play, PlayCircle, X } from 'lucide-react'
+import { BookOpen, CircleHelp, ExternalLink, Play, PlayCircle, X } from 'lucide-react'
 import { useDevicePrefs } from '../lib/devices/prefs'
 import { helpKeys, type HelpId } from '../lib/help/topics'
 import { clock, helpOpened, hintSeen, hintShowing, markHintSeen, onHelpOpened, setHintShowing, useManifest, videosFor, youtubeEmbed, youtubeWatch, type Video, type VideoLang } from '../lib/help/videos'
@@ -14,12 +15,16 @@ import { useRuntime } from '../lib/local/runtime'
 import { useSession } from '../lib/session'
 import { Note, Spinner, cx } from './kit'
 
-/** The "▶ Vidéo" button of a screen or a dialog. Nothing at all when the buttons are switched off on this computer. */
+/** Whether a screen has a video at all (false while the list of videos is being read, and without internet). */
+const useHasVideo = (id: HelpId) => { const m = useManifest(); const { lang } = useI18n(); return !!m && videosFor(m, id, lang).length > 0 }
+
+/** The help button of a screen or a dialog: "▶ Vidéo", or "Aide" where there are only the written steps. Nothing at all when the buttons are switched off on this computer. */
 export function HelpButton({ id, className }: { id: HelpId; className?: string }) {
   const { t } = useI18n()
   const [prefs] = useDevicePrefs()
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
+  const hasVideo = useHasVideo(id)
   if (!prefs.helpVideos) return null
   const label = t('help.open', { title: t(helpKeys(id).title) })
   return (
@@ -27,14 +32,14 @@ export function HelpButton({ id, className }: { id: HelpId; className?: string }
       <button ref={button} type="button" data-help={id} aria-label={label} title={label}
         onClick={() => { helpOpened(); setOpen(true) }}
         className={cx('no-print inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-brand-lav bg-brand-tint px-3 py-1.5 text-[13px] font-bold leading-none text-brand transition hover:bg-brand-lav/60', className)}>
-        <PlayCircle className="h-4 w-4" aria-hidden />{t('help.video')}
+        {hasVideo ? <PlayCircle className="h-4 w-4" aria-hidden /> : <CircleHelp className="h-4 w-4" aria-hidden />}{t(hasVideo ? 'help.video' : 'help.guide')}
       </button>
       {open && <HelpPanel id={id} onClose={() => { setOpen(false); button.current?.focus() }} />}
     </>
   )
 }
 
-/** The panel: the video (or "coming soon"), its title and length, and the steps of the screen. */
+/** The panel: the video when there is one, its title and length, and the steps of the screen. */
 export function HelpPanel({ id, onClose }: { id: HelpId; onClose: () => void }) {
   const { t, lang, dir } = useI18n()
   const rt = useRuntime()
@@ -65,7 +70,7 @@ export function HelpPanel({ id, onClose }: { id: HelpId; onClose: () => void }) 
       <div role="dialog" aria-modal aria-labelledby={`help-title-${id}`} data-help-panel={id}
         className="flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-[18px] bg-white shadow-pop sm:max-w-2xl sm:rounded-card">
         <div className="flex items-start gap-3 border-b border-line px-5 py-4">
-          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-brand"><PlayCircle className="h-5 w-5" /></span>
+          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint text-brand">{video ? <PlayCircle className="h-5 w-5" /> : <BookOpen className="h-5 w-5" />}</span>
           <div className="min-w-0 flex-1">
             <h2 id={`help-title-${id}`} className="text-[19px] font-extrabold leading-tight tracking-tight text-ink">{title}</h2>
             {video && (
@@ -92,15 +97,7 @@ export function HelpPanel({ id, onClose }: { id: HelpId; onClose: () => void }) 
                 </div>
               )}
             </>
-          ) : (
-            <div data-help-soon="" className="flex items-center gap-3 rounded-card border border-dashed border-brand-lav bg-brand-tint/60 px-4 py-4">
-              <Clock3 className="h-6 w-6 shrink-0 text-brand" aria-hidden />
-              <div>
-                <div className="text-[16px] font-extrabold text-brand">{t('help.soon')}</div>
-                <div className="text-[13.5px] text-body">{t('help.soon_sub')}</div>
-              </div>
-            </div>
-          )}
+          ) : null}
           <div>
             <h3 className="mb-2 text-[12px] font-extrabold uppercase tracking-wider text-mute">{t('help.steps')}</h3>
             <ol className="space-y-2" data-help-steps="">
@@ -178,7 +175,7 @@ function Player({ video, embed, online }: { video: Video; embed: boolean; online
 }
 
 /**
- * The first time a cashier opens the till on this computer: one small line pointing at the video button.
+ * The first time a cashier opens the till on this computer: one small line pointing at the help button.
  * Shown once per computer: it stays while the program runs (closed till, then selling) until it is
  * dismissed or a video is opened, and does not come back after the program is started again.
  */
@@ -186,14 +183,15 @@ export function TillHelpHint() {
   const { t } = useI18n()
   const s = useSession()
   const [prefs] = useDevicePrefs()
+  const hasVideo = useHasVideo('till')
   const [show, setShow] = useState(() => prefs.helpVideos && s.m.role === 'caissier' && (hintShowing() || !hintSeen()))
   useEffect(() => { if (show) { markHintSeen(); setHintShowing(true) } }, [show])
   useEffect(() => onHelpOpened(() => setShow(false)), [])
   if (!show || !prefs.helpVideos) return null
   return (
     <div data-help-hint="" role="status" className="no-print mb-3 flex items-center gap-3 rounded-btn border border-brand-lav bg-brand-tint px-3 py-2 text-[14px] font-bold text-brand">
-      <PlayCircle className="h-5 w-5 shrink-0" aria-hidden />
-      <span className="min-w-0 flex-1">{t('help.hint')}</span>
+      {hasVideo ? <PlayCircle className="h-5 w-5 shrink-0" aria-hidden /> : <CircleHelp className="h-5 w-5 shrink-0" aria-hidden />}
+      <span className="min-w-0 flex-1">{t(hasVideo ? 'help.hint' : 'help.hint_guide')}</span>
       <button type="button" onClick={() => { setHintShowing(false); setShow(false) }} className="shrink-0 rounded-btn px-2.5 py-1 text-[13px] hover:bg-brand-lav/60">{t('help.hint_close')}</button>
     </div>
   )

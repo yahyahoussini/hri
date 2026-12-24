@@ -2,7 +2,7 @@
 // the sealed box that keeps the key cannot be opened without its passphrase.
 import { describe, expect, it } from 'vitest'
 import {
-  addPeriod, daysLeft, fromB64u, generateKeyPair, newDeviceCode, normalizeCode, normalizeDevice, publicKeyOf,
+  addPeriod, daysLeft, fromB64u, lastDay, generateKeyPair, newDeviceCode, normalizeCode, normalizeDevice, publicKeyOf,
   readLicence, signLicence, toB64u, wrongDevice, type Licence,
 } from '../src/lib/licence'
 import { DEMO_PRIVATE_JWK, DEMO_PUBLIC_KEY } from '../src/lib/licenceDemoKey'
@@ -97,6 +97,13 @@ describe('licence codes', () => {
     expect(addPeriod('2026-12-12', 'yearly')).toBe('2027-12-12')
     expect(addPeriod('2028-02-29', 'yearly')).toBe('2029-02-28')
     expect(addPeriod('2026-12-12', 'monthly', 3)).toBe('2027-03-12')
+  })
+
+  it('show the last day paid, not the midnight after it', () => {
+    const shown = new Date(lastDay(new Date(2027, 0, 24, 0, 0, 0).toISOString())!)
+    expect([shown.getFullYear(), shown.getMonth(), shown.getDate()]).toEqual([2027, 0, 23])
+    expect(lastDay('2027-01-23')).toBe('2027-01-23')      // a code just read says the day itself
+    expect(lastDay(null)).toBeNull()
   })
 })
 

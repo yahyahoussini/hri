@@ -1,0 +1,8 @@
+{
+  "name": "HRI",
+  "productName": "HRI",
+  "version": "0.1.0",
+  "description": "HRI: caisse, stock et crédit",
+  "author": "HRI",
+  "main": "main.cjs"
+}

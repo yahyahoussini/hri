@@ -5,7 +5,7 @@ import { BarChart3, Download, Ellipsis, HandCoins, LayoutDashboard, LogOut, Pack
 import { rpc } from '../lib/api'
 import { useDevicePrefs } from '../lib/devices/prefs'
 import { useI18n } from '../lib/i18n'
-import { daysLeft } from '../lib/licence'
+import { daysLeft, lastDay } from '../lib/licence'
 import { recall } from '../lib/local/vault'
 import { runtime, setRuntime, SINCE_KEY, useRuntime } from '../lib/local/runtime'
 import { useSession } from '../lib/session'
@@ -232,7 +232,7 @@ export function FrameBars() {
     if (n !== null && n <= WARN_DAYS) bars.push({ key: 'lic', tone: 'warn', text: t('local.bar_trial', { n: Math.max(0, n) }), tab: 'licence' })
   } else if (L.state === 'ok') {
     const n = L.kind === 'monthly' || L.kind === 'yearly' ? daysLeft(L.until) : null
-    if (n !== null && n <= WARN_DAYS) bars.push({ key: 'lic', tone: 'warn', text: t('local.bar_paid', { n: Math.max(0, n), date: date(L.until) }), tab: 'licence' })
+    if (n !== null && n <= WARN_DAYS) bars.push({ key: 'lic', tone: 'warn', text: t('local.bar_paid', { n: Math.max(0, n), date: date(lastDay(L.until)) }), tab: 'licence' })
   } else if (L.state === 'grace') {
     bars.push({ key: 'lic', tone: 'warn', text: t('local.bar_grace', { n: Math.max(0, (daysLeft(L.until) ?? 0) + L.grace_days) }), tab: 'licence' })
   } else if (until) {

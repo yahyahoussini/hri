@@ -403,7 +403,7 @@ export function ClientFile({ id }: { id: string }) {
           <Card className="p-4">
             <SectionTitle right={s.can('clients.write') && <Button size="sm" variant="soft" icon={<Pencil className="h-3.5 w-3.5" />} onClick={() => setBox('details')}>{t('bo.common.edit')}</Button>}>{t('bo.client.details')}</SectionTitle>
             {DETAILS.filter((k) => k !== 'shop_name').map((k) => <Line key={k} label={t(`bo.client.${k}`)}>{c[k] || '—'}</Line>)}
-            {c.notes && <p className="mt-2 whitespace-pre-wrap rounded-btn bg-panel p-3 text-[13.5px] text-body">{c.notes}</p>}
+            {c.notes && <p className="mt-2 whitespace-pre-wrap break-words rounded-btn bg-panel p-3 text-[13.5px] text-body">{c.notes}</p>}
           </Card>
           <div className="space-y-4">
             <Card className="p-4">

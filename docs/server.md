@@ -36,7 +36,7 @@ npm ci
 npm run build:server        # gives dist-server/ : server.mjs and the back office's pages
 ```
 
-Copy `dist-server/` to the machine, then:
+Copy the whole `dist-server/` folder to the machine, its `node_modules` included (the database engine): nothing else is installed there. Then:
 
 ```
 TZ=Africa/Casablanca \

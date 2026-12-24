@@ -7,10 +7,13 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { loadPrefs, savePrefs } from './prefs'
 import type { PaperRow } from './ticketPaper'
-import { allowedDevices, onPlug, type DeviceFault } from './transport'
+import { allowedDevices, onPlug, windowsPrinters, type DeviceFault } from './transport'
 
-/** ready: a printer driven directly is there; windows: tickets go through the print window; off: chosen but not there. */
-export type PrinterState = 'checking' | 'ready' | 'off' | 'windows'
+/**
+ * ready: a printer driven directly is there; windows: tickets go through the print window; off: chosen but not there;
+ * spool: Windows knows the printer chosen. Not "ready": Windows also takes a ticket for a printer that is switched off.
+ */
+export type PrinterState = 'checking' | 'ready' | 'spool' | 'off' | 'windows'
 
 let state: PrinterState = 'checking'
 const subs = new Set<() => void>()
@@ -24,6 +27,10 @@ export function setPrinterState(next: PrinterState): void { if (next !== state) 
 export async function reconnect(): Promise<PrinterState> {
   const p = loadPrefs()
   if (p.printer === 'system') { setPrinterState('windows'); return state }
+  if (p.printer === 'spool') {
+    setPrinterState((await windowsPrinters()).some((x) => x.name === p.spoolName) ? 'spool' : 'off')
+    return state
+  }
   const allowed = await allowedDevices()
   if (p.printer === 'usb') {
     const list = allowed.usb ?? []

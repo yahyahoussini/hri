@@ -14,6 +14,7 @@ import { scanProbe, validEan, type ProbeResult } from '../../../lib/scanner'
 import { useSession } from '../../../lib/session'
 import { Badge, Button, Note, cx, useToast } from '../../../ui/kit'
 import { deviceSentence, usePaperWords } from '../../till/deviceText'
+import { WindowsPrinters } from './WindowsPrinters'
 
 const STEPS: SetupStep[] = ['printer', 'drawer', 'scanner', 'card']
 const PRESET_APPLIED = 'hri.devices.preset_applied'
@@ -130,7 +131,7 @@ function PrinterStep({ prefs, put, preset, done }: { prefs: DevicePrefs; put: Pu
   const [name, setName] = useState<string | null>(null)
   const [asked, setAsked] = useState(false)
   const [failed, setFailed] = useState(false)
-  const way = prefs.printer === 'system' ? 'system' : (prefs.printer === 'usb' && prefs.usbVendor !== null) || prefs.printer === 'serial' ? 'direct' : null
+  const way = prefs.printer === 'system' ? 'system' : (prefs.printer === 'usb' && prefs.usbVendor !== null) || prefs.printer === 'serial' || (prefs.printer === 'spool' && !!prefs.spoolName) ? 'direct' : null
 
   const connect = async (kind: 'usb' | 'serial') => {
     setBusy('connect'); setProblem(null); setAsked(false); setFailed(false)
@@ -177,13 +178,18 @@ function PrinterStep({ prefs, put, preset, done }: { prefs: DevicePrefs; put: Pu
         </select>
         <span className="mt-1 block text-[12.5px] text-body">{t('devx.usual_hint')}</span>
       </label>
+      {support.spool && (
+        <WindowsPrinters chosen={prefs.printer === 'spool' ? prefs.spoolName : null}
+          onPick={(n) => { put({ printer: 'spool', spoolName: n }); setName(null); setProblem(null); setMissed(false); setAsked(false); setFailed(false) }} />
+      )}
+      {support.spool && <p className="text-[13px] font-bold text-ink">{t('desk.other_ways')}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {direct && (
-          <Big icon={<Usb className="h-5 w-5" />} variant={preset === 'browser' ? 'secondary' : 'primary'} busy={busy === 'connect'}
+          <Big icon={<Usb className="h-5 w-5" />} variant={preset === 'browser' || support.spool ? 'secondary' : 'primary'} busy={busy === 'connect'}
             onClick={() => connect(support.usb ? 'usb' : 'serial')}>{t('devx.connect')}</Big>
         )}
-        <Big icon={<Monitor className="h-5 w-5" />} variant={direct && preset !== 'browser' ? 'secondary' : 'primary'}
-          onClick={() => { put({ printer: 'system' }); setName(null); setProblem(null); setMissed(false); setAsked(false) }}>{t('devx.use_windows')}</Big>
+        <Big icon={<Monitor className="h-5 w-5" />} variant={support.spool || (direct && preset !== 'browser') ? 'secondary' : 'primary'}
+          onClick={() => { put({ printer: 'system' }); setName(null); setProblem(null); setMissed(false); setAsked(false) }}>{t(support.spool ? 'devices.via_system' : 'devx.use_windows')}</Big>
       </div>
       {!direct && <Note tone="warn">{t('devx.no_direct_browser')}</Note>}
       {missed && (
@@ -194,7 +200,7 @@ function PrinterStep({ prefs, put, preset, done }: { prefs: DevicePrefs; put: Pu
       )}
       {way && (
         <p className="text-[13.5px] font-bold text-ink" data-testid="printer-way">
-          {way === 'system' ? t('devx.way_windows') : t('devx.way_direct', { name: name ?? (prefs.printer === 'serial' ? t('devices.serial_port') : t('devices.usb_printer')) })}
+          {way === 'system' ? t('devx.way_windows') : t('devx.way_direct', { name: name ?? (prefs.printer === 'spool' ? prefs.spoolName ?? '' : prefs.printer === 'serial' ? t('devices.serial_port') : t('devices.usb_printer')) })}
         </p>
       )}
       {way && <Big icon={<Printer className="h-5 w-5" />} variant="primary" busy={busy === 'test'} onClick={test}>{t('devx.print_test')}</Big>}
@@ -207,7 +213,7 @@ function PrinterStep({ prefs, put, preset, done }: { prefs: DevicePrefs; put: Pu
             <li>{t('devx.hint_nothing')}</li>
             <li>{t('devx.hint_accents')}</li>
             <li>{t('devx.hint_width')}</li>
-            <li>{t('devx.hint_windows')}</li>
+            <li>{t(support.spool ? 'desk.hint_queue' : 'devx.hint_windows')}</li>
           </ul>
         </div>
       )}
@@ -224,6 +230,7 @@ function DrawerStep({ prefs, put, mark }: { prefs: DevicePrefs; put: Put; mark: 
   const [asked, setAsked] = useState(false)
   const [misses, setMisses] = useState(0)
   const direct = prefs.printer !== 'system'
+  const viaWindows = deviceSupport().spool
   const kick = async (pin: 0 | 1) => {
     setBusy(true); setProblem(null); setAsked(false)
     const next = { ...prefs, drawer: true, drawerPin: pin }
@@ -239,7 +246,7 @@ function DrawerStep({ prefs, put, mark }: { prefs: DevicePrefs; put: Put; mark: 
   return (
     <>
       <p className="text-[13.5px] text-body">{t('devx.drawer_how')}</p>
-      {!direct ? <Note tone="warn">{t('devices.drawer_needs_direct')}</Note> : (
+      {!direct ? <Note tone="warn">{t(viaWindows ? 'desk.drawer_needs' : 'devices.drawer_needs_direct')}</Note> : (
         <Big icon={<Inbox className="h-5 w-5" />} busy={busy} onClick={() => kick(prefs.drawerPin)}>{t('devices.open_drawer')}</Big>
       )}
       {problem && <Note tone="warn">{problem}</Note>}

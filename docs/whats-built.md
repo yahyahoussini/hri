@@ -1,12 +1,12 @@
 # What is built
 
-State on 13 December 2026 (`main`, after the pictures on products), read from the code and the tests. Four parts: how the tests run; each screen and what it does now; what is built and tested in code only; what is not built.
+State on 23 December 2026 (after the Windows version, the camera scan and the TVA switch), read from the code and the tests. Four parts: how the tests run; each screen and what it does now; what is built and tested in code only; what is not built.
 
 For the question "does this fit a real hri?", read [fit-check.md](fit-check.md).
 
 ## How the tests run
 
-`npx vitest run` runs every test file in `tests/`: **1,164 tests in 131 files, all passing.** `npx tsc --noEmit` is clean. `npm run build` and `npm run build:backoffice` both succeed.
+`npx vitest run` runs every test file in `tests/`: **1,209 tests in 139 files, all passing.** `npx tsc --noEmit` is clean. `npm run build` and `npm run build:backoffice` both succeed.
 
 Database tests run the real migration files on an embedded Postgres (PGlite) in memory. Screen tests open the screens in jsdom: no real browser, no stylesheet, no printer, no device. Device tests use stand-ins for WebUSB, Web Serial and the print window. So the tests check behaviour and rules, not looks or hardware.
 
@@ -33,7 +33,10 @@ No test is marked as a known fault (`it.fails`).
 | Personnel | Staff, pay, advances, bonuses, deductions, absences, what is left to pay. | `staff`, `staff_ui` |
 | Rapports | Day, week, month, year and any period, compared with the period before; by hour and by day; the sales by price level (détail, demi-gros, gros) with each level's share, and its margin for those who may see the profit, shown once something was sold above the détail level; the report as text and spreadsheet; kept reports with the journal's end code; send by WhatsApp or e-mail when a person presses. | `reports`, `reports_text`, `reports_ui`, `levels_report_db`, `levels_report_ui` |
 | Promotions et fidélité | Stock › Promotions: percent off, a promo price or "X achetés = Y payés", by dates, hours and weekdays, on products, a family or the whole shop, for the levels chosen; one rule prices each line at sale time and the cheapest legal price wins, never two reductions together; below cost only by the owner. Réglages › Fidélité: points on détail lines paid at the counter, used at payment, taken back on returns and cancellations, a card from a phone number at the till. The report shows what each promotion and the points gave. Annex tills apply the same rule. | `promo_db`, `promo_tills`, `promo_ui` |
-| Vidéos d'aide | A ▶ Vidéo button beside the title of each main screen and important dialog: the seller's short video for that screen, Darija first, and 3 to 6 written steps in French, Arabic or English; "La vidéo arrive bientôt" until a video is added in `videos/videos.json` (docs/videos.md). A video played once also plays offline. A switch hides the buttons on one computer. | `help`, `help_ui`, `help_app_ui` |
+| TVA | Réglages › Magasin: a switch for a shop outside VAT. Off: tickets, quotes and invoices record and show no VAT, prices stay the same, the invoice carries the shop's own sentence ("TVA non applicable" until one is typed; its legal wording is for the shop's accountant), and products no longer ask for a rate. The products keep their rates for the day it is switched on again; papers made before stay as they were. Purchases are untouched. Annex tills follow. | `tva_db`, `tva_ui` |
+| Scan par caméra | A camera button on the till, stock, product form, receiving and the phone page, where the device has a camera: a small window beside the ticket reads EAN, UPC, Code 128 and ITF-14 codes and hands them to the screen as a scanner would. An article held up counts once; two codes in sight count for nothing. The browser's own reader, else one shipped with the program, so it works with no internet. Goes off after 3 minutes unused. | `camera`, `camera_ui` |
+| HRI sur Windows | A setup file that installs HRI with no browser and no internet; printing straight to a printer of Windows; start with the computer; full screen ([desktop.md](desktop.md)). | `desktop`, `desktop_ui`, `desktop/try.mjs` |
+| Vidéos d'aide | A button beside the title of each main screen and important dialog: "Aide" opens 3 to 6 written steps in French, Arabic or English, and becomes "▶ Vidéo", with the seller's short video above the steps (Darija first), once one is added in `videos/videos.json` (docs/videos.md). A video played once also plays offline. A switch hides the buttons on one computer. | `help`, `help_ui`, `help_app_ui` |
 | Équipe | People, rights per role (the owner switches them), and the journal with "Journal intact" or the first line touched. | `access`, `harden_journal`, `harden_journal_ui` |
 | Réglages | Magasin (identity for invoices, VAT default), Appareils ("Brancher mes appareils": printer, drawer, scanner, card terminal, with usual settings for common printers), Rapports, Licence (computer code, "Envoyer mon code au vendeur", activation link `#code=…` with "Activer cette licence ?"), Sauvegarde (sealed backup, folder copies, restore, safety copies). | `devices_wizard_ui`, `devices_status_ui`, `local_ui`, `licence_ui_demo` |
 
@@ -55,6 +58,8 @@ Across the whole program: every text in French, Arabic and English with count fo
 
 ## 3. Built, but proven in code only
 
+- **The camera as a scanner.** The shipped reader reads bars drawn by the label code, small, turned and with grain. In a real browser with a filmed code in place of the webcam, it filled a new product's code, then put the product on the ticket. No phone, tablet or webcam has been tried, nor a creased or shiny pack.
+- **HRI installed on a shop's Windows computer.** The packed program is opened and used on test machines only, and Windows' print service with a pretend printer: no shop computer, no antivirus, no real ticket printer.
 - **Receipt printers.** ESC/POS over WebUSB or Web Serial, 80 and 58 mm, or the system's print dialog. No real printer has printed a ticket from this code. The usual settings for Epson, Xprinter and Star models are factory values, not checked on hardware.
 - **Cash drawers.** Opened by a pulse through the printer. Never tried.
 - **Barcode scanners and scale labels.** Read as fast keyboard input. Never tried with a real scanner or a real scale's label.
@@ -66,9 +71,9 @@ Across the whole program: every text in French, Arabic and English with count fo
 - **Printed layouts.** Tickets, receipts, statements, invoices, the collecting list and the Z report have not been checked on paper, nor Arabic on a thermal printer.
 - **Power cuts on a real disk.** Measured with a stand-in for the browser's storage: about 20 to 50 ms more per sale. Each sale rewrites about 17 MB in the engine's storage. Real disk time on an old computer is not measured.
 - **The browser's storage over months.** Size, speed, and whether a browser clears it, are not known. The program asks the browser to keep its storage.
-- **Creating a shop and restoring a backup in a real browser.** Tested in code and jsdom only.
+- **Restoring a backup in a real browser.** Tested in code and jsdom only. Creating a shop, from the welcome screen and from the seller's invitation, was done in a real browser (Chromium) on 23 December 2026: products, a till opened, sales.
 - **The offline start after a cold boot.** The service worker's file list is tested; a start with no internet after the computer was switched off has not been tried.
-- **The back office in a real browser.** Only screen tests. It stays private by the owner's decision.
+- **The back office in a real browser.** On 23 December 2026 it was run in Chromium: first start with its own key, clients, invitations, a code signed, and with the online server three shops asking to be linked, two accepted, their first code received and their day's totals shown. Payments, reminders and restoring its safety copy were not walked through there. It stays private by the owner's decision.
 - **Several tills, phones and Ma boutique.** Tested with two or three shop programs and the real online server in one process. Never tried on real computers and phones over the internet, nor with the server on a real domain.
 - **Price lists, quotes and orders on paper and by WhatsApp.** The A4 layouts and the WhatsApp texts are tested; real printing and sharing a PDF from a real phone are not.
 - **Help videos.** No video exists yet; playing and keeping a real video in a real browser has not been tried.
@@ -83,9 +88,7 @@ The live demonstration was opened in a real browser on 12 December and starts co
 
 - **The connection to NAPS, the payment company chosen.** The online server ([server.md](server.md)) has the whole payment path, the per-client switches and a stand-in that charges nothing. NAPS publishes no developer instructions; the connection is one file to write from the integration kit that comes with the seller's merchant account. Until then `HRI_PAY=naps` shows as chosen and payments are recorded by hand.
 - **Product pictures in the copy sent to the seller's server.** That copy is data only. The pictures travel in the backup file and in the folder copies made on the shop's computer.
-- **A desktop installer** (Windows), and code signing.
-- **A TVA switch** for shops not subject to TVA.
-- **Camera scanning** of barcodes.
+- **Code signing** of the Windows version. The installer is made ([desktop.md](desktop.md)); without the seller's own certificate Windows warns at install.
 - **Official payslips, social declarations and accounting exports.**
 - **A direct link to a card terminal.**
 - **Lots drawn by sales.** Expiry lots are marked "Écoulé" by hand.

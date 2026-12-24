@@ -25,7 +25,7 @@ What matters most:
 3. **The supplier side matches the paper.** Discounts, free goods ("144 + 12 gratuit"), credit notes, deposits on crates and bottles, expiry dates, and selling prices that follow a new cost.
 4. **The biggest gap is structural: one computer per shop.** There is no second till on another computer and no live view on the owner's phone. Reports and backups leave the shop only when a person presses a button. All of this needs a server.
 5. **Nothing has been tried on real equipment.** No real receipt printer, cash drawer, scanner or card terminal has ever been used with this program. Printing Arabic on the shop's own printer is the first thing to try.
-6. **One Moroccan rule is still open.** There is no switch for a shop that is not subject to TVA, and the rate list still offers 7 % and 14 %. The shop's accountant should say what each shop needs.
+6. **One Moroccan rule is still open.** A shop that is not subject to TVA now has its switch (added 23 December 2026, Réglages › Magasin), but the rate list still offers 7 % and 14 %. The shop's accountant should say what each shop needs.
 
 ---
 
@@ -178,7 +178,7 @@ What matters most:
 |---|---|---|
 | 84. ICE and IF on invoices | Seller's ICE, IF, RC, Patente and CNSS; the buyer's ICE; 15-digit check on ICE. | Matched |
 | 85. (new) Invoice total written out in words | Amount in words in French (tested). | Matched |
-| 86. TVA or no TVA | Rate per product and a default rate. No switch for a shop not subject to TVA: tickets show TVA. The rate list still offers 7 % and 14 %, which recent finance laws are phasing out. The shop's accountant should confirm both points. | Partly |
+| 86. TVA or no TVA | Rate per product and a default rate. Since 23 December 2026, a switch for a shop not subject to TVA: its tickets, quotes and invoices show none. The rate list still offers 7 % and 14 %, which recent finance laws are phasing out. The shop's accountant should confirm both points. | Partly |
 | 87. Bon de livraison for a customer | Printable from a ticket (the same goods without prices, with two signature boxes). No test covers it; never seen on paper. | Partly |
 
 Cash limits are under area 5 (point 52).
@@ -266,12 +266,12 @@ Not built, or needs a server or the owner's own accounts:
 - **No live phone view for the owner.**
 - **No unattended report sending.** A person presses the button.
 - **Backups do not arrive by themselves** at the seller.
-- **No desktop installer.** The program installs from the browser.
+- **The Windows version is not signed** (added 23 December 2026, [desktop.md](desktop.md)): Windows warns at install until the owner buys a certificate.
 - **Own signing key.** The owner makes his own key in the back office and builds the shop program with it.
 - **E-mail and WhatsApp accounts** for sending are the owner's to create.
 - **Real devices never tried** (see the list above).
 - **The back office never seen in a browser.**
-- **No TVA switch** for shops not subject to TVA; old rates still listed.
+- **Old TVA rates** (7 % and 14 %) still listed.
 - **No official payslips** or social declarations.
 
 Small known rough edges:

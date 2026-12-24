@@ -6,10 +6,9 @@ import type { Row } from './base'
 export const HELP: Record<string, Row> = {
   // ── The button, the panel, the hint ──
   'help.video': ['Vidéo', 'فيديو', 'Video'],
+  'help.guide': ['Aide', 'مساعدة', 'Help'],
   'help.open': ['Voir comment faire : {title}', 'شاهد كيف تفعل: {title}', 'See how to do it: {title}'],
   'help.play': ['Lancer la vidéo', 'تشغيل الفيديو', 'Play the video'],
-  'help.soon': ['La vidéo arrive bientôt', 'الفيديو قادم قريبا', 'The video is coming soon'],
-  'help.soon_sub': ['En attendant, voici les étapes.', 'في انتظار ذلك، هذه هي الخطوات.', 'Meanwhile, here are the steps.'],
   'help.steps': ['Les étapes', 'الخطوات', 'The steps'],
   'help.length': ['Durée : {time}', 'المدة: {time}', 'Length: {time}'],
   'help.loading': ['Recherche de la vidéo…', 'البحث عن الفيديو…', 'Looking for the video…'],
@@ -24,11 +23,12 @@ export const HELP: Record<string, Row> = {
   'help.lang.en': ['Anglais', 'الإنجليزية', 'English'],
   'help.close': ['Fermer', 'إغلاق', 'Close'],
   'help.hint': ['Touchez ▶ Vidéo pour voir comment faire.', 'المس ▶ فيديو لترى كيف تفعل.', 'Tap ▶ Video to see how to do it.'],
+  'help.hint_guide': ['Touchez « Aide » pour voir les étapes, écran par écran.', 'المس «مساعدة» لترى الخطوات في كل شاشة.', 'Tap “Help” to see the steps, screen by screen.'],
   'help.hint_close': ['Compris', 'فهمت', 'Got it'],
   // ── The switch in Réglages › Appareils ──
-  'help.pref_title': ['Vidéos d’aide', 'فيديوهات المساعدة', 'Help videos'],
-  'help.pref_sub': ['Un bouton « Vidéo » sur chaque écran montre comment faire, en darija quand elle existe.', 'زر «فيديو» في كل شاشة يبيّن كيف تفعل، بالدارجة عندما تكون متوفرة.', 'A "Video" button on each screen shows how to do it, in Darija when there is one.'],
-  'help.pref_show': ['Afficher les boutons vidéo', 'إظهار أزرار الفيديو', 'Show the video buttons'],
+  'help.pref_title': ['Aide sur les écrans', 'المساعدة في الشاشات', 'Help on the screens'],
+  'help.pref_sub': ['Un bouton « Aide » sur chaque écran montre les étapes, et une vidéo quand elle existe.', 'زر «مساعدة» في كل شاشة يبيّن الخطوات، مع فيديو عندما يكون متوفرا.', 'A “Help” button on each screen shows the steps, and a video when there is one.'],
+  'help.pref_show': ['Afficher les boutons d’aide', 'إظهار أزرار المساعدة', 'Show the help buttons'],
   'help.pref_show_hint': ['Sur cet ordinateur seulement. À cacher là où personne n’en a besoin.', 'على هذا الحاسوب فقط. أخفها حيث لا يحتاجها أحد.', 'On this computer only. Hide them where nobody needs them.'],
 
   // ── The topics: a title and a few steps each ──

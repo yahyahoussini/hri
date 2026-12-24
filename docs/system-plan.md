@@ -365,6 +365,7 @@ State on 12 December 2026. The full lists are in [whats-built.md](whats-built.md
 | Receipt printer, cash drawer, scanner, card slip reference | Built. Not yet tried on real devices |
 | Cloud mode on Supabase | Code exists. Never run against a real project |
 | Reports sent by themselves, backups arriving at the seller by themselves, several computers on one database, licence server | Not built. They need a server |
-| Windows installer, camera scanner, direct card-terminal link, payslips and accounting exports | Not built |
+| Windows installer, camera scanner | Built 23 December 2026, not tried on a shop's machine |
+| Direct card-terminal link, payslips and accounting exports | Not built |
 
 How to host the two programs is in [hosting.md](hosting.md); what protects what is in [security.md](security.md).

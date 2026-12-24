@@ -12,12 +12,14 @@ import { useI18n } from './lib/i18n'
 import { askToPersist, EngineError, holdTabLock } from './lib/local/engine'
 import { saveFile } from './lib/local/files'
 import { setRuntime, SINCE_KEY, useRuntime } from './lib/local/runtime'
-import { keepDevices, readInvite, takeAtStart, takeFromAddress, type FromAddress } from './lib/local/setup'
+import { desktop } from './lib/desktop'
+import { keepDevices, pickInvite, readInvite, takeAtStart, takeFromAddress, type FromAddress } from './lib/local/setup'
 import type { LocalShop, NewShop } from './lib/local/shop'
 import { remember } from './lib/local/vault'
 import { SessionContext, type Session } from './lib/session'
 import type { Ctx } from './lib/types'
 import { ApprovalProvider } from './ui/Approval'
+import { CameraPanel } from './ui/CameraScan'
 import { NAV, navOpen, Shell } from './ui/Shell'
 import { ANNEX_RIGHTS } from './lib/local/tills'
 import { JoinShop, PhoneHome, RemovedDevice, WaitingCopy } from './screens/Tills'
@@ -75,7 +77,7 @@ export default function App() {
   const [ctx, setCtx] = useState<Ctx | null>(null)
   const [signedIn, setSignedIn] = useState(false)
   // "#invite=…" and "#code=…" (from the seller) are taken out of the address before the screens read it.
-  const [address] = useState<FromAddress>(takeAtStart)
+  const [address, setAddress] = useState<FromAddress>(takeAtStart)
   const invite = useMemo(() => (address.invite ? readInvite(address.invite) : null), [address])
   const [inviteOpen, setInviteOpen] = useState(true)
   const [code, setCode] = useState<string | null>(address.code)
@@ -256,6 +258,7 @@ export default function App() {
         return (
           <>
             <Welcome trialDays={config.trialDays} onRestore={setRestoreFile} onDemo={() => openDemo(false)} invite={invite} inviteBroken={inviteBroken}
+              onLink={desktop() ? (text) => { const got = pickInvite(text); if (got) setAddress({ invite: got, code: null }); return !!got } : undefined}
               onJoin={config.server ? () => setJoining(true) : undefined}
               onCreate={async (input: NewShop) => {
                 await shop.createShop(input)
@@ -278,7 +281,7 @@ export default function App() {
 
   // A phone shows one page: prices, stock and counting.
   if (shop && !aside && shop.meshDevice?.role === 'phone') {
-    return <SessionContext.Provider value={session}><PhoneHome shop={shop} /></SessionContext.Provider>
+    return <SessionContext.Provider value={session}><PhoneHome shop={shop} /><CameraPanel /></SessionContext.Provider>
   }
   const allowed = NAV.filter((n) => navOpen(session, n))
   const current = allowed.find((n) => n.id === route) ?? (route && NAV.some((n) => n.id === route) ? null : allowed[0])
@@ -290,6 +293,7 @@ export default function App() {
         <Shell route={current?.id ?? route} go={go}>
           <ReportsWatcher quiet={current?.id === 'till'} />
           <DevicesWatcher />
+          <CameraPanel />
           {Screen ? <Screen key={session.ctx.user_id} /> : (
             <Empty icon={<Lock className="h-5 w-5" />} title={t('shell.no_access')} sub={t('shell.no_access_sub')} />
           )}

@@ -1,0 +1,17 @@
+{
+  "name": "hri-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Packs the built shop program as a Windows program with its installer.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "electron app"
+  },
+  "devDependencies": {
+    "@electron/fuses": "^2.1.3",
+    "@electron/packager": "^20.3.1",
+    "electron": "45.8.2",
+    "playwright-core": "^1.66.1"
+  }
+}

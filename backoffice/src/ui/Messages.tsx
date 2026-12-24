@@ -115,7 +115,7 @@ export function Templates() {
         </div>
         <div>
           <div className="mb-1 text-[12.5px] font-bold text-ink">{t('bo.tplset.preview')}</div>
-          <p className="whitespace-pre-wrap rounded-btn bg-panel p-3 text-[13.5px] text-ink" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+          <p className="whitespace-pre-wrap break-words rounded-btn bg-panel p-3 text-[13.5px] text-ink" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
             {fill(text, sample(lang, s.me.seller.name ?? s.me.name, s.me.seller.phone ?? ''))}
           </p>
         </div>

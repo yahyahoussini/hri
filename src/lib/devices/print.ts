@@ -8,7 +8,7 @@ import { printRowsWithWindow } from './windowPrint'
 import type { DevicePrefs } from './prefs'
 import { drawRows, testRows, ticketRows, type PaperRow, type PaperWords } from './ticketPaper'
 import { reportTrouble, setPrinterState } from './live'
-import { DeviceError, deviceSupport, sendSerial, sendUsb } from './transport'
+import { DeviceError, deviceSupport, sendSerial, sendSpool, sendUsb } from './transport'
 
 export { DeviceError }
 
@@ -19,12 +19,13 @@ const DRAWER_WAIT = 4_000
 async function send(bytes: Uint8Array, prefs: DevicePrefs, wait = PRINT_WAIT): Promise<void> {
   const go = prefs.printer === 'usb' ? sendUsb(bytes, { vendorId: prefs.usbVendor, productId: prefs.usbProduct })
     : prefs.printer === 'serial' ? sendSerial(bytes, prefs.baud)
+      : prefs.printer === 'spool' ? sendSpool(bytes, prefs.spoolName)
       : Promise.reject(new DeviceError('not_chosen'))
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new DeviceError('failed', 'no answer')), wait) })
   try {
     await Promise.race([go, late])
-    setPrinterState('ready')
+    setPrinterState(prefs.printer === 'spool' ? 'spool' : 'ready')
   } catch (e) {
     if (e instanceof DeviceError && ['not_found', 'failed', 'busy'].includes(e.fault)) setPrinterState('off')
     throw e
@@ -42,6 +43,7 @@ function reachable(prefs: DevicePrefs): void {
   const can = deviceSupport()
   if (prefs.printer === 'usb' && !can.usb) throw new DeviceError('no_usb')
   if (prefs.printer === 'serial' && !can.serial) throw new DeviceError('no_serial')
+  if (prefs.printer === 'spool' && !can.spool) throw new DeviceError('no_spool')
 }
 
 /**

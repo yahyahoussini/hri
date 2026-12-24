@@ -149,7 +149,7 @@ async function fetchManifest(): Promise<VideoManifest> {
   }
 }
 
-/** The shop site's manifest, read when a help panel first opens and kept a few minutes. */
+/** The shop site's manifest, read once by the help buttons and kept a few minutes. */
 export function loadManifest(now = Date.now()): Promise<VideoManifest> {
   if (!memo || now - memo.at > FRESH_MS) memo = { at: now, p: fetchManifest() }
   return memo.p

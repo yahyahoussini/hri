@@ -18,6 +18,8 @@ import { useSession } from '../lib/session'
 import { Badge, Button, Card, cx, Empty, Field, Modal, Note, Seg, Spinner, Toggle, useAction, useToast } from '../ui/kit'
 import { LiveView } from './Live'
 import { settingsTab } from './Settings'
+import { cleanCode, useScanner } from '../lib/scanner'
+import { CameraButton } from '../ui/CameraScan'
 import { HelpButton } from '../ui/Help'
 
 const MIN = 60_000
@@ -334,7 +336,9 @@ export function PhonePage({ canCount, lookup, sendCount }: { canCount: boolean; 
   const [found, setFound] = useState<Found | null>(null)
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [lines, setLines] = useState<CountLine[]>([])
-  const search = () => run(async () => { if (q.trim()) setFound(await lookup(q.trim())) })
+  const search = (what = q) => run(async () => { if (what.trim()) setFound(await lookup(what.trim())) })
+  // A code from the phone's camera, or from a scanner paired with the phone: searched at once.
+  useScanner((raw) => { const code = cleanCode(raw); setQ(code); void search(code) })
   const add = (p: Found['products'][number], w: Found['warehouses'][number]) => {
     const v = Number((typed[`${p.id}:${w.id}`] ?? '').replace(',', '.'))
     if (!Number.isFinite(v) || v < 0 || (typed[`${p.id}:${w.id}`] ?? '').trim() === '') return
@@ -346,6 +350,7 @@ export function PhonePage({ canCount, lookup, sendCount }: { canCount: boolean; 
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void search() }}>
         <input className="input flex-1" aria-label={t('tills.phone_search')} placeholder={t('tills.phone_search')} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
         <Button type="submit" busy={busy} icon={<Search className="h-4 w-4" />}>{t('tills.phone_find')}</Button>
+        <CameraButton className="px-3" />
       </form>
       {!canCount && <Note tone="brand">{t('tills.count_managers')}</Note>}
       {found && found.products.length === 0 && <Empty title={t('tills.phone_none')} />}

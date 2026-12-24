@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The help button and its panel, on their own: the steps alone with "coming soon" when a screen has no
+// The help button and its panel, on their own: the steps alone, under a plain "Aide", when a screen has no
 // video, the video in Darija first when it has, the other languages one tap away, a broken or offline file
 // that leaves the steps in place, YouTube opened in a new page (or played inside only when allowed), the
 // switch that hides the buttons on a computer, Escape closing the panel only, Arabic right to left, and the
@@ -56,16 +56,17 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('the help panel', () => {
-  it('shows the steps alone, and "the video is coming soon", when the screen has no video', async () => {
+  it('shows the written steps alone, with no promise of a video, when the screen has none', async () => {
     site({ videos: [{ id: 'till', lang: 'darija', file: 'till.darija.mp4' }] })
     show(<HelpButton id="till.pay" />)
     const button = screen.getByRole('button', { name: tr('fr', 'help.open', { title: tr('fr', 'help.till.pay.title') }) })
-    expect(button.textContent).toBe(tr('fr', 'help.video'))
+    expect(button.textContent).toBe(tr('fr', 'help.guide'))
     const p = await openHelp('till.pay')
+    expect(button.textContent).toBe(tr('fr', 'help.guide'))
     expect(p.getAttribute('role')).toBe('dialog')
     expect(within(p).getByRole('heading', { level: 2 }).textContent).toBe(tr('fr', 'help.till.pay.title'))
-    expect(p.querySelector('[data-help-soon]')?.textContent).toContain(tr('fr', 'help.soon'))
     expect(p.querySelector('video')).toBeNull()
+    expect(p.textContent).not.toMatch(/vidéo/i)
     const steps = [...p.querySelectorAll('[data-help-steps] li')].map((li) => li.textContent)
     expect(steps).toEqual([1, 2, 3, 4, 5].map((n) => `${n}${tr('fr', `help.till.pay.s${n}`)}`))
     fireEvent.click(within(p).getAllByRole('button', { name: tr('fr', 'help.close') })[1])
@@ -80,6 +81,7 @@ describe('the help panel', () => {
     ] })
     show(<HelpButton id="till.pay" />)
     const p = await openHelp('till.pay')
+    expect(document.querySelector('[data-help]')!.textContent).toBe(tr('fr', 'help.video'))
     expect(p.querySelector('[data-video-lang]')?.textContent).toBe(tr('fr', 'help.lang.darija'))
     expect(within(p).getByRole('heading', { level: 2 }).textContent).toBe('خلّص الزبون')
     expect(p.textContent).toContain(tr('fr', 'help.length', { time: '1:02' }))
@@ -132,7 +134,7 @@ describe('the help panel', () => {
       vi.stubGlobal('fetch', fetch)
       show(<HelpButton id="stock.count" />)
       const p = await openHelp('stock.count')
-      expect(p.querySelector('[data-help-soon]')).not.toBeNull()
+      expect(p.querySelector('video, iframe, a')).toBeNull()
       expect(p.querySelectorAll('[data-help-steps] li')).toHaveLength(5)
       cleanup()
     }
@@ -182,11 +184,10 @@ describe('the help panel', () => {
     show(<HelpButton id="till.close" />, { lang: 'ar' })
     expect(document.documentElement.dir).toBe('rtl')
     const button = document.querySelector('[data-help="till.close"]')!
-    expect(button.textContent).toBe('فيديو')
+    expect(button.textContent).toBe('مساعدة')
     const p = await openHelp('till.close')
     expect(p.closest('[dir]')?.getAttribute('dir')).toBe('rtl')
     expect(within(p).getByRole('heading', { level: 2 }).textContent).toBe(tr('ar', 'help.till.close.title'))
-    expect(p.textContent).toContain(tr('ar', 'help.soon'))
     expect(p.querySelector('[data-help-steps] li')?.textContent).toContain(tr('ar', 'help.till.close.s1'))
     expect(/[؀-ۿ]/.test(p.textContent ?? '')).toBe(true)
   })
@@ -212,8 +213,8 @@ describe('the hint at the till', () => {
 
   it('shows once per computer to a cashier, and goes when dismissed', () => {
     show(<TillHelpHint />)
-    expect(hint()?.textContent).toContain(tr('fr', 'help.hint'))
-    expect(hint()?.textContent).toContain('Touchez ▶ Vidéo pour voir comment faire')
+    expect(hint()?.textContent).toContain(tr('fr', 'help.hint_guide'))
+    expect(hint()?.textContent).toContain('Touchez « Aide »')
     fireEvent.click(screen.getByRole('button', { name: tr('fr', 'help.hint_close') }))
     expect(hint()).toBeNull()
     cleanup()
